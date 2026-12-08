@@ -269,7 +269,7 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
         {slot("offhand", { left: "75.3%", top: "8.8%", width: "13.2%", height: "37.8%" })}
 
         {/* column-1：左戒 / 手套 / 左药剂（位于左侧国王雕像下方） */}
-        {slot("ring1", { left: "26.6%", top: "39.0%", width: "7.0%", height: "9.3%" })}
+        {slot("ring1", { left: "30.5%", top: "39.0%", width: "7.0%", height: "9.3%" })}
         {slot("gloves", { left: "23.6%", top: "51.5%", width: "14.0%", height: "18.7%" })}
         {slot("lifeFlask", { left: "27.1%", top: "73.4%", width: "7.0%", height: "18.7%" })}
 
@@ -277,9 +277,9 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
         {slot("helm", { left: "43.0%", top: "6.8%", width: "14.0%", height: "18.7%" })}
         {slot("body", { left: "43.0%", top: "29.3%", width: "14.0%", height: "28.0%" })}
         {slot("belt", { left: "43.0%", top: "61.1%", width: "14.0%", height: "9.3%" })}
-        {slot("charm1", { left: "39.1%", top: "74.3%", width: "7.0%", height: "9.3%" })}
-        {slot("charm2", { left: "46.5%", top: "74.3%", width: "7.0%", height: "9.3%" })}
-        {slot("charm3", { left: "53.9%", top: "74.3%", width: "7.0%", height: "9.3%" })}
+        {slot("charm1", { left: "39.1%", top: "77.5%", width: "7.0%", height: "9.3%" })}
+        {slot("charm2", { left: "46.5%", top: "77.5%", width: "7.0%", height: "9.3%" })}
+        {slot("charm3", { left: "53.9%", top: "77.5%", width: "7.0%", height: "9.3%" })}
 
         {/* column-3：项链 / 右戒 / 靴子 / 右药剂（位于右侧皇后雕像下方） */}
         {slot("amulet", { left: "61.5%", top: "26.5%", width: "7.0%", height: "9.3%" })}
