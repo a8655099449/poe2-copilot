@@ -34,22 +34,88 @@ export function flaskKind(item: GearSlot): FlaskKind {
   return "other";
 }
 
-function firstWhere(
-  gear: GearSlot[],
-  predicate: (item: GearSlot) => boolean,
-): { item: GearSlot; occurrence: number } | null {
-  const index = gear.findIndex(predicate);
-  if (index < 0) return null;
-  const item = gear[index];
-  if (item === undefined) return null;
-  const occurrence = gear.slice(0, index).filter((entry) => entry.slot === item.slot).length;
-  return { item, occurrence };
+interface IndexedItem {
+  item: GearSlot;
+  occurrence: number;
+}
+
+function withOccurrences(gear: GearSlot[], predicate: (item: GearSlot) => boolean): IndexedItem[] {
+  return gear
+    .map((item, index) => ({
+      item,
+      occurrence: gear.slice(0, index).filter((entry) => entry.slot === item.slot).length,
+    }))
+    .filter((entry) => predicate(entry.item));
+}
+
+function firstWhere(gear: GearSlot[], predicate: (item: GearSlot) => boolean): IndexedItem | null {
+  return withOccurrences(gear, predicate)[0] ?? null;
+}
+
+/**
+ * WeGame item.x 语义：Flask 0=左药剂、1=右药剂、2~4=咒符位。
+ * 左右药剂严格按 x 匹配（同槽位两瓶血药也不会丢）；缺 x 的旧数据按名称类型兜底。
+ */
+function assignFlasks(doll: Map<DollCell, DollItem>, flaskEntries: IndexedItem[]): void {
+  const used = new Set<GearSlot>();
+  const take = (entry: IndexedItem | null): IndexedItem | null => {
+    if (entry !== null) used.add(entry.item);
+    return entry;
+  };
+  const firstFree = (kind: FlaskKind | null): IndexedItem | null => {
+    const entry = flaskEntries.find(
+      (candidate) =>
+        !used.has(candidate.item) && (kind === null || flaskKind(candidate.item) === kind),
+    );
+    return take(entry ?? null);
+  };
+
+  const byIndex = new Map<number, IndexedItem>();
+  for (const entry of flaskEntries) {
+    const index = entry.item.slotIndex;
+    if (index === null || index === undefined) continue;
+    if (index < 0 || index > 4 || byIndex.has(index)) continue;
+    byIndex.set(index, entry);
+  }
+
+  const left = take(byIndex.get(0) ?? null) ?? firstFree("life");
+  const right = take(byIndex.get(1) ?? null) ?? firstFree("mana");
+  if (left !== null) doll.set("lifeFlask", { cell: "lifeFlask", ...left });
+  if (right !== null) doll.set("manaFlask", { cell: "manaFlask", ...right });
+
+  const charmCells: DollCell[] = ["charm1", "charm2", "charm3"];
+  for (let index = 2; index <= 4; index += 1) {
+    const entry = byIndex.get(index);
+    if (entry === undefined || used.has(entry.item)) continue;
+    take(entry);
+    const cell = charmCells[index - 2];
+    if (cell !== undefined) doll.set(cell, { cell, ...entry });
+  }
+
+  const freeCharmCells = charmCells.filter((cell) => !doll.has(cell));
+  for (const entry of flaskEntries) {
+    if (freeCharmCells.length === 0) break;
+    if (used.has(entry.item) || flaskKind(entry.item) !== "charm") continue;
+    const cell = freeCharmCells.shift();
+    if (cell === undefined) break;
+    const taken = take(entry);
+    if (taken !== null) doll.set(cell, { cell, ...taken });
+  }
+
+  if (!doll.has("lifeFlask")) {
+    const entry = firstFree(null);
+    if (entry !== null) doll.set("lifeFlask", { cell: "lifeFlask", ...entry });
+  }
+  if (!doll.has("manaFlask")) {
+    const entry = firstFree(null);
+    if (entry !== null) doll.set("manaFlask", { cell: "manaFlask", ...entry });
+  }
 }
 
 /** 将 WeGame / PoB2 的槽位列表映射到 WeGame「BD 构成」纸娃娃 15 格。 */
 export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, DollItem> {
   const doll = new Map<DollCell, DollItem>();
-  const put = (cell: DollCell, found: { item: GearSlot; occurrence: number } | null): void => {
+  const put = (cell: DollCell, found: IndexedItem | null): void => {
     if (found !== null) doll.set(cell, { cell, ...found });
   };
   const weaponSlot = weaponSet === 1 ? "Weapon" : "Weapon2";
@@ -88,12 +154,10 @@ export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, Dol
     firstWhere(gear, (item) => item.slot === "Amulet"),
   );
 
-  const ringEntries = gear
-    .map((item, index) => ({
-      item,
-      occurrence: gear.slice(0, index).filter((entry) => entry.slot === item.slot).length,
-    }))
-    .filter((entry) => entry.item.slot === "Ring" || entry.item.slot === "Ring2");
+  const ringEntries = withOccurrences(
+    gear,
+    (item) => item.slot === "Ring" || item.slot === "Ring2",
+  );
   const ring1 = ringEntries[0];
   const ring2 =
     ringEntries.find((entry) => entry.item.slot === "Ring2") ??
@@ -103,22 +167,9 @@ export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, Dol
     doll.set("ring2", { cell: "ring2", ...ring2 });
   }
 
-  // 药剂/咒符共用 inventoryId="Flask"：occurrence 必须按原始 gear 次序计算，详情才能对上。
-  const flaskEntries = gear
-    .map((item, index) => ({
-      item,
-      occurrence: gear.slice(0, index).filter((entry) => entry.slot === item.slot).length,
-    }))
-    .filter((entry) => entry.item.slot.startsWith("Flask"));
-  const life = flaskEntries.find((entry) => flaskKind(entry.item) === "life") ?? null;
-  const mana = flaskEntries.find((entry) => flaskKind(entry.item) === "mana") ?? null;
-  const charms = flaskEntries.filter((entry) => flaskKind(entry.item) === "charm");
-  put("lifeFlask", life);
-  put("manaFlask", mana);
-  const charmCells: DollCell[] = ["charm1", "charm2", "charm3"];
-  charms.slice(0, 3).forEach((entry, index) => {
-    const cell = charmCells[index];
-    if (cell !== undefined) doll.set(cell, { cell, ...entry });
-  });
+  assignFlasks(
+    doll,
+    withOccurrences(gear, (item) => item.slot.startsWith("Flask")),
+  );
   return doll;
 }

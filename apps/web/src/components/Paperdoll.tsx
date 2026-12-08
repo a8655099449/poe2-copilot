@@ -17,10 +17,10 @@ interface TooltipState {
 }
 
 const RARITY_BORDER: Readonly<Record<string, string>> = {
-  normal: "border-slate-500/60 hover:border-slate-300",
-  magic: "border-magic/70 shadow-[0_0_10px_rgba(122,158,217,0.25)]",
-  rare: "border-rare/70 shadow-[0_0_10px_rgba(216,192,106,0.22)]",
-  unique: "border-unique/75 shadow-[0_0_12px_rgba(199,123,63,0.3)]",
+  normal: "border-[#6e6e6e]/70 hover:border-[#C8C8C8]",
+  magic: "border-[#8888FF]/70 shadow-[0_0_10px_rgba(136,136,255,0.3)]",
+  rare: "border-[#FFFF77]/70 shadow-[0_0_10px_rgba(255,255,119,0.28)]",
+  unique: "border-[#AF6025]/80 shadow-[0_0_12px_rgba(175,96,37,0.4)]",
   unknown: "border-slate-700",
 };
 
@@ -28,7 +28,7 @@ const CELL_LABELS: Readonly<Record<DollCell, string>> = {
   weapon: "主手",
   offhand: "副手",
   gloves: "手套",
-  lifeFlask: "生命药剂",
+  lifeFlask: "左药剂",
   helm: "头盔",
   body: "胸甲",
   belt: "腰带",
@@ -36,40 +36,78 @@ const CELL_LABELS: Readonly<Record<DollCell, string>> = {
   charm2: "咒符",
   charm3: "咒符",
   amulet: "项链",
-  ring1: "戒指",
-  ring2: "戒指",
+  ring1: "左戒",
+  ring2: "右戒",
   boots: "靴子",
-  manaFlask: "魔力药剂",
+  manaFlask: "右药剂",
+};
+
+type SlotSize = "normal" | "small" | "tall";
+
+const SLOT_BOX: Readonly<Record<SlotSize, string>> = {
+  normal: "h-[64px] w-[64px]",
+  small: "h-[50px] w-[50px]",
+  tall: "h-[150px] w-[70px]",
 };
 
 function detailKey(entry: DollItem): string {
   return `${entry.item.slot}:${entry.occurrence}`;
 }
 
+function matchSlotDetail(entry: DollItem, candidates: GearSlot[]): GearSlot | undefined {
+  const index = entry.item.slotIndex;
+  if (index !== undefined && index !== null) {
+    const byIndex = candidates.find((candidate) => candidate.slotIndex === index);
+    if (byIndex !== undefined) return byIndex;
+  }
+  return candidates[entry.occurrence] ?? candidates[0];
+}
+
+function SetToggle({ set, onChange }: { set: 1 | 2; onChange(next: 1 | 2): void }) {
+  return (
+    <div className="flex rounded border border-gold-dim/40 p-0.5 text-[10px]">
+      {([1, 2] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          className={`px-2 py-0.5 ${set === value ? "bg-gold/20 text-gold" : "text-slate-500"}`}
+          onClick={() => onChange(value)}
+        >
+          {value === 1 ? "I" : "II"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function SlotButton({
   entry,
-  small,
+  size,
   active,
   onEnter,
   onLeave,
   onClick,
 }: {
   entry: DollItem | undefined;
-  small?: boolean;
+  size: SlotSize;
   active: boolean;
   onEnter(event: MouseEvent<HTMLButtonElement>): void;
   onLeave(): void;
   onClick(event: MouseEvent<HTMLButtonElement>): void;
 }) {
-  const box = small === true ? "h-[50px] w-[50px]" : "h-[66px] w-[66px]";
+  const box = SLOT_BOX[size];
   if (entry === undefined) {
     return <div className={`${box} rounded border border-dashed border-white/10 bg-black/25`} />;
   }
   const { item } = entry;
   const border =
-    item.runic === true
-      ? "border-gold/70 shadow-[0_0_12px_rgba(200,168,107,0.3)]"
-      : (RARITY_BORDER[item.rarity] ?? RARITY_BORDER.unknown);
+    item.foil === true
+      ? "foil-frame"
+      : item.runic === true
+        ? "border-gold/70 shadow-[0_0_12px_rgba(200,168,107,0.3)]"
+        : (RARITY_BORDER[item.rarity] ?? RARITY_BORDER.unknown);
+  const beads = item.socketedRunes ?? [];
+  const beadSize = size === "small" ? 12 : 14;
   return (
     <button
       type="button"
@@ -93,27 +131,27 @@ function SlotButton({
           ◆
         </span>
       )}
-      {(item.socketedRunes ?? []).slice(0, 2).map((rune, index) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: 同名符文可叠加
-          key={`${rune.name}-${index}`}
-          className="absolute rounded-full border border-gold/60 bg-black/80"
-          style={{
-            width: small === true ? 12 : 14,
-            height: small === true ? 12 : 14,
-            right: 2 + index * 12,
-            bottom: 2,
-          }}
-        >
-          {rune.icon !== null && rune.icon !== undefined && (
-            <img
-              src={rune.icon}
-              alt={rune.name}
-              className="h-full w-full rounded-full object-contain"
-            />
-          )}
+      {beads.length > 0 && (
+        <span className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5">
+          {beads.slice(0, 3).map((rune, index) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: 同名符文可叠加
+              key={`${rune.name}-${index}`}
+              title={rune.name}
+              className="rounded-full border border-gold/80 bg-black/85 shadow-[0_0_6px_rgba(200,168,107,0.9)]"
+              style={{ width: beadSize, height: beadSize }}
+            >
+              {rune.icon !== null && rune.icon !== undefined && (
+                <img
+                  src={rune.icon}
+                  alt={rune.name}
+                  className="h-full w-full rounded-full object-contain"
+                />
+              )}
+            </span>
+          ))}
         </span>
-      ))}
+      )}
       {item.corrupted && (
         <span className="absolute left-0.5 top-0.5 h-2 w-2 rounded-full bg-red-600/90" />
       )}
@@ -148,7 +186,7 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
     );
     setLoadingKey((current) => (current === key ? null : current));
     const candidates = result.ok ? (result.data?.gear ?? []) : [];
-    const matched = candidates[entry.occurrence] ?? candidates[0];
+    const matched = matchSlotDetail(entry, candidates);
     if (matched !== undefined) {
       setDetails((previous) => ({ ...previous, [key]: matched }));
     }
@@ -184,13 +222,13 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
     },
   });
 
-  const slot = (cell: DollCell, small?: boolean) => {
+  const slot = (cell: DollCell, size: SlotSize = "normal") => {
     const entry = doll.get(cell);
     return (
       <div className="flex flex-col items-center gap-0.5">
         <SlotButton
           entry={entry}
-          {...(small !== undefined ? { small } : {})}
+          size={size}
           active={
             tooltip?.key === (entry === undefined ? "" : detailKey(entry)) && entry !== undefined
           }
@@ -207,58 +245,64 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
     tooltipEntry === undefined ? null : (details[detailKey(tooltipEntry)] ?? tooltipEntry.item);
 
   return (
-    <div ref={wrapRef} className="relative mx-auto flex w-fit gap-3">
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]"
-        width="200"
-        height="430"
-        viewBox="0 0 200 430"
-        fill="none"
-        stroke="#c8a86b"
-        strokeWidth="2"
-      >
-        <circle cx="100" cy="46" r="30" />
-        <path d="M100 78 L100 250 M100 110 L40 190 M100 110 L160 190 M100 250 L58 400 M100 250 L142 400" />
-      </svg>
+    <div ref={wrapRef} className="relative mx-auto w-fit">
+      <div className="relative rounded-xl border border-gold-dim/50 bg-[radial-gradient(circle_at_50%_12%,rgba(140,109,63,0.14),transparent_62%)] px-4 py-3 shadow-[inset_0_0_40px_rgba(0,0,0,0.6),0_0_18px_rgba(0,0,0,0.45)]">
+        <span className="pointer-events-none absolute left-1 top-1 h-4 w-4 rounded-tl border-l-2 border-t-2 border-gold/60" />
+        <span className="pointer-events-none absolute right-1 top-1 h-4 w-4 rounded-tr border-r-2 border-t-2 border-gold/60" />
+        <span className="pointer-events-none absolute bottom-1 left-1 h-4 w-4 rounded-bl border-b-2 border-l-2 border-gold/60" />
+        <span className="pointer-events-none absolute bottom-1 right-1 h-4 w-4 rounded-br border-b-2 border-r-2 border-gold/60" />
 
-      <div className="flex flex-col items-center gap-2">
-        <div className="flex rounded border border-gold-dim/40 p-0.5 text-[10px]">
-          {([1, 2] as const).map((set) => (
-            <button
-              key={set}
-              type="button"
-              className={`px-2 py-0.5 ${weaponSet === set ? "bg-gold/20 text-gold" : "text-slate-500"}`}
-              onClick={() => setWeaponSet(set)}
-            >
-              {set === 1 ? "I" : "II"}
-            </button>
-          ))}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]"
+          width="220"
+          height="330"
+          viewBox="0 0 200 300"
+          fill="none"
+          stroke="#c8a86b"
+          strokeWidth="2"
+        >
+          <circle cx="100" cy="40" r="24" />
+          <path d="M100 66 L100 190 M100 92 L44 150 M100 92 L156 150 M100 190 L64 286 M100 190 L136 286" />
+        </svg>
+
+        <div className="relative flex items-stretch justify-center gap-3">
+          <div className="flex h-[350px] flex-col items-center justify-between gap-2">
+            <div className="flex flex-col items-center gap-1.5">
+              <SetToggle set={weaponSet} onChange={setWeaponSet} />
+              {slot("weapon", "tall")}
+            </div>
+            {slot("lifeFlask")}
+          </div>
+
+          <div className="flex h-[350px] flex-col items-center justify-between gap-2 pt-10">
+            {slot("ring1")}
+            {slot("gloves")}
+          </div>
+
+          <div className="flex h-[350px] flex-col items-center justify-between gap-2">
+            {slot("helm")}
+            {slot("body")}
+            {slot("belt")}
+            <div className="flex gap-1.5">
+              {slot("charm1", "small")}
+              {slot("charm2", "small")}
+              {slot("charm3", "small")}
+            </div>
+          </div>
+
+          <div className="flex h-[350px] flex-col items-center justify-between gap-2">
+            {slot("amulet")}
+            {slot("ring2")}
+            {slot("boots")}
+            {slot("manaFlask")}
+          </div>
+
+          <div className="flex h-[350px] flex-col items-center justify-start gap-1.5">
+            <SetToggle set={weaponSet} onChange={setWeaponSet} />
+            {slot("offhand", "tall")}
+          </div>
         </div>
-        {slot("weapon")}
-        {slot("gloves")}
-        <div className="mt-6" />
-        {slot("lifeFlask")}
-      </div>
-
-      <div className="flex flex-col items-center gap-2 pt-8">
-        {slot("helm")}
-        {slot("body")}
-        {slot("belt")}
-        <div className="mt-3 flex gap-2">
-          {slot("charm1", true)}
-          {slot("charm2", true)}
-          {slot("charm3", true)}
-        </div>
-      </div>
-
-      <div className="flex flex-col items-center gap-2">
-        {slot("amulet")}
-        {slot("ring1")}
-        {slot("ring2")}
-        {slot("offhand")}
-        {slot("boots")}
-        {slot("manaFlask")}
       </div>
 
       {tooltip !== null && tooltipItem !== null && (

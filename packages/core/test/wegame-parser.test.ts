@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { parseGear } from "../src/parsers/wegame/parse-gear.js";
 import { parseWeGameSnapshot } from "../src/parsers/wegame/parse-wegame.js";
 import { assessOfficialPanel } from "../src/service/official-panel-check.js";
 
@@ -59,6 +60,21 @@ describe("parseWeGameSnapshot — 97 级血法师", () => {
     expect(unmatched?.skillName).toBeNull();
   });
 
+  it("技能宝石保留 gemSkill 技能图标、物品图标、原始等级文本与面板描述", () => {
+    const parsed = bloodMage();
+    const group = parsed.skills.find((entry) => entry.label === "生命残片");
+    const gem = group?.gems[0];
+    expect(gem?.icon).toContain("https://poecdn.game.qq.com/");
+    expect(gem?.gemSkillIcon).toContain("https://poecdn.game.qq.com/");
+    expect(gem?.levelText).toBe("20(最高等级)");
+    expect(gem?.level).toBe(20);
+    expect(gem?.descriptions?.some((line) => line.includes("残片持续 8 秒"))).toBe(true);
+    expect(gem?.descriptions?.some((line) => line.includes("[Remnant|"))).toBe(false);
+    const support = group?.gems.find((entry) => entry.support);
+    expect(support?.icon).toContain("https://poecdn.game.qq.com/");
+    expect(support?.levelText).toBeUndefined();
+  });
+
   it("jewel_data 二次 JSON 解析出 6 颗珠宝及其清洗后的词缀", () => {
     const parsed = bloodMage();
     expect(parsed.tree.allocatedNodeCount).toBe(129);
@@ -69,6 +85,8 @@ describe("parseWeGameSnapshot — 97 级血法师", () => {
     expect(first?.jewelName).toBe("灾变之息");
     expect(first?.mods).toContain("暴击率提高 11%");
     expect(first?.mods?.some((mod) => mod.includes("[Critical|"))).toBe(false);
+    expect(first?.rarity).toBe(2);
+    expect(first?.icon).toContain("https://poecdn.game.qq.com/");
   });
 
   it("hashes / skill_overrides / quest_stats 全部按真实样本透出", () => {
@@ -122,6 +140,13 @@ describe("parseWeGameSnapshot — 79 级武僧", () => {
     expect(rune?.icon).toContain("https://poecdn.game.qq.com/");
     expect(rune?.mods).toContain("战斗武器: 物理伤害提高 18%");
     expect(weapon?.flavourText === null || weapon?.flavourText === undefined).toBe(true);
+
+    const manaFlask = parsed.gear.find((slot) => slot.slot === "Flask" && slot.slotIndex === 1);
+    expect(manaFlask?.properties).toContainEqual({ name: "2.10 秒内回复 310 魔力", values: [] });
+    expect(manaFlask?.properties).toContainEqual({
+      name: "每次使用会从 103 充能次数中消耗 10 次",
+      values: [],
+    });
   });
 
   it("主技能取官方 DPS 最高且可关联的中文技能；未匹配 id 绝不臆造", () => {
@@ -144,10 +169,40 @@ describe("parseWeGameSnapshot — 79 级武僧", () => {
     expect(parsed.officialPanel.movementSpeed).toBe(129);
     expect(parsed.tree.allocatedNodeCount).toBe(107);
     expect(parsed.tree.jewelCount).toBe(1);
+    expect(parsed.tree.jewels?.[0]?.jewelName).toBe("泉井之心");
+    expect(parsed.tree.jewels?.[0]?.rarity).toBe(3);
+    expect(parsed.tree.jewels?.[0]?.icon).toContain("https://poecdn.game.qq.com/");
     expect(parsed.tree.hashes).toHaveLength(107);
     expect(parsed.tree.skillOverrides).toHaveLength(22);
     expect(parsed.tree.questStats).toHaveLength(11);
     expect(parsed.spirit).toEqual({ used: null, max: 146 });
+  });
+
+  it("Flask 保留 WeGame item.x：0/1 左右药剂、3/4 咒符", () => {
+    const parsed = martialArtist();
+    const flasks = parsed.gear.filter((slot) => slot.slot === "Flask");
+    expect(flasks).toHaveLength(4);
+    expect(new Set(flasks.map((slot) => slot.slotIndex))).toEqual(new Set([0, 1, 3, 4]));
+    expect(flasks.find((slot) => slot.slotIndex === 0)?.baseType).toContain("生命");
+    expect(flasks.find((slot) => slot.slotIndex === 1)?.baseType).toContain("魔力");
+  });
+
+  it("Foil 闪箔暗金稀有度归 unique 并标记 foil，slotIndex 记录 item.x", () => {
+    const foil = parseGear({
+      inventoryId: "Helm",
+      frameTypeId: "Foil",
+      baseType: "闪箔头盔",
+      name: "测试闪箔",
+      x: 0,
+    });
+    expect(foil?.rarity).toBe("unique");
+    expect(foil?.foil).toBe(true);
+    expect(foil?.slotIndex).toBe(0);
+
+    const plain = parseGear({ inventoryId: "Ring", frameTypeId: "Rare", name: "普通戒指" });
+    expect(plain?.rarity).toBe("rare");
+    expect(plain?.foil).toBeUndefined();
+    expect(plain?.slotIndex).toBeUndefined();
   });
 
   it("skill_overrides 节点明细带合法 nodeId 与清洗后的 stats", () => {

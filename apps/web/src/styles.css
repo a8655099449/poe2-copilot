@@ -75,4 +75,39 @@
   .poe-tab-active {
     @apply border-gold-dim/60 bg-panel-2 text-gold shadow-[inset_0_-2px_0_0_#c8a86b];
   }
+
+  /* 闪箔暗金（WeGame Foil）彩金流光标题与边框。 */
+  @keyframes foil-flow {
+    0% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 200% 50%;
+    }
+  }
+
+  .foil-text {
+    background-image: linear-gradient(
+      90deg,
+      #f6d365,
+      #fda085,
+      #c77b3f,
+      #b5e48c,
+      #7a9ed9,
+      #d8c06a,
+      #f6d365
+    );
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: foil-flow 3.2s linear infinite;
+  }
+
+  .foil-frame {
+    border-color: rgba(216, 192, 106, 0.85);
+    box-shadow:
+      0 0 12px rgba(216, 192, 106, 0.45),
+      inset 0 0 8px rgba(216, 192, 106, 0.22);
+  }
 }

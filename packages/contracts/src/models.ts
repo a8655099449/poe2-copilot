@@ -34,6 +34,8 @@ const RARITY_ALIASES: Readonly<Record<string, ItemRarity>> = {
   runicmagic: "magic",
   runicrare: "rare",
   runicunique: "unique",
+  /** WeGame 闪箔暗金：稀有度按暗金处理，另由 GearSlot.foil 标记流光外观。 */
+  foil: "unique",
 };
 
 function normalizeRarityInput(value: unknown): unknown {
@@ -201,6 +203,10 @@ export const GearSlotSchema = z.object({
   rarity: ItemRaritySchema,
   itemLevel: z.number().int().nullable(),
   corrupted: z.boolean(),
+  /** WeGame 的 item.x：区分同槽位多件物品（Flask 0=左药剂 1=右药剂 2~4=咒符）。 */
+  slotIndex: z.number().int().nullable().optional(),
+  /** WeGame frameTypeId=Foil：闪箔暗金（稀有度仍归 unique，由前端渲染流光标题）。 */
+  foil: z.boolean().optional(),
   mods: z.array(z.string()).optional(),
   /** WeGame 快照原始 frameTypeId 为 RunicRare / RunicUnique 时标记。 */
   runic: z.boolean().optional(),
@@ -223,6 +229,13 @@ export const SkillGemSchema = z.object({
   quality: z.number().int().nullable(),
   support: z.boolean(),
   enabled: z.boolean(),
+  /** 宝石物品图标与技能图标（WeGame gemSkill URL）。 */
+  icon: z.string().nullable().optional(),
+  gemSkillIcon: z.string().nullable().optional(),
+  /** 原始等级文本，如 "20(最高等级)"。 */
+  levelText: z.string().nullable().optional(),
+  /** 技能/辅助宝石面板描述（已清洗 [Keyword|中文]）。 */
+  descriptions: z.array(z.string()).optional(),
 });
 export type SkillGem = z.infer<typeof SkillGemSchema>;
 
@@ -238,6 +251,10 @@ export const TreeJewelSchema = z.object({
   socketName: z.string().min(1),
   jewelName: z.string().min(1),
   mods: z.array(z.string()),
+  /** 珠宝物品图标（poecdn.game.qq.com）。 */
+  icon: z.string().nullable().optional(),
+  /** WeGame 珠宝稀有度数值（0 普通 / 1 魔法 / 2 稀有 / 3 暗金）。 */
+  rarity: z.number().int().nullable().optional(),
 });
 export type TreeJewel = z.infer<typeof TreeJewelSchema>;
 

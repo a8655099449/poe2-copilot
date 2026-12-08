@@ -94,8 +94,8 @@
 > **M1.5 WeGame 快照备注**
 > - `wegame_share`（WeGame 分享链接 `https://www.wegame.com.cn/helper/poe2/#/share/<code>` 或纯 `share_code`）走官方匿名 `Get*` 接口两段式拉取（零 Cookie），组装 `wegame_poe2_profile_snapshot_v1` 后与 `wegame_json` 同路解析；导入前剥离 `openid / role_id / account_name / share_code`。
 > - `wegame_file`（本地 `.json` 路径）与 `wegame_json`（原始快照字符串）导入 `wegame_poe2_profile_snapshot_v1`；`roleInfo`、`panelAttr`、`equipments`、`talentTree`、`jewels`、`skills`、`skillsDps` 全部离线解析，`meta.source="static_parser"`。
-> - 装备稀有度：`RunicRare → rare`、`RunicUnique → unique`，`frameTypeId` 含 `Runic` 时 `GearSlot.runic=true`，符文词缀单独挂在 `runeMods[]`；`mods[]` 为清洗后的 implicit/explicit/enchant/rune/utility 合并去重文本。
-> - 富文本 `[Keyword|中文]` 统一清洗为中文；`jewels.jewel_data` 作为二次序列化 JSON 安全解析，输出 `tree.jewelCount` 与 `tree.jewels[]`；`skillsDps` 内部英文 id 经白名单关联中文名，未匹配项 `skillName=null`。
+> - 装备稀有度：`RunicRare → rare`、`RunicUnique → unique`，`frameTypeId` 含 `Runic` 时 `GearSlot.runic=true`，符文词缀单独挂在 `runeMods[]`；`Foil`（闪箔暗金）稀有度归 `unique` 并置 `GearSlot.foil=true`；`GearSlot.slotIndex` 记录 WeGame `item.x`（Flask `0=左药剂 / 1=右药剂 / 2~4=咒符`），`build_inspect(section="gear")` 列表模式即回传 `slotIndex / foil / socketedRunes[]`；`mods[]` 为清洗后的 implicit/explicit/enchant/rune/utility 合并去重文本。
+> - 富文本 `[Keyword|中文]` 统一清洗为中文；`jewels.jewel_data` 作为二次序列化 JSON 安全解析，输出 `tree.jewelCount` 与 `tree.jewels[]`（含 `icon` 与 `rarity`：0 普通 / 1 魔法 / 2 稀有 / 3 暗金）；技能宝石保留 `icon`（物品图标）、`gemSkillIcon`（WeGame `gemSkill` 技能图标）、`levelText`（如 `20(最高等级)`）与清洗后的 `descriptions[]`；`skillsDps` 内部英文 id 经白名单关联中文名，未匹配项 `skillName=null`。
 > - 官方面板挂载在 `BuildDetail.officialPanel`：生命/护盾/魔力/精魂、护甲/闪避/格挡、四抗、移速、三球上限、三属性与官方技能 DPS；`build_inspect(section="summary"|"defense")` 会回传，`spirit.max` 取自 `panelAttr.spirit`。
 > - `build_inspect(section="defense")` 对 WeGame 构筑返回 `officialPanel + vulnerabilities[]`（抗性未达 75%、混沌为负、生命池偏低），`meta.source="local_store"` 且 hints 明确声明「不含一击线 Max Hit」。
 > - WeGame 快照不是 PoB2 XML：4 个 `sim_*` 对 WeGame 构筑返回 `UNSUPPORTED_OPERATION`，不得尝试把官方 DPS 冒充 `pob_engine`。

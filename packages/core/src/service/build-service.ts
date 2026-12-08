@@ -141,6 +141,19 @@ function inspectGear(detail: BuildDetail, slot: string | undefined): GearInspect
           corrupted: gearSlot.corrupted,
           ...(gearSlot.icon !== undefined ? { icon: gearSlot.icon } : {}),
           ...(gearSlot.runic === true ? { runic: true } : {}),
+          ...(gearSlot.foil === true ? { foil: true } : {}),
+          ...(gearSlot.slotIndex !== undefined && gearSlot.slotIndex !== null
+            ? { slotIndex: gearSlot.slotIndex }
+            : {}),
+          ...(gearSlot.socketedRunes !== undefined
+            ? {
+                socketedRunes: gearSlot.socketedRunes.map((rune) => ({
+                  name: rune.name,
+                  icon: rune.icon,
+                  mods: [],
+                })),
+              }
+            : {}),
         }));
   const hints: string[] = [];
   if (truncated) {

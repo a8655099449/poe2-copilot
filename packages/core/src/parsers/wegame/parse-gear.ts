@@ -29,6 +29,20 @@ function readValueTexts(value: unknown): string[] {
   return out;
 }
 
+const PLACEHOLDER = /\{\d+\}/;
+
+/** WeGame 数值行以 "{0} 秒内回复 {1} 魔力" 模板 + values 下标替换渲染。 */
+function fillPlaceholders(name: string, values: readonly string[]): string {
+  let filled = name;
+  values.forEach((value, index) => {
+    filled = filled.replaceAll(`{${index}}`, value);
+  });
+  return filled
+    .replace(/\{[^{}]*\}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function parseProperties(value: unknown): GearProperty[] {
   const out: GearProperty[] = [];
   for (const entry of asArray(value)) {
@@ -36,6 +50,12 @@ function parseProperties(value: unknown): GearProperty[] {
     const name = cleanModText(node?.name);
     if (name === null) continue;
     const values = readValueTexts(node?.values);
+    if (PLACEHOLDER.test(name)) {
+      const filled = fillPlaceholders(name, values);
+      if (filled.length === 0) continue;
+      out.push({ name: filled, values: [] });
+      continue;
+    }
     if (values.length === 0) continue;
     out.push({ name, values });
   }
@@ -95,20 +115,25 @@ export function parseGear(raw: unknown): GearSlot | null {
     ...extractMods(node.bondedMods),
   ].filter((mod, index, all) => all.indexOf(mod) === index);
   const runic = frameTypeId !== null && /^runic/i.test(frameTypeId);
+  // WeGame 的 Foil（闪箔暗金）稀有度归 unique，另以 foil 标记供前端渲染彩金流光标题。
+  const foil = frameTypeId !== null && /^foil$/i.test(frameTypeId);
   const properties = parseProperties(node.properties);
   const requirements = parseRequirements(node.requirements);
   const socketedRunes = parseSocketedRunes(node.socketedItems);
   const flavourText = cleanModText(node.flavourText);
   const icon = readString(node, "icon");
+  const slotIndex = readInt(node, "x");
   return {
     slot,
     name,
     baseType,
-    rarity: normalizeRarity(frameTypeId),
+    rarity: foil ? "unique" : normalizeRarity(frameTypeId),
     itemLevel: readInt(node, "ilvl"),
     corrupted: node.corrupted === true,
     mods,
     icon,
+    ...(slotIndex !== null ? { slotIndex } : {}),
+    ...(foil ? { foil: true } : {}),
     ...(properties.length > 0 ? { properties } : {}),
     ...(requirements.length > 0 ? { requirements } : {}),
     ...(implicitMods.length > 0 ? { implicitMods } : {}),

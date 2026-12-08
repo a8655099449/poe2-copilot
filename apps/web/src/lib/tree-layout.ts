@@ -98,10 +98,12 @@ function readString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-/** [Keyword|中文] → 中文，用于彻底消除悬停浮窗里的英文关键词标记。 */
+/** [Keyword|中文] → 中文，同时清除 <underline>/{} 等 WeGame 展示标记，用于悬停浮窗与属性统计。 */
 export function stripKeywordMarkup(text: string): string {
   return text
     .replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[{}]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }

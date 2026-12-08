@@ -64,6 +64,7 @@ export function TalentCanvas({
   const dragRef = useRef<{ startX: number; startY: number; ox: number; oy: number } | null>(null);
   const hoveredRef = useRef<number | null>(null);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const allocated = useMemo(() => new Set(hashes), [hashes]);
   const buildOverrides = useMemo(
@@ -201,6 +202,49 @@ export function TalentCanvas({
     return () => observer.disconnect();
   }, [redraw]);
 
+  // 浏览器全屏退出（ESC / 系统按键）时同步收起视口覆盖层。
+  useEffect(() => {
+    const onExit = (): void => {
+      if (document.fullscreenElement === null) setExpanded(false);
+    };
+    document.addEventListener("fullscreenchange", onExit);
+    return () => document.removeEventListener("fullscreenchange", onExit);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
+  const toggleFullscreen = async (): Promise<void> => {
+    const wrap = wrapRef.current;
+    if (wrap === null) return;
+    if (expanded) {
+      setExpanded(false);
+      if (document.fullscreenElement !== null) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          return;
+        }
+      }
+      return;
+    }
+    // 优先浏览器 Fullscreen API；被拒绝时退化为 fixed 视口覆盖层。
+    setExpanded(true);
+    if (typeof wrap.requestFullscreen === "function" && document.fullscreenElement === null) {
+      try {
+        await wrap.requestFullscreen();
+      } catch {
+        return;
+      }
+    }
+  };
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
@@ -277,7 +321,14 @@ export function TalentCanvas({
   };
 
   return (
-    <div ref={wrapRef} className="relative h-[620px] w-full overflow-hidden rounded bg-[#080a0f]">
+    <div
+      ref={wrapRef}
+      className={
+        expanded
+          ? "fixed inset-0 z-[100] h-screen w-screen overflow-hidden bg-[#080a0f]"
+          : "relative h-[620px] w-full overflow-hidden rounded bg-[#080a0f]"
+      }
+    >
       <canvas
         ref={canvasRef}
         className="h-full w-full cursor-grab active:cursor-grabbing"
@@ -321,7 +372,13 @@ export function TalentCanvas({
         <span className="text-gold/70">已点亮 {hashes.length} · 滚轮缩放 · 拖拽平移</span>
       </div>
 
-      <div className="pointer-events-none absolute right-3 top-3 text-right text-[10px] leading-relaxed text-slate-400">
+      <div className="absolute right-3 top-3 z-30 flex flex-col items-end gap-1.5">
+        <button type="button" className="poe-btn-gold" onClick={() => void toggleFullscreen()}>
+          {expanded ? "退出全屏" : "全屏"}
+        </button>
+      </div>
+
+      <div className="pointer-events-none absolute right-3 top-14 text-right text-[10px] leading-relaxed text-slate-400">
         {hud !== null && (
           <div className="rounded border border-gold/40 bg-abyss/85 px-3 py-2">
             <div className="text-xs font-semibold text-gold">{hud.name} · 升华</div>

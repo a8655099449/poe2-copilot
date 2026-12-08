@@ -1,5 +1,5 @@
 import type { TreeJewel, TreeSkillOverride, TreeSummary } from "@poe2-copilot/contracts";
-import { asArray, asRecord, readString } from "./raw-fields.js";
+import { asArray, asRecord, readInt, readString } from "./raw-fields.js";
 import { cleanModText } from "./richtext.js";
 
 /** jewels.jewel_data 是二次序列化的 JSON 字符串（数组或 "0".."N" 对象两种形态），所有插槽/词缀在这里安全解析。 */
@@ -33,7 +33,15 @@ export function parseJewelData(raw: unknown): TreeJewel[] {
         if (text !== null && !mods.includes(text)) mods.push(text);
       }
     }
-    jewels.push({ socketName, jewelName, mods });
+    const icon = readString(jewel, "icon");
+    const rarity = readInt(jewel, "rarity");
+    jewels.push({
+      socketName,
+      jewelName,
+      mods,
+      ...(icon !== null ? { icon } : {}),
+      ...(rarity !== null ? { rarity } : {}),
+    });
   }
   return jewels;
 }

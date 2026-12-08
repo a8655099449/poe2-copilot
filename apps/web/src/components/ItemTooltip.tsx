@@ -9,17 +9,31 @@ interface ItemTooltipProps {
   onClose(): void;
 }
 
+/** 原版词缀分色：普通白 / 魔法蓝 / 稀有金 / 暗金橙。 */
 const RARITY_HEADER: Readonly<Record<string, string>> = {
+  normal: "from-[#26262a] via-[#333338] to-[#26262a]",
   magic: "from-[#1b2a4a] via-[#233a63] to-[#1b2a4a]",
   rare: "from-[#3a2f12] via-[#57451a] to-[#3a2f12]",
   unique: "from-[#3d2412] via-[#5c371a] to-[#3d2412]",
 };
 
 const RARITY_TITLE: Readonly<Record<string, string>> = {
-  magic: "text-magic",
-  rare: "text-rare",
-  unique: "text-unique",
+  normal: "text-[#C8C8C8]",
+  magic: "text-[#8888FF]",
+  rare: "text-[#FFFF77]",
+  unique: "text-[#AF6025]",
 };
+
+const RARITY_FRAME: Readonly<Record<string, string>> = {
+  normal: "border-[#3f3f44]",
+  magic: "border-[#3b4f8f]",
+  rare: "border-[#6b5d22]",
+  unique: "border-[#6b3b1c]",
+};
+
+const IMPLICIT_TONE = "text-[#8888FF]";
+const EXPLICIT_TONE = "text-[#8888FF]";
+const ENCHANT_TONE = "text-[#56B4E9]";
 
 function Section({ children }: { children: ReactNode }) {
   return (
@@ -29,26 +43,37 @@ function Section({ children }: { children: ReactNode }) {
   );
 }
 
-function ModLines({ mods, tone }: { mods: readonly string[]; tone: string }) {
+function ModLines({ mods, tone, tag }: { mods: readonly string[]; tone: string; tag?: string }) {
   return (
     <div className={`space-y-0.5 ${tone}`}>
       {mods.map((mod, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: 词缀文本允许重复
-        <div key={`${mod}-${index}`}>{mod}</div>
+        <div key={`${mod}-${index}`}>
+          {tag !== undefined && <span className="mr-1 text-[#56B4E9]/80">[{tag}]</span>}
+          {mod}
+        </div>
       ))}
     </div>
   );
 }
 
 export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps) {
-  const headerTone = RARITY_HEADER[item.rarity] ?? "from-[#24272e] via-[#2f333b] to-[#24272e]";
+  const headerTone = RARITY_HEADER[item.rarity] ?? RARITY_HEADER.normal;
+  const frameTone =
+    item.foil === true ? "foil-frame" : (RARITY_FRAME[item.rarity] ?? "border-black/80");
   const titleTone =
-    item.runic === true ? "text-gold" : (RARITY_TITLE[item.rarity] ?? "text-slate-200");
+    item.foil === true
+      ? "foil-text"
+      : item.runic === true
+        ? "text-gold"
+        : (RARITY_TITLE[item.rarity] ?? RARITY_TITLE.normal);
   const explicit = item.explicitMods ?? item.mods ?? [];
   const runeMods = item.runeMods ?? item.socketedRunes?.flatMap((rune) => rune.mods) ?? [];
 
   return (
-    <div className="relative w-[286px] overflow-hidden rounded border border-black/80 bg-[#0b0a08]/[0.98] text-[11px] shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
+    <div
+      className={`relative w-[286px] overflow-hidden rounded border bg-[#0b0a08]/[0.98] text-[11px] shadow-[0_12px_40px_rgba(0,0,0,0.8)] ${frameTone}`}
+    >
       <div className={`bg-gradient-to-r ${headerTone} px-3 py-2 text-center`}>
         <div className={`text-[13px] font-semibold leading-tight ${titleTone}`}>
           {item.name.length > 0 ? item.name : (item.baseType ?? "未知装备")}
@@ -60,18 +85,25 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
               · 符文{item.rarity === "unique" ? "传奇" : "稀有"}
             </span>
           )}
+          {item.foil === true && <span className="ml-1 text-gold">· 闪箔</span>}
         </div>
       </div>
 
       <div className="max-h-[380px] overflow-y-auto px-3 py-2">
         {(item.properties ?? []).length > 0 && (
           <Section>
-            {(item.properties ?? []).map((property) => (
-              <div key={property.name} className="flex items-baseline justify-between gap-2">
-                <span className="text-slate-400">{property.name}</span>
-                <span className="text-slate-200">{property.values.join(" · ")}</span>
-              </div>
-            ))}
+            {(item.properties ?? []).map((property) =>
+              property.values.length === 0 ? (
+                <div key={property.name} className="text-[#c8d6ff]">
+                  {property.name}
+                </div>
+              ) : (
+                <div key={property.name} className="flex items-baseline justify-between gap-2">
+                  <span className="text-[#9aa7bd]">{property.name}</span>
+                  <span className="text-[#e8f0ff]">{property.values.join(" · ")}</span>
+                </div>
+              ),
+            )}
           </Section>
         )}
 
@@ -86,13 +118,13 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
 
         {(item.enchantMods ?? []).length > 0 && (
           <Section>
-            <ModLines mods={item.enchantMods ?? []} tone="text-[#b47aff]" />
+            <ModLines mods={item.enchantMods ?? []} tone={ENCHANT_TONE} tag="附魔" />
           </Section>
         )}
 
         {(item.implicitMods ?? []).length > 0 && (
           <Section>
-            <ModLines mods={item.implicitMods ?? []} tone="text-[#8888ff]" />
+            <ModLines mods={item.implicitMods ?? []} tone={IMPLICIT_TONE} />
           </Section>
         )}
 
@@ -107,7 +139,7 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
           {!loading && explicit.length === 0 && runeMods.length === 0 && (
             <div className="text-[10px] text-slate-500">该槽位未记录词缀。</div>
           )}
-          {explicit.length > 0 && <ModLines mods={explicit} tone="text-[#8f9cff]" />}
+          {explicit.length > 0 && <ModLines mods={explicit} tone={EXPLICIT_TONE} />}
         </Section>
 
         {(item.socketedRunes ?? []).length > 0 && (
@@ -126,9 +158,12 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
                     <span className="mt-0.5 text-gold">◆</span>
                   )}
                   <div>
-                    <div className="text-gold/90">{rune.name}</div>
+                    <div className={ENCHANT_TONE}>
+                      <span className="mr-1 opacity-80">[符文]</span>
+                      {rune.name}
+                    </div>
                     {rune.mods.length > 0 && (
-                      <div className="text-[10px] leading-relaxed text-[#6f86d6]">
+                      <div className={`text-[10px] leading-relaxed ${ENCHANT_TONE}`}>
                         {rune.mods.join("；")}
                       </div>
                     )}
@@ -141,7 +176,7 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
 
         {runeMods.length > 0 && (item.socketedRunes ?? []).length === 0 && (
           <Section>
-            <ModLines mods={runeMods} tone="text-[#6f86d6]" />
+            <ModLines mods={runeMods} tone={ENCHANT_TONE} tag="符文" />
           </Section>
         )}
 
@@ -149,14 +184,14 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
           item.flavourText !== undefined &&
           item.flavourText.length > 0 && (
             <Section>
-              <div className="text-center text-[10px] italic leading-relaxed text-unique/80">
+              <div className="text-center text-[10px] italic leading-relaxed text-[#AF6025]">
                 {item.flavourText}
               </div>
             </Section>
           )}
 
         {item.corrupted && (
-          <div className="mt-1 text-center text-[10px] font-semibold text-[#d33]">已腐化</div>
+          <div className="mt-1 text-center text-[10px] font-semibold text-[#D20000]">已腐化</div>
         )}
       </div>
 
