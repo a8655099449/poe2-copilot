@@ -10,6 +10,7 @@ import {
   SpiritSummarySchema,
   TreeSummarySchema,
 } from "./models.js";
+import { DefensePanelSchema } from "./sim.js";
 
 const RealmInputSchema = RealmSchema.default(DEFAULT_REALM);
 
@@ -99,6 +100,7 @@ export const BuildInspectOutputSchema = z.object({
   skills: z.array(SkillGroupSchema).optional(),
   tree: TreeSummarySchema.optional(),
   spirit: SpiritSummarySchema.optional(),
+  defense: DefensePanelSchema.optional(),
 });
 export type BuildInspectOutput = z.infer<typeof BuildInspectOutputSchema>;
 

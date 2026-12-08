@@ -1,0 +1,26 @@
+{
+  "name": "@poe2-copilot/pob-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless PoB2 (LuaJIT) 子进程桥接：JSON-RPC、超时熔断、崩溃重启与运行时探测",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "lua"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@poe2-copilot/contracts": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}

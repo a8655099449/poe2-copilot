@@ -73,6 +73,7 @@
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
 | :--- | :--- | :--- | :--- |
 | `system_status` | 无 | `pobEngineReady`, `pobVersion`, `activeBuildId`, `watcherCount`, `tradeRateLimitState` | Agent 开场自检底座是否就绪 |
+| `system_doctor` | 无 | `engineReady`, `runtime { luajit, pobDir, bridgeScript }`, `env`, `engine { running, version, restarts }`, `hints[]` | 诊断 Headless PoB2 运行环境，给出修复指引（`scripts/setup-pob2.ps1 -CheckOnly`） |
 
 ### B. 角色快照与数据输入（Build & Clipboard）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
@@ -83,21 +84,27 @@
 | `clipboard_read_latest` | `{ autoParse?: boolean }` | 读取并解析当前 Windows 剪贴板中的装备/异界地图 | 玩家游戏里按 `Ctrl+C` 后直接让 AI 鉴宝 |
 | `clipboard_parse_text` | `{ rawText: string }` | `kind: "equipment" \| "waystone" \| "gem" \| "currency"`, 结构化词缀、底材、物等、槽位 | 解析任意文本来源的装备或 T15 地图词缀 |
 
-> **M1.1 实现备注**
+> **M1.2 实现备注**
 > - `clipboard_parse_text` 的 `data.item` 为完整 `ParsedItem`；换界石额外返回 `waystone.tier`（T1~T16）、`monsterLevel`、掉落加成与 `dangerTags[]`（高危词缀静态标签）及 `dangerScore`（标签严重度加权和，仅用于风险排序，不是模拟数值）。
 > - `clipboard_read_latest` 默认 `autoParse=true` 仅返回结构化结果；`autoParse=false` 时按 `maxRawChars` 裁剪原文并置 `meta.truncated=true`。
-> - `system_status` 在 M1.2 前固定返回 `pobEngineReady=false`、`pobVersion=null`、`tradeRateLimitState=null`，并在 `hints` 中提示 sim_* 暂不可用。
-> - `build_inspect(section="defense")` 依赖 Headless PoB2 精确计算，M1.2 前返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。
-> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，M1.1 返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml`。
+> - `system_status` 的 `pobEngineReady/pobVersion` 取决于 PoB2 运行环境探测结果（`vendor/luajit` + `vendor/pob2` 或对应环境变量），未就绪时在 `hints` 中提示运行 `poe2 system doctor --json`。
+> - `build_inspect(section="defense")` 现在由 Headless PoB2 精确计算（`meta.source="pob_engine"`）；引擎未就绪时返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。
+> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml`。
 
 ### C. 确定性模拟与诊断引擎（Simulator — 核心大脑接口）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
 | :--- | :--- | :--- | :--- |
 | `sim_calc_stats` | `{ buildId, preset?: "mapping" \| "pinnacle_boss", mapMods?: string[] }` | `fullDps`, `ehp`, `maxHit: { phys, fire, cold, lightning, chaos }`, `resists`, `spiritUsed/Max`, `recovery` | 精确计算当前角色在刷图或 Boss 预设下的真实面板 |
-| `sim_diagnose_defense` | `{ buildId, mapTextOrMods?: string[], targetTier?: number }` | `riskLevel`, `vulnerabilities[]`（如混沌抗缺口、物理一击线偏低、异常阈值不足、地图致命词缀冲突）, `baselineVsMapDelta` | **专治“为什么 T15 老猝死”**的结构化诊断证据包 |
-| `sim_stat_weights` | `{ buildId, metric?: "dps" \| "ehp" \| "balanced", topN?: number }` | 每条词缀单位增量带来的精确百分比收益（如 `+1 Projectile Skill: +9.4% DPS`, `+10% Attack Speed: +4.1% DPS`） | 告诉 AI 和市集搜索“哪条词缀最值钱” |
-| `sim_diff_item` | `{ buildId, slot: string, itemTextOrId: string, preset?: string }` | `dpsDeltaPct`, `ehpDeltaPct`, `maxHitDelta`, `resistDelta`, `attributeShortfalls[]`, `spiritDelta`, `requirementBroken: boolean` | 模拟单件新装备穿到当前槽位的精确红绿对比 |
+| `sim_diagnose_defense` | `{ buildId, mapTextOrMods?: string \| string[], targetTier?: number（默认 15） }` | `riskLevel`, `vulnerabilities[]`（如混沌抗缺口、物理一击线偏低、异常阈值不足、地图致命词缀冲突）, `baseline`, `withMapMods`, `waystoneDangerTags[]`, `waystoneDangerScore` | **专治“为什么 T15 老猝死”**的结构化诊断证据包 |
+| `sim_stat_weights` | `{ buildId, metric?: "dps" \| "ehp" \| "balanced", topN?: number（默认 10） }` | 每条词缀单位增量带来的精确百分比收益（如 `+1 Projectile Skill: +9.4% DPS`, `+10% Attack Speed: +4.1% DPS`） | 告诉 AI 和市集搜索“哪条词缀最值钱” |
+| `sim_diff_item` | `{ buildId, slot: string, itemText: string, preset?: "mapping" \| "pinnacle_boss" }` | `dpsDeltaPct`, `ehpDeltaPct`, `maxHitDelta`, `resistDelta`, `attributeShortfalls[]`, `spiritDelta`, `requirementBroken: boolean` | 模拟单件新装备穿到当前槽位的精确红绿对比 |
 | `sim_batch_rank` | `{ buildId, slot: string, candidates: Array<{ id, itemText, priceChaosOrDiv? }>, constraints?: { keepResCapped?, maxBudgetDiv? } }` | 按“每花 1D 提升率”或“总提升率”排序的 Top-N 榜单 + 淘汰原因 | 把市集搜回来的 30~50 件装备瞬间全算一遍挑出神装 |
+
+> **M1.2 实现备注**
+> - 4 个 `sim_*` 工具均由 Headless PoB2（LuaJIT 子进程）产出，`meta.source="pob_engine"`，并在 `meta.engineVersion` 回报引擎版本；引擎缺失时统一返回 `ENGINE_UNAVAILABLE`（`retryable=true`）。
+> - 子进程超时（`calc_stats/diff_item` ≤ 3s、`stat_weights` ≤ 15s）或崩溃后自动熔断清理并重启，调用方收到 `ENGINE_RESTARTED`（`retryable=true`），重试即可。
+> - `mapMods` / `mapTextOrMods` 属于假设性模拟：引擎在临时副本内计算，绝不写回已保存的 Build XML；`sim_diagnose_defense` 会同时返回静态 `waystoneDangerTags/dangerScore` 与引擎实际面板掉幅两张证据。
+> - `sim_batch_rank` 属于 Phase 2 批量能力，当前未开放（返回 `UNSUPPORTED_OPERATION`）。
 
 ### D. 市集查询与合规捡漏雷达（Trade & Watcher — Phase 2）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
@@ -117,13 +124,14 @@
 | `BUILD_NOT_FOUND` | 指定的 `buildId` 不存在 | `false` | 调用 `build_list` 查看可用 ID，或调用 `build_import` 重新导入 |
 | `POB_PARSE_FAILED` | PoB2 分享码或 XML 格式异常 | `false` | 请确认是否为 PoE 2 版本 PoB 分享码，而非 PoE 1 |
 | `CLIPBOARD_NOT_POE2_ITEM` | 剪贴板内容不是 PoE 2 物品/地图文本 | `false` | 提示用户在游戏内鼠标悬停装备后按 `Ctrl+C` |
-| `ENGINE_UNAVAILABLE` | Headless PoB2 (LuaJIT) 进程未就绪 | `true` | 运行 `poe2 system doctor` 检查 LuaJIT 与 PoB2 数据目录 |
+| `ENGINE_UNAVAILABLE` | Headless PoB2 (LuaJIT) 进程未就绪或引擎输出异常 | `true` | 运行 `poe2 system doctor` 检查 LuaJIT 与 PoB2 数据目录 |
+| `ENGINE_RESTARTED` | 引擎请求超时或子进程崩溃，已熔断清理并准备重启 | `true` | 直接重试一次；`system doctor` 可查看 `engine.restarts` 累计次数 |
 | `TRADE_RATE_LIMITED` | 触发 GGG API 限流保护（本地主动退避） | `true` | 等待 `retryAfterMs` 后重试，或缩小查询并发 |
 | `COMPLIANCE_BLOCKED` | 请求试图执行被禁止的操作（如绕过限流或自动化交易） | `false` | 本工具严禁自动化交易操作，请改为生成跳转链接由用户人工确认 |
 | `CLIPBOARD_READ_FAILED` | 读取系统剪贴板失败（空剪贴板、无权限或平台不支持） | `true` | 确认当前为 Windows 且剪贴板含文本；必要时重新 Ctrl+C，或改用 `clipboard_parse_text` |
 | `INVALID_INPUT` | 工具入参未通过 Zod 契约校验 | `false` | 检查参数名称与类型是否符合本规范的 Input Schema |
 | `STORE_IO_ERROR` | 本地 BuildStore 读写失败 | `true` | 检查 `data/builds` 目录权限与磁盘空间后重试 |
-| `UNSUPPORTED_OPERATION` | 当前里程碑尚未支持该操作（如 M1.1 的 `pobb_url`） | `false` | 改用当前里程碑已开放的能力 |
+| `UNSUPPORTED_OPERATION` | 当前里程碑尚未支持该操作（如 `pobb_url` 导入、`sim_batch_rank`） | `false` | 改用当前里程碑已开放的能力 |
 | `INTERNAL_ERROR` | 未预期的内部错误 | `true` | 重试一次；持续出现则记录调用参数并反馈维护者 |
 
 ---

@@ -44,6 +44,9 @@ importers:
       '@poe2-copilot/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@poe2-copilot/pob-bridge':
+        specifier: workspace:*
+        version: link:../pob-bridge
       fast-xml-parser:
         specifier: ^4.5.3
         version: 4.5.7
@@ -62,6 +65,15 @@ importers:
       '@poe2-copilot/core':
         specifier: workspace:*
         version: link:../core
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+
+  packages/pob-bridge:
+    dependencies:
+      '@poe2-copilot/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       zod:
         specifier: ^3.25.76
         version: 3.25.76

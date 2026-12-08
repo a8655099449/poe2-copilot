@@ -9,6 +9,10 @@ import {
   ClipboardReadLatestInputSchema,
   ERROR_CATALOG,
   errResult,
+  SimCalcStatsInputSchema,
+  SimDiagnoseDefenseInputSchema,
+  SimDiffItemInputSchema,
+  SimStatWeightsInputSchema,
 } from "@poe2-copilot/contracts";
 import { createPoe2CoreService, type Poe2CoreService } from "@poe2-copilot/core";
 import type { z } from "zod";
@@ -20,14 +24,20 @@ const USAGE = `poe2 - PoE2 Copilot Agent-First CLI (realm: cn)
 
 用法:
   poe2 system status [--json]
+  poe2 system doctor [--json]
   poe2 build import (--code <分享码> | --file <xml路径>) [--alias <名称>] [--json]
   poe2 build list [--json]
   poe2 build inspect --build <buildId> [--section summary|gear|skills|defense|spirit|tree] [--slot <槽位>] [--json]
   poe2 clipboard parse (--text <文本> | --file <文本路径>) [--json]
   poe2 clipboard read [--raw] [--json]
+  poe2 sim calc --build <buildId> [--preset mapping|pinnacle_boss] [--json]
+  poe2 sim diagnose-defense --build <buildId> [--map-file <路径>] [--tier 15] [--json]
+  poe2 sim stat-weights --build <buildId> [--metric dps|ehp|balanced] [--top 10] [--json]
+  poe2 sim diff-item --build <buildId> --slot <槽位> (--text <物品文本> | --file <路径>) [--json]
 
 说明:
   所有命令支持 --json，输出纯 ToolResult<T> JSON，stdout 不混入任何日志。
+  sim_* 需要 Headless PoB2 引擎（luajit + PoB2 数据目录），未就绪时返回 ENGINE_UNAVAILABLE。
   --raw 仅对 clipboard read 生效：不解析，直接返回裁剪后的原始剪贴板文本。`;
 
 export interface CliIo {
@@ -79,10 +89,22 @@ async function readTextFile(path: string): Promise<string> {
 
 type CommandResult = ToolResult<unknown>;
 
+function intFlag(args: ParsedArgs, name: string): number | undefined {
+  const raw = flagString(args, name);
+  if (raw === undefined) return undefined;
+  const value = Number.parseInt(raw, 10);
+  if (!Number.isFinite(value)) throw new UsageError(`--${name} 需要整数，收到：${raw}`);
+  return value;
+}
+
 async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<CommandResult> {
   const [group, action] = args.positionals;
   if (group === "system" && action === "status") {
     return service.systemStatus();
+  }
+
+  if (group === "system" && action === "doctor") {
+    return service.systemDoctor();
   }
 
   if (group === "build" && action === "import") {
@@ -139,6 +161,63 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     });
     if (!validated.ok) return validated.result;
     return service.clipboardReadLatest(validated.data);
+  }
+
+  if (group === "sim" && action === "calc") {
+    const buildId = flagString(args, "build");
+    if (buildId === undefined) throw new UsageError("缺少 --build <buildId>");
+    const preset = flagString(args, "preset");
+    const validated = validate(SimCalcStatsInputSchema, {
+      buildId,
+      ...(preset !== undefined ? { preset } : {}),
+    });
+    if (!validated.ok) return validated.result;
+    return service.simCalcStats(validated.data);
+  }
+
+  if (group === "sim" && action === "diagnose-defense") {
+    const buildId = flagString(args, "build");
+    if (buildId === undefined) throw new UsageError("缺少 --build <buildId>");
+    const mapFile = flagString(args, "map-file");
+    const mapTextOrMods = mapFile !== undefined ? await readTextFile(mapFile) : undefined;
+    const targetTier = intFlag(args, "tier");
+    const validated = validate(SimDiagnoseDefenseInputSchema, {
+      buildId,
+      ...(mapTextOrMods !== undefined ? { mapTextOrMods } : {}),
+      ...(targetTier !== undefined ? { targetTier } : {}),
+    });
+    if (!validated.ok) return validated.result;
+    return service.simDiagnoseDefense(validated.data);
+  }
+
+  if (group === "sim" && action === "stat-weights") {
+    const buildId = flagString(args, "build");
+    if (buildId === undefined) throw new UsageError("缺少 --build <buildId>");
+    const metric = flagString(args, "metric");
+    const topN = intFlag(args, "top");
+    const validated = validate(SimStatWeightsInputSchema, {
+      buildId,
+      ...(metric !== undefined ? { metric } : {}),
+      ...(topN !== undefined ? { topN } : {}),
+    });
+    if (!validated.ok) return validated.result;
+    return service.simStatWeights(validated.data);
+  }
+
+  if (group === "sim" && action === "diff-item") {
+    const buildId = flagString(args, "build");
+    if (buildId === undefined) throw new UsageError("缺少 --build <buildId>");
+    const slot = flagString(args, "slot");
+    if (slot === undefined) throw new UsageError("缺少 --slot <槽位>");
+    const text = flagString(args, "text");
+    const file = flagString(args, "file");
+    if ((text === undefined) === (file === undefined)) {
+      throw new UsageError("请提供且仅提供 --text 或 --file 之一");
+    }
+    const itemText = text !== undefined ? text : await readTextFile(file ?? "");
+    const validated = validate(SimDiffItemInputSchema, { buildId, slot, itemText });
+    if (!validated.ok) return validated.result;
+    return service.simDiffItem(validated.data);
   }
 
   throw new UsageError(`未知命令: ${args.positionals.join(" ") || "(空)"}`);
@@ -198,7 +277,7 @@ export async function runCli(
   }
   if (args.positionals.length === 0) {
     if (jsonRequested) {
-      io.out(JSON.stringify(invalidInput("缺少命令，请指定 system/build/clipboard"), null, 2));
+      io.out(JSON.stringify(invalidInput("缺少命令，请指定 system/build/clipboard/sim"), null, 2));
       return 1;
     }
     io.out(USAGE);

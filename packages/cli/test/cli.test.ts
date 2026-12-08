@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPoe2CoreService, StaticClipboardProvider } from "@poe2-copilot/core";
+import type { PobEngineAdapter } from "@poe2-copilot/pob-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MockPobEngineAdapter, mockPanel } from "../../pob-bridge/test/mock-adapter.js";
 import { type CliIo, runCli } from "../src/index.js";
 
 interface Captured {
@@ -30,8 +32,8 @@ function makeIo(): Captured {
   return { out, err, io: { out: (text) => out.push(text), err: (text) => err.push(text) } };
 }
 
-async function run(argv: string[]): Promise<number> {
-  const service = createPoe2CoreService({ dataDir: tempDir, clipboard });
+async function run(argv: string[], engine: PobEngineAdapter | null = null): Promise<number> {
+  const service = createPoe2CoreService({ dataDir: tempDir, clipboard, pobEngine: engine });
   return runCli(argv, { service, io: captured.io });
 }
 
@@ -188,5 +190,142 @@ describe("poe2 CLI 人类输出与用法", () => {
   it("无 --json 时输出人类可读文本", async () => {
     expect(await run(["system", "status"])).toBe(0);
     expect(captured.out.join("\n")).toContain("pobEngineReady");
+  });
+});
+
+describe("poe2 CLI sim / doctor --json", () => {
+  async function importBuild(): Promise<string> {
+    expect(
+      await run(["build", "import", "--file", fixturePath("pob2/sample_build.xml"), "--json"]),
+    ).toBe(0);
+    const imported = lastJson() as { data: { build: { buildId: string } } };
+    return imported.data.build.buildId;
+  }
+
+  it("system doctor --json 输出环境诊断", async () => {
+    expect(await run(["system", "doctor", "--json"])).toBe(0);
+    const result = lastJson() as {
+      ok: boolean;
+      meta: { source: string };
+      data: {
+        engineReady: boolean;
+        runtime: { bridgeScript: { available: boolean } };
+        hints: string[];
+      };
+    };
+    expect(result.ok).toBe(true);
+    expect(result.meta.source).toBe("local_store");
+    expect(typeof result.data.engineReady).toBe("boolean");
+    expect(result.data.runtime.bridgeScript).toBeDefined();
+    expect(Array.isArray(result.data.hints)).toBe(true);
+  });
+
+  it("sim calc --json 返回 pob_engine 面板", async () => {
+    const buildId = await importBuild();
+    const engine = new MockPobEngineAdapter();
+    expect(await run(["sim", "calc", "--build", buildId, "--json"], engine)).toBe(0);
+    const result = lastJson() as {
+      ok: boolean;
+      meta: { source: string; engineVersion?: string };
+      data: { fullDps: number; ehp: number };
+    };
+    expect(result.ok).toBe(true);
+    expect(result.meta.source).toBe("pob_engine");
+    expect(result.meta.engineVersion).toBe("mock-pob-2.0.0");
+    expect(result.data.fullDps).toBe(1_000_000);
+  });
+
+  it("sim diagnose-defense --map-file 解析换界石并叠加词缀", async () => {
+    const buildId = await importBuild();
+    const engine = new MockPobEngineAdapter();
+    expect(
+      await run(
+        [
+          "sim",
+          "diagnose-defense",
+          "--build",
+          buildId,
+          "--map-file",
+          fixturePath("clipboard/04_waystone_t15.txt"),
+          "--tier",
+          "15",
+          "--json",
+        ],
+        engine,
+      ),
+    ).toBe(0);
+    const result = lastJson() as {
+      ok: boolean;
+      data: {
+        riskLevel: string;
+        targetTier: number;
+        baseline: { ehp: number };
+        withMapMods: { ehp: number } | null;
+        waystoneDangerTags: unknown[];
+        vulnerabilities: { code: string }[];
+      };
+    };
+    expect(result.ok).toBe(true);
+    expect(result.data.targetTier).toBe(15);
+    expect(result.data.waystoneDangerTags).toHaveLength(8);
+    expect(result.data.withMapMods?.ehp).toBe(3000);
+    expect(result.data.vulnerabilities.length).toBeGreaterThan(0);
+  });
+
+  it("sim stat-weights --top 裁剪并标记 truncated", async () => {
+    const buildId = await importBuild();
+    const engine = new MockPobEngineAdapter({ panel: mockPanel() });
+    expect(
+      await run(["sim", "stat-weights", "--build", buildId, "--top", "4", "--json"], engine),
+    ).toBe(0);
+    const result = lastJson() as {
+      ok: boolean;
+      meta: { truncated?: boolean; totalCount?: number };
+      data: { weights: unknown[]; totalCount: number };
+    };
+    expect(result.data.weights).toHaveLength(4);
+    expect(result.data.totalCount).toBe(12);
+    expect(result.meta.truncated).toBe(true);
+  });
+
+  it("sim diff-item --text 计算换装增量", async () => {
+    const buildId = await importBuild();
+    const engine = new MockPobEngineAdapter();
+    expect(
+      await run(
+        [
+          "sim",
+          "diff-item",
+          "--build",
+          buildId,
+          "--slot",
+          "Weapon 1",
+          "--text",
+          "候选武器",
+          "--json",
+        ],
+        engine,
+      ),
+    ).toBe(0);
+    const result = lastJson() as { ok: boolean; data: { dpsDeltaPct: number } };
+    expect(result.ok).toBe(true);
+    expect(result.data.dpsDeltaPct).toBe(10);
+  });
+
+  it("sim 在引擎未就绪时返回 ENGINE_UNAVAILABLE 且退出码 1", async () => {
+    const buildId = await importBuild();
+    expect(await run(["sim", "calc", "--build", buildId, "--json"])).toBe(1);
+    expect(captured.err).toHaveLength(0);
+    const result = lastJson() as { ok: boolean; error: { code: string; retryable: boolean } };
+    expect(result.error.code).toBe("ENGINE_UNAVAILABLE");
+    expect(result.error.retryable).toBe(true);
+  });
+
+  it("sim diff-item 缺少 --slot 时输出 INVALID_INPUT", async () => {
+    const buildId = await importBuild();
+    expect(await run(["sim", "diff-item", "--build", buildId, "--text", "物品", "--json"])).toBe(1);
+    expect(captured.err).toHaveLength(0);
+    const result = lastJson() as { ok: boolean; error: { code: string } };
+    expect(result.error.code).toBe("INVALID_INPUT");
   });
 });

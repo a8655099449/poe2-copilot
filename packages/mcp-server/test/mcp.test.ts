@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPoe2CoreService, StaticClipboardProvider } from "@poe2-copilot/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MockPobEngineAdapter } from "../../pob-bridge/test/mock-adapter.js";
 import { createMcpServer, createToolDefinitions, TOOL_NAMES } from "../src/index.js";
 
 let tempDir: string;
@@ -15,6 +16,7 @@ beforeEach(async () => {
   service = createPoe2CoreService({
     dataDir: tempDir,
     clipboard: new StaticClipboardProvider(null),
+    pobEngine: null,
   });
 });
 
@@ -23,7 +25,7 @@ afterEach(async () => {
 });
 
 describe("MCP Server 工具注册清单", () => {
-  it("恰好注册 6 个同源工具且命名符合规范", () => {
+  it("恰好注册 11 个同源工具且命名符合规范", () => {
     expect([...TOOL_NAMES].sort()).toEqual(
       [
         "build_import",
@@ -31,6 +33,11 @@ describe("MCP Server 工具注册清单", () => {
         "build_list",
         "clipboard_parse_text",
         "clipboard_read_latest",
+        "sim_calc_stats",
+        "sim_diagnose_defense",
+        "sim_diff_item",
+        "sim_stat_weights",
+        "system_doctor",
         "system_status",
       ].sort(),
     );
@@ -86,6 +93,61 @@ describe("MCP Tool handlers（直接调用，无需传输层）", () => {
     };
     expect(result.ok).toBe(true);
     expect(result.data.item.waystone.tier).toBe(15);
+  });
+
+  it("system_doctor 在引擎未就绪时诚实报告", async () => {
+    const result = (await handlerOf("system_doctor")({})) as {
+      ok: boolean;
+      data: { engineReady: boolean; hints: string[] };
+    };
+    expect(result.ok).toBe(true);
+    expect(result.data.engineReady).toBe(false);
+    expect(result.data.hints.length).toBeGreaterThan(0);
+  });
+
+  it("sim_calc_stats 在引擎未就绪时返回 ENGINE_UNAVAILABLE", async () => {
+    const xmlPath = fileURLToPath(
+      new URL("../../../fixtures/pob2/sample_build.xml", import.meta.url),
+    );
+    const imported = (await handlerOf("build_import")({
+      sourceType: "xml_file",
+      payload: xmlPath,
+    })) as { ok: boolean; data: { build: { buildId: string } } };
+    expect(imported.ok).toBe(true);
+
+    const result = (await handlerOf("sim_calc_stats")({
+      buildId: imported.data.build.buildId,
+    })) as {
+      ok: boolean;
+      error: { code: string; retryable: boolean };
+    };
+    expect(result.ok).toBe(false);
+    expect(result.error.code).toBe("ENGINE_UNAVAILABLE");
+    expect(result.error.retryable).toBe(true);
+  });
+
+  it("sim_calc_stats 在注入引擎后透传 pob_engine 面板", async () => {
+    const mockService = createPoe2CoreService({
+      dataDir: tempDir,
+      clipboard: new StaticClipboardProvider(null),
+      pobEngine: new MockPobEngineAdapter(),
+    });
+    const xmlPath = fileURLToPath(
+      new URL("../../../fixtures/pob2/sample_build.xml", import.meta.url),
+    );
+    const imported = await mockService.buildImport({ sourceType: "xml_file", payload: xmlPath });
+    if (!imported.ok || imported.data === undefined) throw new Error("导入失败");
+
+    const tool = createToolDefinitions(mockService).find(
+      (entry) => entry.name === "sim_calc_stats",
+    );
+    if (tool === undefined) throw new Error("未找到 sim_calc_stats");
+    const result = (await tool.handler({
+      buildId: imported.data.build.buildId,
+    })) as { ok: boolean; meta: { source: string }; data: { fullDps: number } };
+    expect(result.ok).toBe(true);
+    expect(result.meta.source).toBe("pob_engine");
+    expect(result.data.fullDps).toBe(1_000_000);
   });
 
   it("build_import xml_file 后 build_list 可见 activeBuild", async () => {

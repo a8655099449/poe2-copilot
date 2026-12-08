@@ -11,7 +11,7 @@ export { createToolDefinitions, TOOL_NAMES } from "./tools.js";
 export const SERVER_INFO = { name: "poe2-copilot", version: "0.1.0" } as const;
 
 /**
- * 注册全部 6 个同源工具。MCP 层只做入参校验 + 调用 core + 序列化 ToolResult，无业务逻辑。
+ * 注册全部 11 个同源工具。MCP 层只做入参校验 + 调用 core + 序列化 ToolResult，无业务逻辑。
  */
 export function createMcpServer(service: Poe2CoreService = createPoe2CoreService()): McpServer {
   const server = new McpServer({ name: SERVER_INFO.name, version: SERVER_INFO.version });

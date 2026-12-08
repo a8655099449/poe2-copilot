@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   "INVALID_INPUT",
   "STORE_IO_ERROR",
   "UNSUPPORTED_OPERATION",
+  "ENGINE_RESTARTED",
   "INTERNAL_ERROR",
 ] as const;
 
@@ -33,6 +34,7 @@ export const ErrorCode = {
   INVALID_INPUT: "INVALID_INPUT",
   STORE_IO_ERROR: "STORE_IO_ERROR",
   UNSUPPORTED_OPERATION: "UNSUPPORTED_OPERATION",
+  ENGINE_RESTARTED: "ENGINE_RESTARTED",
   INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const satisfies Record<ErrorCode, ErrorCode>;
 
@@ -99,6 +101,12 @@ export const ERROR_CATALOG: Readonly<Record<ErrorCode, ErrorCodeDefault>> = {
     retryable: false,
     description: "当前里程碑尚未支持该操作",
     suggestedNextAction: "改用当前里程碑已开放的能力（system_status / build_* / clipboard_*）。",
+  },
+  ENGINE_RESTARTED: {
+    retryable: true,
+    description: "PoB2 引擎子进程异常退出或请求超时，桥接层已清理并重启",
+    suggestedNextAction:
+      "直接重试当前模拟请求；若反复触发请运行 poe2 system doctor 检查 LuaJIT 与 PoB2 数据目录。",
   },
   INTERNAL_ERROR: {
     retryable: true,

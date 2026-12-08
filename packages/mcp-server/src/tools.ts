@@ -7,6 +7,11 @@ import {
   ClipboardReadLatestInputSchema,
   ERROR_CATALOG,
   errResult,
+  SimCalcStatsInputSchema,
+  SimDiagnoseDefenseInputSchema,
+  SimDiffItemInputSchema,
+  SimStatWeightsInputSchema,
+  SystemDoctorInputSchema,
   SystemStatusInputSchema,
 } from "@poe2-copilot/contracts";
 import type { Poe2CoreService } from "@poe2-copilot/core";
@@ -14,19 +19,29 @@ import type { z } from "zod";
 
 export type ToolName =
   | "system_status"
+  | "system_doctor"
   | "build_import"
   | "build_list"
   | "build_inspect"
   | "clipboard_parse_text"
-  | "clipboard_read_latest";
+  | "clipboard_read_latest"
+  | "sim_calc_stats"
+  | "sim_diagnose_defense"
+  | "sim_stat_weights"
+  | "sim_diff_item";
 
 export const TOOL_NAMES: readonly ToolName[] = [
   "system_status",
+  "system_doctor",
   "build_import",
   "build_list",
   "build_inspect",
   "clipboard_parse_text",
   "clipboard_read_latest",
+  "sim_calc_stats",
+  "sim_diagnose_defense",
+  "sim_stat_weights",
+  "sim_diff_item",
 ];
 
 export interface ToolDefinition {
@@ -72,6 +87,17 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       handler: async (args) => {
         const parsed = parseArgs(SystemStatusInputSchema, args);
         return parsed.ok ? service.systemStatus() : parsed.result;
+      },
+    },
+    {
+      name: "system_doctor",
+      title: "引擎环境诊断",
+      description:
+        "诊断 Headless PoB2 运行环境：luajit 路径、PoB2 数据目录、桥接脚本是否存在，以及子进程运行状态与重启次数；给出修复建议（如运行 scripts/setup-pob2.ps1）。",
+      inputSchema: SystemDoctorInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SystemDoctorInputSchema, args);
+        return parsed.ok ? service.systemDoctor() : parsed.result;
       },
     },
     {
@@ -126,6 +152,50 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       handler: async (args) => {
         const parsed = parseArgs(ClipboardReadLatestInputSchema, args);
         return parsed.ok ? service.clipboardReadLatest(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "sim_calc_stats",
+      title: "精确计算 DPS/EHP/一击线",
+      description:
+        "调用 Headless PoB2 计算构筑核心面板：fullDps、ehp、maxHit（物理/三元素/混沌）、抗性上限、精神值与回复；preset 可选 mapping/pinnacle_boss，mapMods 可附加换界石词缀影响。",
+      inputSchema: SimCalcStatsInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SimCalcStatsInputSchema, args);
+        return parsed.ok ? service.simCalcStats(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "sim_diagnose_defense",
+      title: "防御风险评估",
+      description:
+        "结合 PoB2 精确面板与国服换界石高危词缀静态标签，按目标层数（默认 T15）输出风险等级、防御漏洞列表（抗性未满、一击线不足、地图词缀压制等）与词缀危险度。",
+      inputSchema: SimDiagnoseDefenseInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SimDiagnoseDefenseInputSchema, args);
+        return parsed.ok ? service.simDiagnoseDefense(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "sim_stat_weights",
+      title: "属性权重排序",
+      description:
+        "基于 PoB2 逐属性扰动计算核心属性（主属性/生命%/暴击等）对 metric（dps/ehp/balanced）的收益权重，返回 Top N 排序，用于指导装备词缀取舍。",
+      inputSchema: SimStatWeightsInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SimStatWeightsInputSchema, args);
+        return parsed.ok ? service.simStatWeights(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "sim_diff_item",
+      title: "替换装备收益对比",
+      description:
+        "将候选物品文本套用到指定槽位做假设性模拟，返回 DPS/EHP/一击线/抗性/精神值增量，并检查属性需求是否被破坏；不污染当前基线构筑。",
+      inputSchema: SimDiffItemInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SimDiffItemInputSchema, args);
+        return parsed.ok ? service.simDiffItem(parsed.data) : parsed.result;
       },
     },
   ];

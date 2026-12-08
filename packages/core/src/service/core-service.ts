@@ -8,28 +8,47 @@ import type {
   ClipboardParseTextOutput,
   ClipboardReadLatestInput,
   ClipboardReadLatestOutput,
+  SimCalcStatsInput,
+  SimCalcStatsOutput,
+  SimDiagnoseDefenseInput,
+  SimDiagnoseDefenseOutput,
+  SimDiffItemInput,
+  SimDiffItemOutput,
+  SimStatWeightsInput,
+  SimStatWeightsOutput,
+  SystemDoctorOutput,
   SystemStatusOutput,
   ToolResult,
 } from "@poe2-copilot/contracts";
 import { okResult } from "@poe2-copilot/contracts";
+import {
+  createPobEngineFromRuntime,
+  type PobEngineAdapter,
+  type PobRuntimeDetection,
+} from "@poe2-copilot/pob-bridge";
 import type { ClipboardProvider } from "../clipboard/provider.js";
 import { WindowsClipboardProvider } from "../clipboard/windows-provider.js";
 import { BuildStore, defaultDataDir } from "../store/build-store.js";
 import { createBuildService } from "./build-service.js";
 import { createClipboardService } from "./clipboard-service.js";
 import { failureResult } from "./result.js";
+import { createSimService } from "./sim-service.js";
 
 export interface CoreServiceOptions {
   dataDir?: string;
   clipboard?: ClipboardProvider;
   now?: () => number;
+  /** 显式注入引擎（测试用 Mock）；undefined 时按真实运行环境探测。 */
+  pobEngine?: PobEngineAdapter | null;
   pobEngineReady?: boolean;
   pobVersion?: string | null;
   platform?: NodeJS.Platform;
+  detectRuntime?: () => PobRuntimeDetection;
 }
 
 export interface Poe2CoreService {
   systemStatus(): Promise<ToolResult<SystemStatusOutput>>;
+  systemDoctor(): Promise<ToolResult<SystemDoctorOutput>>;
   buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>>;
   buildList(): Promise<ToolResult<BuildListOutput>>;
   buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>>;
@@ -37,6 +56,10 @@ export interface Poe2CoreService {
   clipboardReadLatest(
     input: ClipboardReadLatestInput,
   ): Promise<ToolResult<ClipboardReadLatestOutput>>;
+  simCalcStats(input: SimCalcStatsInput): Promise<ToolResult<SimCalcStatsOutput>>;
+  simDiagnoseDefense(input: SimDiagnoseDefenseInput): Promise<ToolResult<SimDiagnoseDefenseOutput>>;
+  simStatWeights(input: SimStatWeightsInput): Promise<ToolResult<SimStatWeightsOutput>>;
+  simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>>;
 }
 
 export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2CoreService {
@@ -44,10 +67,22 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
   const clipboard: ClipboardProvider =
     options.clipboard ?? new WindowsClipboardProvider(options.platform);
   const now = options.now ?? Date.now;
-  const pobEngineReady = options.pobEngineReady ?? false;
-  const pobVersion = options.pobVersion ?? null;
+  const engine = options.pobEngine !== undefined ? options.pobEngine : createPobEngineFromRuntime();
+  const pobEngineReady = options.pobEngineReady ?? engine !== null;
 
-  const buildService = createBuildService({ store, now });
+  const simService = createSimService({
+    store,
+    engine,
+    now,
+    ...(options.detectRuntime !== undefined ? { detectRuntime: options.detectRuntime } : {}),
+  });
+  const buildService = createBuildService({
+    store,
+    now,
+    ...(engine !== null
+      ? { loadDefensePanel: (buildId) => simService.loadDefensePanel(buildId) }
+      : {}),
+  });
   const clipboardService = createClipboardService({ clipboard, now });
 
   return {
@@ -66,9 +101,15 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
         const hints: string[] = [];
         if (!pobEngineReady) {
           hints.push(
-            "PoB2 计算引擎（LuaJIT 桥接）将在 M1.2 交付：sim_* 精确模拟暂不可用，clipboard/build 静态解析已可用。",
+            "Headless PoB2 引擎未就绪：sim_* 精确模拟不可用；运行 poe2 system doctor --json 查看 LuaJIT 与 PoB2 数据目录诊断。",
+          );
+        } else {
+          hints.push(
+            "Headless PoB2 引擎已就绪：sim_* 模拟结果 source=pob_engine，可视作权威数值。",
           );
         }
+        const engineStatus = engine === null ? null : await engine.getStatus();
+        const pobVersion = options.pobVersion ?? engineStatus?.version ?? null;
         return okResult(
           {
             realm: "cn",
@@ -93,10 +134,15 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
       }
     },
 
+    systemDoctor: () => simService.systemDoctor(),
     buildImport: (input) => buildService.buildImport(input),
     buildList: () => buildService.buildList(),
     buildInspect: (input) => buildService.buildInspect(input),
     clipboardParseText: (input) => clipboardService.clipboardParseText(input),
     clipboardReadLatest: (input) => clipboardService.clipboardReadLatest(input),
+    simCalcStats: (input) => simService.simCalcStats(input),
+    simDiagnoseDefense: (input) => simService.simDiagnoseDefense(input),
+    simStatWeights: (input) => simService.simStatWeights(input),
+    simDiffItem: (input) => simService.simDiffItem(input),
   };
 }

@@ -43,22 +43,35 @@ poe2-copilot/
 3. 参与开发前必读 [AGENTS.md](AGENTS.md) 与 [AI 工程开发规范](docs/03-ai-engineering-guidelines.md)
 4. 让 AGY / Codex 使用本工具时加载 [poe2-copilot Skill](skills/poe2-copilot/SKILL.md)
 
-## 本地开发与快速验证（M1.1）
+## 本地开发与快速验证（M1.2）
 
 ```bash
 pnpm install
-pnpm build        # 按 contracts → core → cli / mcp-server 拓扑顺序编译
+pnpm build        # 按 contracts → pob-bridge → core → cli / mcp-server 拓扑顺序编译
 pnpm typecheck    # tsc 严格类型检查（零 any）
 pnpm lint         # Biome 检查
-pnpm test         # Vitest 离线单测 + 黄金样本回归
+pnpm test         # Vitest 离线单测 + 黄金样本回归（含桥接协议/超时/崩溃重启）
 pnpm verify       # build + typecheck + lint + test 一键门禁
 ```
 
 ```bash
 # CLI（所有命令支持 --json，stdout 仅输出纯 ToolResult JSON）
 node packages/cli/dist/index.js system status --json
+node packages/cli/dist/index.js system doctor --json
 node packages/cli/dist/index.js build import --file fixtures/pob2/sample_build.xml --json
 node packages/cli/dist/index.js clipboard parse --file fixtures/clipboard/04_waystone_t15.txt --json
+
+# sim_* 需要 Headless PoB2 运行环境（LuaJIT + PoB2 数据目录），未就绪时如实返回 ENGINE_UNAVAILABLE
+node packages/cli/dist/index.js sim calc --build build_001 --json
+node packages/cli/dist/index.js sim diagnose-defense --build build_001 --tier 15 --map-file fixtures/clipboard/04_waystone_t15.txt --json
+node packages/cli/dist/index.js sim stat-weights --build build_001 --top 5 --json
+node packages/cli/dist/index.js sim diff-item --build build_001 --slot "Weapon 1" --text "<中文物品文本>" --json
+```
+
+Headless PoB2 环境诊断/安装指引（非破坏性）：
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/setup-pob2.ps1 -CheckOnly
 ```
 
 ```json
@@ -73,5 +86,5 @@ node packages/cli/dist/index.js clipboard parse --file fixtures/clipboard/04_way
 }
 ```
 
-> M1.1 已交付：ToolResult 契约、国服剪贴板解析器（含换界石高危词缀标签）、PoB2 XML/分享码解析、本地 BuildStore、6 个 CLI 子命令与 6 个同源 MCP Tools。
-> 未交付：Headless PoB2 引擎桥接（M1.2）、daemon/web 与真实市集网络请求。`system_status` 会返回 `pobEngineReady: false`。
+> M1.2 已交付：ToolResult 契约、国服剪贴板解析器（含换界石高危词缀标签）、PoB2 XML/分享码解析、本地 BuildStore、`@poe2-copilot/pob-bridge`（常驻 LuaJIT 子进程、按行 JSON-RPC、超时熔断、崩溃重启、运行时探测）、4 个 `sim_*` 精确模拟接口、`system_doctor`、`lua/headless_bridge.lua`、`scripts/setup-pob2.ps1`，CLI 11 个子命令与 11 个同源 MCP Tools。
+> 引擎未安装时 `system_status` 返回 `pobEngineReady: false`，`sim_*` 诚实返回 `ENGINE_UNAVAILABLE`（绝不编造数值）。daemon/web 与真实市集网络请求仍属后续阶段。

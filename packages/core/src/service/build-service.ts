@@ -6,6 +6,7 @@ import type {
   BuildInspectInput,
   BuildInspectOutput,
   BuildListOutput,
+  DefensePanel,
   GearSlot,
   ToolResult,
 } from "@poe2-copilot/contracts";
@@ -22,6 +23,8 @@ const SKILL_GROUP_LIMIT = 30;
 export interface BuildServiceDeps {
   store: BuildStore;
   now: () => number;
+  /** 由 core-service 注入；未就绪时 undefined，defense 段返回 ENGINE_UNAVAILABLE。 */
+  loadDefensePanel?: (buildId: string) => Promise<DefensePanel>;
 }
 
 export interface BuildService {
@@ -104,7 +107,11 @@ function inspectGear(detail: BuildDetail, slot: string | undefined): GearInspect
   return { gear, truncated, totalCount: filtered.length, hints };
 }
 
-export function createBuildService({ store, now }: BuildServiceDeps): BuildService {
+export function createBuildService({
+  store,
+  now,
+  loadDefensePanel,
+}: BuildServiceDeps): BuildService {
   const elapsed = (startedAt: number): number => now() - startedAt;
 
   return {
@@ -200,11 +207,19 @@ export function createBuildService({ store, now }: BuildServiceDeps): BuildServi
             return okResult({ ...base, spirit: detail.spirit }, meta, [
               "精魂 used/max 的精确解析依赖 PoB2 引擎（M1.2），M1.1 返回 null。",
             ]);
-          case "defense":
-            throw new CoreError(
-              "ENGINE_UNAVAILABLE",
-              "防御面板（抗性/护甲/一击线）必须由 Headless PoB2 精确计算，M1.1 引擎未就绪",
+          case "defense": {
+            if (loadDefensePanel === undefined) {
+              throw new CoreError(
+                "ENGINE_UNAVAILABLE",
+                "防御面板（抗性/护甲/一击线）必须由 Headless PoB2 精确计算，当前引擎未就绪",
+              );
+            }
+            const defense = await loadDefensePanel(input.buildId);
+            return okResult(
+              { ...base, defense },
+              { source: "pob_engine", durationMs: meta.durationMs },
             );
+          }
         }
       } catch (error) {
         return failureResult(error, "local_store", elapsed(startedAt));

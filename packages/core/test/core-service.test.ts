@@ -34,6 +34,7 @@ beforeEach(async () => {
       dataDir: tempDir,
       clipboard,
       now: () => 1_700_000_000_000,
+      pobEngine: null,
     }),
   };
 });
@@ -67,7 +68,7 @@ describe("system_status", () => {
     expect(result.data.tradeRateLimitState).toBeNull();
     expect(result.data.clipboard.provider).toBe("static");
     expect(result.meta.source).toBe("local_store");
-    expect(result.hints?.some((hint) => hint.includes("M1.2"))).toBe(true);
+    expect(result.hints?.some((hint) => hint.includes("system doctor"))).toBe(true);
   });
 });
 

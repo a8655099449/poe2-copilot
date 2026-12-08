@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@poe2-copilot/contracts": "workspace:*",
+    "@poe2-copilot/pob-bridge": "workspace:*",
     "fast-xml-parser": "^4.5.3",
     "zod": "^3.25.76"
   }

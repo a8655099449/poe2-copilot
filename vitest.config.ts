@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@poe2-copilot/contracts": resolvePackage("./packages/contracts/src/index.ts"),
+      "@poe2-copilot/pob-bridge": resolvePackage("./packages/pob-bridge/src/index.ts"),
       "@poe2-copilot/core": resolvePackage("./packages/core/src/index.ts"),
     },
   },

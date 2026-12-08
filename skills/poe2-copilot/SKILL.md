@@ -51,8 +51,9 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 
 ## 3. 错误处理与降级原则
 
-- **M1.1 能力边界**：当前已开放 `system_status`、`build_import`、`build_list`、`build_inspect`（summary/gear/skills/tree/spirit）与 `clipboard_parse_text` / `clipboard_read_latest`；`sim_*` 精确模拟与 `build_inspect(section="defense")` 依赖 M1.2 的 PoB2 引擎，调用会返回 `ENGINE_UNAVAILABLE`，此时**不要**用猜测数值顶替精确模拟，改为输出静态证据（装备词缀、换界石危险词缀标签）并说明待引擎就绪。
-- 若工具返回 `ENGINE_UNAVAILABLE`：明确告知用户当前 PoB2 引擎未就绪，切勿用猜测数值顶替精确模拟。
+- **当前能力边界（M1.2）**：已开放 `system_status`、`system_doctor`、`build_import`、`build_list`、`build_inspect`（含 `defense`，引擎就绪时返回精确面板）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
+- 若工具返回 `ENGINE_UNAVAILABLE`：说明 Headless PoB2 未就绪（缺 LuaJIT / PoB2 数据目录 / 桥接脚本）。让用户运行 `poe2 system doctor --json`（或 `scripts/setup-pob2.ps1 -CheckOnly`）查看缺项；此时**不要**用猜测数值顶替精确模拟，可先输出静态证据（装备词缀、换界石危险词缀标签与 dangerScore）。
+- 若工具返回 `ENGINE_RESTARTED`：引擎请求超时或子进程崩溃后已自动熔断重启，直接重试一次即可；连续出现时提示用户查看 `system doctor` 的 `engine.restarts`。
 - 若工具返回 `TRADE_RATE_LIMITED`：尊重 `retryAfterMs` 提示并向用户说明正在合规退避，绝不连环强行重试。
 - 若工具返回 `CLIPBOARD_NOT_POE2_ITEM`：提示用户必须在游戏内鼠标悬停装备 / 换界石后按 `Ctrl+C`；也可让用户直接粘贴文本走 `clipboard_parse_text`。
-- 若 `meta.truncated === true`：明确告知用户结果已摘要裁剪，并按需用 `slot` 或 `limit` 分页展开关键部分。
+- 若 `meta.truncated === true`：明确告知用户结果已摘要裁剪，并按需用 `slot`、`topN` 或 `limit` 分页展开关键部分。
