@@ -1,0 +1,112 @@
+import type {
+  GearSlot,
+  OfficialPanel,
+  OfficialSkillDps,
+  SkillGroup,
+  SpiritSummary,
+  TreeSummary,
+} from "@poe2-copilot/contracts";
+import { CoreError } from "../../errors.js";
+import { parseGear } from "./parse-gear.js";
+import { parsePanel } from "./parse-panel.js";
+import { parseSkills, parseSkillsDps } from "./parse-skills.js";
+import { parseTree } from "./parse-tree.js";
+import { asArray, asRecord, readInt, readString } from "./raw-fields.js";
+
+export const WEGAME_SNAPSHOT_SCHEMA = "wegame_poe2_profile_snapshot_v1";
+
+export interface ParsedWeGameBuild {
+  characterName: string | null;
+  className: string | null;
+  ascendancy: string | null;
+  level: number | null;
+  mainSkill: string | null;
+  gear: GearSlot[];
+  skills: SkillGroup[];
+  tree: TreeSummary;
+  spirit: SpiritSummary;
+  config: Record<string, string>;
+  officialPanel: OfficialPanel;
+}
+
+function parseSnapshotJson(json: string): Record<string, unknown> {
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(json);
+  } catch (error) {
+    throw new CoreError(
+      "POB_PARSE_FAILED",
+      `WeGame 快照不是合法 JSON：${error instanceof Error ? error.message : "未知错误"}`,
+    );
+  }
+  const snapshot = asRecord(decoded);
+  if (snapshot === null)
+    throw new CoreError("POB_PARSE_FAILED", "WeGame 快照根节点必须是 JSON 对象");
+  const schema = readString(snapshot, "schema");
+  if (schema !== WEGAME_SNAPSHOT_SCHEMA) {
+    throw new CoreError(
+      "POB_PARSE_FAILED",
+      `WeGame 快照 schema 不符（期望 ${WEGAME_SNAPSHOT_SCHEMA}，收到 ${schema ?? "缺失"}）；请用 scripts/wegame-bookmarklet.js 重新导出`,
+    );
+  }
+  return snapshot;
+}
+
+function pickMainSkill(
+  skillsDps: readonly OfficialSkillDps[],
+  groups: readonly SkillGroup[],
+): string | null {
+  const ranked = [...skillsDps].sort((a, b) => b.dps - a.dps);
+  const matched = ranked.find((entry) => entry.skillName !== null && entry.dps > 0);
+  if (matched !== undefined && matched.skillName !== null) return matched.skillName;
+  const firstGroup = groups.find((group) => group.enabled && group.mainSkill !== null);
+  return firstGroup?.mainSkill ?? groups[0]?.mainSkill ?? null;
+}
+
+export function parseWeGameSnapshot(json: string): ParsedWeGameBuild {
+  const snapshot = parseSnapshotJson(json);
+  const role = asRecord(asRecord(snapshot.roleInfo)?.role);
+  const characterName = readString(role, "name");
+  if (characterName === null && asRecord(snapshot.equipments) === null) {
+    throw new CoreError(
+      "POB_PARSE_FAILED",
+      "WeGame 快照缺少 roleInfo.role 与 equipments，无法识别角色",
+    );
+  }
+  const { groups, knownNames } = parseSkills(snapshot.skills);
+  const skillsDps = parseSkillsDps(snapshot.skillsDps, knownNames);
+  const { tree, specialisationCount } = parseTree(snapshot);
+  const gear = asArray(asRecord(snapshot.equipments)?.equipments)
+    .map(parseGear)
+    .filter((slot): slot is GearSlot => slot !== null);
+  const officialPanel = parsePanel(snapshot.panelAttr, skillsDps);
+
+  const config: Record<string, string> = {
+    snapshotSchema: WEGAME_SNAPSHOT_SCHEMA,
+    specialisationCount: String(specialisationCount),
+  };
+  const capturedAt = readString(snapshot, "capturedAt");
+  if (capturedAt !== null) config.capturedAt = capturedAt;
+  const phrase = readString(role, "phrase");
+  if (phrase !== null) config.progressPhrase = phrase;
+  const firstSkill = asRecord(asArray(asRecord(snapshot.skills)?.skills)[0]);
+  const league = readString(firstSkill, "league");
+  if (league !== null) config.league = league;
+
+  return {
+    characterName,
+    className: readString(role, "class_name"),
+    ascendancy: null,
+    level: readInt(role, "level"),
+    mainSkill: pickMainSkill(skillsDps, groups),
+    gear,
+    skills: groups,
+    tree,
+    spirit: {
+      used: null,
+      max: officialPanel.spirit === null ? null : Math.trunc(officialPanel.spirit),
+    },
+    config,
+    officialPanel,
+  };
+}

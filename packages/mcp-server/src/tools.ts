@@ -104,7 +104,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       name: "build_import",
       title: "导入 PoB2 构筑",
       description:
-        "从 PoB2 分享码（pob_code）、本地 XML 文件路径（xml_file）或原始 XML（raw_xml）导入角色，返回短 buildId。导入后设为 activeBuild。",
+        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml），或国服 WeGame 角色快照（wegame_file 本地 .json 路径 / wegame_json 原始快照字符串）。WeGame 快照同样返回短 buildId 并设为 activeBuild。",
       inputSchema: BuildImportInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildImportInputSchema, args);
@@ -125,7 +125,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       name: "build_inspect",
       title: "分段读取构筑详情",
       description:
-        "按 section 读取构筑详情（summary/gear/skills/tree/spirit），避免整包 XML 撑爆上下文；传 slot 可展开单槽位完整词缀。defense 依赖 PoB2 引擎，M1.2 前返回 ENGINE_UNAVAILABLE。",
+        "按 section 读取构筑详情（summary/gear/skills/tree/spirit），避免整包 XML 撑爆上下文；传 slot 可展开单槽位完整词缀。defense：PoB2 构筑依赖引擎（未就绪返回 ENGINE_UNAVAILABLE）；WeGame 快照构筑改为返回官方面板 officialPanel + 抗性/生命池静态体检（meta.source=local_store，不含一击线 Max Hit）。",
       inputSchema: BuildInspectInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildInspectInputSchema, args);

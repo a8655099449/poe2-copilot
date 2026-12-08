@@ -19,8 +19,29 @@ export const ITEM_RARITIES = [
   "waystone",
   "unknown",
 ] as const;
-export const ItemRaritySchema = z.enum(ITEM_RARITIES);
-export type ItemRarity = z.infer<typeof ItemRaritySchema>;
+export type ItemRarity = (typeof ITEM_RARITIES)[number];
+
+/** WeGame 快照使用 RunicRare / RunicUnique 等原始稀有度，统一归一化为标准稀有度。 */
+const RARITY_ALIASES: Readonly<Record<string, ItemRarity>> = {
+  normal: "normal",
+  magic: "magic",
+  rare: "rare",
+  unique: "unique",
+  currency: "currency",
+  gem: "gem",
+  waystone: "waystone",
+  runicnormal: "normal",
+  runicmagic: "magic",
+  runicrare: "rare",
+  runicunique: "unique",
+};
+
+function normalizeRarityInput(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return RARITY_ALIASES[value.trim().toLowerCase()] ?? value;
+}
+
+export const ItemRaritySchema = z.preprocess(normalizeRarityInput, z.enum(ITEM_RARITIES));
 
 export const MOD_KINDS = [
   "implicit",
@@ -127,7 +148,14 @@ export const ParsedItemSchema = z.object({
 });
 export type ParsedItem = z.infer<typeof ParsedItemSchema>;
 
-export const BUILD_SOURCE_TYPES = ["pob_code", "pobb_url", "xml_file", "raw_xml"] as const;
+export const BUILD_SOURCE_TYPES = [
+  "pob_code",
+  "pobb_url",
+  "xml_file",
+  "raw_xml",
+  "wegame_file",
+  "wegame_json",
+] as const;
 export const BuildSourceTypeSchema = z.enum(BUILD_SOURCE_TYPES);
 export type BuildSourceType = z.infer<typeof BuildSourceTypeSchema>;
 
@@ -152,6 +180,9 @@ export const GearSlotSchema = z.object({
   itemLevel: z.number().int().nullable(),
   corrupted: z.boolean(),
   mods: z.array(z.string()).optional(),
+  /** WeGame 快照原始 frameTypeId 为 RunicRare / RunicUnique 时标记。 */
+  runic: z.boolean().optional(),
+  runeMods: z.array(z.string()).optional(),
 });
 export type GearSlot = z.infer<typeof GearSlotSchema>;
 
@@ -172,10 +203,20 @@ export const SkillGroupSchema = z.object({
 });
 export type SkillGroup = z.infer<typeof SkillGroupSchema>;
 
+export const TreeJewelSchema = z.object({
+  socketName: z.string().min(1),
+  jewelName: z.string().min(1),
+  mods: z.array(z.string()),
+});
+export type TreeJewel = z.infer<typeof TreeJewelSchema>;
+
 export const TreeSummarySchema = z.object({
   allocatedNodeCount: z.number().int().nullable(),
   keystoneCount: z.number().int().nullable(),
   masteryEffectCount: z.number().int().nullable(),
+  /** WeGame 快照额外提供：已镶嵌珠宝数量与珠宝词缀。 */
+  jewelCount: z.number().int().nonnegative().nullable().optional(),
+  jewels: z.array(TreeJewelSchema).optional(),
 });
 export type TreeSummary = z.infer<typeof TreeSummarySchema>;
 
@@ -185,11 +226,47 @@ export const SpiritSummarySchema = z.object({
 });
 export type SpiritSummary = z.infer<typeof SpiritSummarySchema>;
 
+/** WeGame GetSkillsDps 单条记录；skillId 为官方内部英文 id，skillName 为关联到的国服技能名（未匹配则 null）。 */
+export const OfficialSkillDpsSchema = z.object({
+  skillId: z.string().min(1),
+  skillName: z.string().nullable(),
+  dps: z.number().nonnegative(),
+});
+export type OfficialSkillDps = z.infer<typeof OfficialSkillDpsSchema>;
+
+/** WeGame GetPanelAttr 官方面板快照；source 语义固定为 local_store，绝不可冒充 pob_engine。 */
+export const OfficialPanelSchema = z.object({
+  life: z.number().nullable(),
+  energyShield: z.number().nullable(),
+  mana: z.number().nullable(),
+  spirit: z.number().nullable(),
+  armour: z.number().nullable(),
+  physicalDamageReduction: z.number().nullable(),
+  evasionRating: z.number().nullable(),
+  evasionChance: z.number().nullable(),
+  blockChance: z.number().nullable(),
+  fireResist: z.number().nullable(),
+  coldResist: z.number().nullable(),
+  lightningResist: z.number().nullable(),
+  chaosResist: z.number().nullable(),
+  movementSpeed: z.number().nullable(),
+  strength: z.number().nullable(),
+  dexterity: z.number().nullable(),
+  intelligence: z.number().nullable(),
+  maxPowerCharges: z.number().nullable(),
+  maxFrenzyCharges: z.number().nullable(),
+  maxEnduranceCharges: z.number().nullable(),
+  skillsDps: z.array(OfficialSkillDpsSchema),
+});
+export type OfficialPanel = z.infer<typeof OfficialPanelSchema>;
+
 export const BuildDetailSchema = BuildSummarySchema.extend({
   gear: z.array(GearSlotSchema),
   skills: z.array(SkillGroupSchema),
   tree: TreeSummarySchema,
   spirit: SpiritSummarySchema,
   config: z.record(z.string(), z.string()),
+  /** 仅 WeGame 快照导入的构筑携带；PoB2 XML 构筑为 undefined。 */
+  officialPanel: OfficialPanelSchema.optional(),
 });
 export type BuildDetail = z.infer<typeof BuildDetailSchema>;

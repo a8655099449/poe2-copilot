@@ -1,0 +1,18 @@
+/**
+ * WeGame GetSkillsDps 返回官方内部英文技能 id，而 GetSkills 返回国服中文技能名。
+ * 这里维护「内部 id → 可能的国服名称」白名单；匹配不到的 id 保持 skillName=null，绝不臆造。
+ */
+const SKILL_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  comet: ["彗星落", "彗星"],
+  elemental_weakness: ["元素要害"],
+  temporal_chains: ["时空锁链"],
+  soul_offering: ["灵之奉献"],
+  killing_palm: ["终结掌", "夺命掌"],
+  whirling_assault: ["旋风击"],
+  hollow_form: ["空明形态", "虚空形态"],
+  player_melee_quarterstaff: ["普通攻击"],
+};
+
+export function aliasCandidates(skillId: string): readonly string[] {
+  return SKILL_ALIASES[skillId] ?? [];
+}

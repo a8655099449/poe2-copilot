@@ -14,7 +14,9 @@ import { okResult } from "@poe2-copilot/contracts";
 import { CoreError, PobParseError } from "../errors.js";
 import { type ParsedPobBuild, parsePobXml } from "../parsers/pob2/parse-pob2.js";
 import { decodePobCode } from "../parsers/pob2/pob-code.js";
+import { type ParsedWeGameBuild, parseWeGameSnapshot } from "../parsers/wegame/parse-wegame.js";
 import type { BuildStore } from "../store/build-store.js";
+import { assessOfficialPanel } from "./official-panel-check.js";
 import { describeError, failureResult } from "./result.js";
 
 const GEAR_LIST_LIMIT = 20;
@@ -33,31 +35,46 @@ export interface BuildService {
   buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>>;
 }
 
-async function loadXmlForImport(input: BuildImportInput): Promise<string> {
+type ImportSource = { kind: "pob_xml"; text: string } | { kind: "wegame_json"; text: string };
+
+async function loadImportSource(input: BuildImportInput): Promise<ImportSource> {
   switch (input.sourceType) {
     case "pob_code":
-      return decodePobCode(input.payload);
+      return { kind: "pob_xml", text: decodePobCode(input.payload) };
     case "raw_xml":
-      return input.payload;
+      return { kind: "pob_xml", text: input.payload };
     case "xml_file": {
       try {
-        return await readFile(input.payload, "utf8");
+        return { kind: "pob_xml", text: await readFile(input.payload, "utf8") };
       } catch (error) {
         throw new PobParseError(
           `无法读取 PoB2 XML 文件（${input.payload}）：${describeError(error)}`,
         );
       }
     }
+    case "wegame_json":
+      return { kind: "wegame_json", text: input.payload };
+    case "wegame_file": {
+      try {
+        return { kind: "wegame_json", text: await readFile(input.payload, "utf8") };
+      } catch (error) {
+        throw new PobParseError(
+          `无法读取 WeGame 快照文件（${input.payload}）：${describeError(error)}`,
+        );
+      }
+    }
     case "pobb_url":
       throw new CoreError(
         "UNSUPPORTED_OPERATION",
-        "pobb_url 需要联网拉取分享码，M1.1 暂未开放；请改用 pob_code、xml_file 或 raw_xml",
+        "pobb_url 需要联网拉取分享码，暂未开放；请改用 pob_code、xml_file、raw_xml 或 wegame_file",
       );
   }
 }
 
+type AnyParsedBuild = ParsedPobBuild | ParsedWeGameBuild;
+
 function toDetail(
-  parsed: ParsedPobBuild,
+  parsed: AnyParsedBuild,
 ): Omit<BuildDetail, "buildId" | "alias" | "sourceType" | "importedAt"> {
   return {
     characterName: parsed.characterName,
@@ -70,6 +87,7 @@ function toDetail(
     tree: parsed.tree,
     spirit: parsed.spirit,
     config: parsed.config,
+    ...("officialPanel" in parsed ? { officialPanel: parsed.officialPanel } : {}),
   };
 }
 
@@ -118,15 +136,26 @@ export function createBuildService({
     async buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>> {
       const startedAt = now();
       try {
-        const xml = await loadXmlForImport(input);
-        const parsed = parsePobXml(xml);
+        const source = await loadImportSource(input);
+        const parsed =
+          source.kind === "wegame_json"
+            ? parseWeGameSnapshot(source.text)
+            : parsePobXml(source.text);
         const summary = await store.save({
           alias: input.alias ?? null,
           sourceType: input.sourceType,
           importedAt: new Date(now()).toISOString(),
           detail: toDetail(parsed),
-          rawXml: xml,
+          rawXml: source.text,
         });
+        const hints =
+          source.kind === "wegame_json"
+            ? [
+                '已导入国服 WeGame 角色快照：build_inspect(section="defense") 可直接使用官方面板（不含一击线 Max Hit）；安装 Headless PoB2 并导入 XML 后可解锁精确模拟。',
+              ]
+            : [
+                "已设为 activeBuild。后续用 build_inspect 按 section 读取详情，避免整包 XML 撑爆上下文。",
+              ];
         return okResult(
           {
             build: summary,
@@ -135,9 +164,7 @@ export function createBuildService({
             skillGroupCount: parsed.skills.length,
           },
           { source: "static_parser", durationMs: elapsed(startedAt) },
-          [
-            "已设为 activeBuild。后续用 build_inspect 按 section 读取详情，避免整包 XML 撑爆上下文。",
-          ],
+          hints,
         );
       } catch (error) {
         return failureResult(error, "static_parser", elapsed(startedAt));
@@ -180,7 +207,16 @@ export function createBuildService({
               sourceType: detail.sourceType,
               importedAt: detail.importedAt,
             };
-            return okResult({ ...base, summary }, meta);
+            return okResult(
+              {
+                ...base,
+                summary,
+                ...(detail.officialPanel !== undefined
+                  ? { officialPanel: detail.officialPanel }
+                  : {}),
+              },
+              meta,
+            );
           }
           case "gear": {
             const inspection = inspectGear(detail, input.slot);
@@ -205,9 +241,29 @@ export function createBuildService({
             return okResult({ ...base, tree: detail.tree }, meta);
           case "spirit":
             return okResult({ ...base, spirit: detail.spirit }, meta, [
-              "精魂 used/max 的精确解析依赖 PoB2 引擎（M1.2），M1.1 返回 null。",
+              detail.officialPanel !== undefined
+                ? "精魂上限取自 WeGame GetPanelAttr；当前已消耗精魂官方快照未提供。"
+                : "PoB2 XML 精魂 used/max 的精确解析依赖 PoB2 引擎，静态解析暂返回 null。",
             ]);
           case "defense": {
+            if (detail.officialPanel !== undefined) {
+              const assessment = assessOfficialPanel(detail.officialPanel);
+              return okResult(
+                {
+                  ...base,
+                  officialPanel: detail.officialPanel,
+                  vulnerabilities: assessment.vulnerabilities,
+                },
+                {
+                  source: "local_store",
+                  durationMs: meta.durationMs,
+                  ...(assessment.vulnerabilities.length > 0
+                    ? { totalCount: assessment.vulnerabilities.length }
+                    : {}),
+                },
+                assessment.hints,
+              );
+            }
             if (loadDefensePanel === undefined) {
               throw new CoreError(
                 "ENGINE_UNAVAILABLE",

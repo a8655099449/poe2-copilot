@@ -78,7 +78,7 @@
 ### B. 角色快照与数据输入（Build & Clipboard）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
 | :--- | :--- | :--- | :--- |
-| `build_import` | `{ sourceType: "pob_code" \| "pobb_url" \| "xml_file", payload: string, alias?: string }` | `buildId`, `characterSummary`（职业/升华/等级/主技能/精魂） | 导入玩家角色，获得短 `buildId` |
+| `build_import` | `{ sourceType: "pob_code" \| "pobb_url" \| "xml_file" \| "raw_xml" \| "wegame_file" \| "wegame_json", payload: string, alias?: string }` | `buildId`, `characterSummary`（职业/升华/等级/主技能/精魂） | 导入 PoB2 构筑或国服 WeGame 角色快照，获得短 `buildId` |
 | `build_list` | 无 | 已加载角色列表与当前激活的 `activeBuildId` | 切换或查看已导入的角色 |
 | `build_inspect` | `{ buildId, section?: "summary" \| "gear" \| "skills" \| "defense" \| "spirit" \| "tree", slot?: string }` | 按需返回结构化角色详情（防上下文爆炸） | 查当前装备、抗性、精魂、技能连法 |
 | `clipboard_read_latest` | `{ autoParse?: boolean }` | 读取并解析当前 Windows 剪贴板中的装备/异界地图 | 玩家游戏里按 `Ctrl+C` 后直接让 AI 鉴宝 |
@@ -88,8 +88,17 @@
 > - `clipboard_parse_text` 的 `data.item` 为完整 `ParsedItem`；换界石额外返回 `waystone.tier`（T1~T16）、`monsterLevel`、掉落加成与 `dangerTags[]`（高危词缀静态标签）及 `dangerScore`（标签严重度加权和，仅用于风险排序，不是模拟数值）。
 > - `clipboard_read_latest` 默认 `autoParse=true` 仅返回结构化结果；`autoParse=false` 时按 `maxRawChars` 裁剪原文并置 `meta.truncated=true`。
 > - `system_status` 的 `pobEngineReady/pobVersion` 取决于 PoB2 运行环境探测结果（`vendor/luajit` + `vendor/pob2` 或对应环境变量），未就绪时在 `hints` 中提示运行 `poe2 system doctor --json`。
-> - `build_inspect(section="defense")` 现在由 Headless PoB2 精确计算（`meta.source="pob_engine"`）；引擎未就绪时返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。
-> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml`。
+> - `build_inspect(section="defense")`：PoB2 构筑由 Headless PoB2 精确计算（`meta.source="pob_engine"`）；引擎未就绪时返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。WeGame 快照构筑改为返回官方面板静态体检（见下）。
+> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml` / `wegame_file` / `wegame_json`。
+
+> **M1.5 WeGame 快照备注**
+> - `wegame_file`（本地 `.json` 路径）与 `wegame_json`（原始快照字符串）导入 `wegame_poe2_profile_snapshot_v1`；`roleInfo`、`panelAttr`、`equipments`、`talentTree`、`jewels`、`skills`、`skillsDps` 全部离线解析，`meta.source="static_parser"`。
+> - 装备稀有度：`RunicRare → rare`、`RunicUnique → unique`，`frameTypeId` 含 `Runic` 时 `GearSlot.runic=true`，符文词缀单独挂在 `runeMods[]`；`mods[]` 为清洗后的 implicit/explicit/enchant/rune/utility 合并去重文本。
+> - 富文本 `[Keyword|中文]` 统一清洗为中文；`jewels.jewel_data` 作为二次序列化 JSON 安全解析，输出 `tree.jewelCount` 与 `tree.jewels[]`；`skillsDps` 内部英文 id 经白名单关联中文名，未匹配项 `skillName=null`。
+> - 官方面板挂载在 `BuildDetail.officialPanel`：生命/护盾/魔力/精魂、护甲/闪避/格挡、四抗、移速、三球上限、三属性与官方技能 DPS；`build_inspect(section="summary"|"defense")` 会回传，`spirit.max` 取自 `panelAttr.spirit`。
+> - `build_inspect(section="defense")` 对 WeGame 构筑返回 `officialPanel + vulnerabilities[]`（抗性未达 75%、混沌为负、生命池偏低），`meta.source="local_store"` 且 hints 明确声明「不含一击线 Max Hit」。
+> - WeGame 快照不是 PoB2 XML：4 个 `sim_*` 对 WeGame 构筑返回 `UNSUPPORTED_OPERATION`，不得尝试把官方 DPS 冒充 `pob_engine`。
+> - 零 Cookie 浏览器导出书签与完整操作步骤见 `docs/wegame-sync-guide.md`。
 
 ### C. 确定性模拟与诊断引擎（Simulator — 核心大脑接口）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |

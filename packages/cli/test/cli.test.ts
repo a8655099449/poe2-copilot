@@ -93,6 +93,46 @@ describe("poe2 CLI --json", () => {
     expect(inspected.data.gear).toHaveLength(3);
   });
 
+  it("build import --wegame-file → inspect defense 走官方面板体检", async () => {
+    expect(
+      await run([
+        "build",
+        "import",
+        "--wegame-file",
+        fixturePath("wegame/sample_martial_artist_79.json"),
+        "--json",
+      ]),
+    ).toBe(0);
+    const imported = lastJson() as {
+      ok: boolean;
+      data: { build: { buildId: string; sourceType: string }; gearCount: number };
+    };
+    expect(imported.ok).toBe(true);
+    expect(imported.data.build.sourceType).toBe("wegame_file");
+    expect(imported.data.gearCount).toBe(14);
+
+    expect(
+      await run([
+        "build",
+        "inspect",
+        "--build",
+        imported.data.build.buildId,
+        "--section",
+        "defense",
+        "--json",
+      ]),
+    ).toBe(0);
+    const inspected = lastJson() as {
+      ok: boolean;
+      meta: { source: string };
+      data: { officialPanel?: { lightningResist: number }; vulnerabilities?: unknown[] };
+    };
+    expect(inspected.ok).toBe(true);
+    expect(inspected.meta.source).toBe("local_store");
+    expect(inspected.data.officialPanel?.lightningResist).toBe(51);
+    expect(inspected.data.vulnerabilities?.length).toBeGreaterThan(0);
+  });
+
   it("clipboard parse --file 解析 T15 换界石", async () => {
     expect(
       await run([

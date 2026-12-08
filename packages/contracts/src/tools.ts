@@ -4,13 +4,14 @@ import {
   BuildSummarySchema,
   DEFAULT_REALM,
   GearSlotSchema,
+  OfficialPanelSchema,
   ParsedItemSchema,
   RealmSchema,
   SkillGroupSchema,
   SpiritSummarySchema,
   TreeSummarySchema,
 } from "./models.js";
-import { DefensePanelSchema } from "./sim.js";
+import { DefensePanelSchema, VulnerabilitySchema } from "./sim.js";
 
 const RealmInputSchema = RealmSchema.default(DEFAULT_REALM);
 
@@ -101,6 +102,10 @@ export const BuildInspectOutputSchema = z.object({
   tree: TreeSummarySchema.optional(),
   spirit: SpiritSummarySchema.optional(),
   defense: DefensePanelSchema.optional(),
+  /** 仅 WeGame 快照构筑携带的官方面板（meta.source 固定 local_store）。 */
+  officialPanel: OfficialPanelSchema.optional(),
+  /** 官方面板静态体检结论（仅 sourceType=wegame_* 且 section=defense 时返回）。 */
+  vulnerabilities: z.array(VulnerabilitySchema).optional(),
 });
 export type BuildInspectOutput = z.infer<typeof BuildInspectOutputSchema>;
 

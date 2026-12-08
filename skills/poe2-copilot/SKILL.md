@@ -30,10 +30,17 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 ### SOP A：排查“为什么 T15 老猝死”（防御诊断）
 当用户问“我为什么刷 T15 容易暴毙/猝死”时，按以下 5 步执行：
 1. 调用 `build_inspect(buildId, section="defense")` 与 `sim_calc_stats(buildId, preset="mapping")` 获取裸面板基线。
+   - 若构筑来自 WeGame 快照（`buildId` 的 `sourceType` 为 `wegame_file`/`wegame_json`），`defense` 段只会返回 `officialPanel` + `vulnerabilities[]`（`meta.source="local_store"`，不含一击线 Max Hit）；此时 `sim_calc_stats` 会返回 `UNSUPPORTED_OPERATION`，**不要**把官方 DPS 当精确模拟结果，也不要编造 EHP/一击线。
 2. 询问或通过 `clipboard_read_latest()` 获取玩家刚翻车的那张异界地图（Waystone）词缀（若有）。
 3. 调用 `sim_diagnose_defense(buildId, mapTextOrMods, targetTier=15)` 获取结构化脆弱点报告。
 4. 逐项拆解真因（优先检查：混沌抗是否负数/偏低、物理/元素一击线 Max Hit 是否过低、降最大抗/额外混沌伤/暴击图词缀叠加后是否破防、冰冻/晕眩异常阈值、回复手段是否断裂、精魂防御光环是否漏开）。
 5. 输出《T15 猝死体检报告》：按**“致命根因 → 禁打地图词缀清单 → 预算内最划算的 1-2-3 补防方案”**呈现。
+
+### SOP A2：WeGame 快照快速体检（无 PoB2 引擎时）
+1. 让用户用 `scripts/wegame-bookmarklet.js` 在已登录的角色页导出 `wegame_poe2_profile_snapshot_v1` JSON（零 Cookie，详见 `docs/wegame-sync-guide.md`）。
+2. 调用 `build_import(sourceType="wegame_file", payload="<路径>")`，再用 `build_inspect(section="summary")` 查看职业/等级/主技能与 `officialPanel`。
+3. 调用 `build_inspect(section="defense")`：把 `vulnerabilities[]` 中的 `resist_below_cap`、`chaos_resist_negative`、`effective_life_low` 逐条转述，并明确标注结论来自 WeGame 官方面板、不含 Max Hit/EHP。
+4. 结合 `clipboard_parse_text` 解析的换界石 `dangerTags` 给出禁忌词缀清单；需要精确数值时，引导用户在 PoB2 导出 XML 后再导入。
 
 ### SOP B：装备对比与“这件值不值得换”（剪贴板鉴宝）
 1. 调用 `clipboard_read_latest()`（或 `clipboard_parse_text`）解析装备。
@@ -51,7 +58,9 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 
 ## 3. 错误处理与降级原则
 
-- **当前能力边界（M1.2）**：已开放 `system_status`、`system_doctor`、`build_import`、`build_list`、`build_inspect`（含 `defense`，引擎就绪时返回精确面板）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
+- **当前能力边界（M1.5）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json`）、`build_list`、`build_inspect`（`defense` 对 PoB2 构筑走引擎，对 WeGame 快照走官方面板静态体检）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
+- 若 `build_import` 返回 `POB_PARSE_FAILED` 且消息包含 WeGame：确认快照 `schema` 为 `wegame_poe2_profile_snapshot_v1`，按 `docs/wegame-sync-guide.md` 重新导出。
+- 若 WeGame 构筑调用 `sim_*` 返回 `UNSUPPORTED_OPERATION`：这是能力边界而非故障，改用官方面板体检或引导用户导入 PoB2 XML。
 - 若工具返回 `ENGINE_UNAVAILABLE`：说明 Headless PoB2 未就绪（缺 LuaJIT / PoB2 数据目录 / 桥接脚本）。让用户运行 `poe2 system doctor --json`（或 `scripts/setup-pob2.ps1 -CheckOnly`）查看缺项；此时**不要**用猜测数值顶替精确模拟，可先输出静态证据（装备词缀、换界石危险词缀标签与 dangerScore）。
 - 若工具返回 `ENGINE_RESTARTED`：引擎请求超时或子进程崩溃后已自动熔断重启，直接重试一次即可；连续出现时提示用户查看 `system doctor` 的 `engine.restarts`。
 - 若工具返回 `TRADE_RATE_LIMITED`：尊重 `retryAfterMs` 提示并向用户说明正在合规退避，绝不连环强行重试。

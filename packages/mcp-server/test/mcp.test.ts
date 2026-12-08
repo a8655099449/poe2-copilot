@@ -150,6 +150,31 @@ describe("MCP Tool handlers（直接调用，无需传输层）", () => {
     expect(result.data.fullDps).toBe(1_000_000);
   });
 
+  it("build_import wegame_file 后 build_inspect defense 返回官方面板体检", async () => {
+    const wegamePath = fileURLToPath(
+      new URL("../../../fixtures/wegame/sample_martial_artist_79.json", import.meta.url),
+    );
+    const imported = (await handlerOf("build_import")({
+      sourceType: "wegame_file",
+      payload: wegamePath,
+    })) as { ok: boolean; data: { build: { buildId: string; sourceType: string } } };
+    expect(imported.ok).toBe(true);
+    expect(imported.data.build.sourceType).toBe("wegame_file");
+
+    const inspected = (await handlerOf("build_inspect")({
+      buildId: imported.data.build.buildId,
+      section: "defense",
+    })) as {
+      ok: boolean;
+      meta: { source: string };
+      data: { officialPanel?: { fireResist: number }; vulnerabilities?: unknown[] };
+    };
+    expect(inspected.ok).toBe(true);
+    expect(inspected.meta.source).toBe("local_store");
+    expect(inspected.data.officialPanel?.fireResist).toBe(58);
+    expect(inspected.data.vulnerabilities?.length).toBeGreaterThan(0);
+  });
+
   it("build_import xml_file 后 build_list 可见 activeBuild", async () => {
     const xmlPath = fileURLToPath(
       new URL("../../../fixtures/pob2/sample_build.xml", import.meta.url),

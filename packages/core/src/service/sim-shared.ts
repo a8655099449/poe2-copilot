@@ -12,6 +12,12 @@ export async function loadBuildXml(store: BuildStore, buildId: string): Promise<
   if (detail === null) {
     throw new CoreError("BUILD_NOT_FOUND", `buildId ${buildId} 不存在`);
   }
+  if (detail.sourceType === "wegame_file" || detail.sourceType === "wegame_json") {
+    throw new CoreError(
+      "UNSUPPORTED_OPERATION",
+      'WeGame 官方快照不含 PoB2 模拟所需的完整 XML；请先用 build_inspect(section="defense") 做官方面板体检，或在 PoB2 中导出 XML 后再导入',
+    );
+  }
   const xml = await store.readRawXml(buildId);
   if (xml === null) {
     throw new CoreError("STORE_IO_ERROR", `buildId ${buildId} 的原始 PoB2 XML 缺失`);

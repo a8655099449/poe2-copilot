@@ -1,0 +1,157 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parseWeGameSnapshot } from "../src/parsers/wegame/parse-wegame.js";
+import { assessOfficialPanel } from "../src/service/official-panel-check.js";
+
+const ROOT = new URL("../../../fixtures/wegame/", import.meta.url);
+
+function fixtureText(name: string): string {
+  return readFileSync(fileURLToPath(new URL(name, ROOT)), "utf8");
+}
+
+const bloodMage = () => parseWeGameSnapshot(fixtureText("sample_blood_mage_97.json"));
+const martialArtist = () => parseWeGameSnapshot(fixtureText("sample_martial_artist_79.json"));
+
+describe("parseWeGameSnapshot — 97 级血法师", () => {
+  it("解析角色基础信息、官方面板与精魂上限", () => {
+    const parsed = bloodMage();
+    expect(parsed.characterName).toBe("脱敏血法师97");
+    expect(parsed.level).toBe(97);
+    expect(parsed.className).toBe("Blood Mage");
+    expect(parsed.spirit).toEqual({ used: null, max: 285 });
+    expect(parsed.officialPanel.life).toBe(2747);
+    expect(parsed.officialPanel.energyShield).toBe(0);
+    expect(parsed.officialPanel.fireResist).toBe(32);
+    expect(parsed.officialPanel.lightningResist).toBe(-31);
+    expect(parsed.config.progressPhrase).toBe("异界T16");
+    expect(parsed.config.league).toBe("永久");
+  });
+
+  it("装备 11 件，富文本词缀被清洗且符文词缀单独保留", () => {
+    const parsed = bloodMage();
+    expect(parsed.gear).toHaveLength(11);
+    const helm = parsed.gear.find((slot) => slot.slot === "Helm");
+    expect(helm).toBeDefined();
+    expect(helm?.runic).toBeUndefined();
+    expect(helm?.mods).toContain("能量护盾提高 30%");
+    expect(helm?.runeMods).toContain("受到你诅咒的敌人承受的伤害提高 12%");
+    expect(helm?.runeMods).toContain("羁绊： 诅咒的效果范围提高 40%");
+    const weapon = parsed.gear.find((slot) => slot.slot === "Weapon");
+    expect(weapon?.mods?.some((mod) => mod.includes("[Spirit|"))).toBe(false);
+    expect(weapon?.mods).toContain("该装备精魂提高 75%");
+  });
+
+  it("技能组挂载辅助宝石链接，且技能 DPS 通过别名表关联中文名", () => {
+    const parsed = bloodMage();
+    expect(parsed.skills).toHaveLength(10);
+    const triggerGroup = parsed.skills.find((group) => group.label === "暴击时施放");
+    expect(triggerGroup?.mainSkill).toBe("暴击时施放");
+    expect(triggerGroup?.gems).toHaveLength(6);
+    const cometSupport = triggerGroup?.gems.find((gem) => gem.name === "彗星落");
+    expect(cometSupport?.support).toBe(true);
+    expect(parsed.mainSkill).toBe("彗星落");
+    const comet = parsed.officialPanel.skillsDps.find((entry) => entry.skillId === "comet");
+    expect(comet).toEqual({ skillId: "comet", skillName: "彗星落", dps: 12_015_798 });
+    const unmatched = parsed.officialPanel.skillsDps.find(
+      (entry) => entry.skillId === "triggered_curse_zone_hazard_explosion",
+    );
+    expect(unmatched?.skillName).toBeNull();
+  });
+
+  it("jewel_data 二次 JSON 解析出 6 颗珠宝及其清洗后的词缀", () => {
+    const parsed = bloodMage();
+    expect(parsed.tree.allocatedNodeCount).toBe(129);
+    expect(parsed.tree.jewelCount).toBe(6);
+    expect(parsed.tree.jewels).toHaveLength(6);
+    const first = parsed.tree.jewels?.[0];
+    expect(first?.socketName).toBe("珠宝插槽4");
+    expect(first?.jewelName).toBe("灾变之息");
+    expect(first?.mods).toContain("暴击率提高 11%");
+    expect(first?.mods?.some((mod) => mod.includes("[Critical|"))).toBe(false);
+  });
+});
+
+describe("parseWeGameSnapshot — 79 级武僧", () => {
+  it("14 件装备全部解析，RunicRare / RunicUnique 归一化为 rare / unique 并标记 runic", () => {
+    const parsed = martialArtist();
+    expect(parsed.characterName).toBe("脱敏角色_martial_artist_79");
+    expect(parsed.level).toBe(79);
+    expect(parsed.gear).toHaveLength(14);
+    expect(parsed.gear.filter((slot) => slot.runic === true)).toHaveLength(3);
+
+    const body = parsed.gear.find((slot) => slot.slot === "BodyArmour");
+    expect(body?.rarity).toBe("rare");
+    expect(body?.baseType).toBe("符文开拓者护甲");
+
+    const weapon = parsed.gear.find((slot) => slot.slot === "Weapon");
+    expect(weapon?.rarity).toBe("unique");
+    expect(weapon?.runic).toBe(true);
+    expect(weapon?.runeMods).toContain("物理伤害提高 36%");
+    expect(weapon?.runeMods).toContain("羁绊： 护甲完全破损效果提高 40%");
+
+    const boots = parsed.gear.find((slot) => slot.slot === "Boots");
+    expect(boots?.rarity).toBe("rare");
+    expect(boots?.runeMods).toContain("闪电抗性 +18%");
+    expect(boots?.mods).toContain("移动速度提高 30%");
+  });
+
+  it("主技能取官方 DPS 最高且可关联的中文技能；未匹配 id 绝不臆造", () => {
+    const parsed = martialArtist();
+    expect(parsed.mainSkill).toBe("终结掌");
+    const dps = new Map(parsed.officialPanel.skillsDps.map((entry) => [entry.skillId, entry]));
+    expect(dps.get("killing_palm")?.skillName).toBe("终结掌");
+    expect(dps.get("whirling_assault")?.skillName).toBe("旋风击");
+    expect(dps.get("hollow_form")?.skillName).toBeNull();
+    expect(dps.get("player_melee_quarterstaff")?.skillName).toBeNull();
+    expect(dps.get("player_melee_quarterstaff")?.dps).toBe(2_115_166);
+  });
+
+  it("官方面板与天赋树统计真实反映样本（火焰 58 / 闪电 51 / 107 点）", () => {
+    const parsed = martialArtist();
+    expect(parsed.officialPanel.fireResist).toBe(58);
+    expect(parsed.officialPanel.lightningResist).toBe(51);
+    expect(parsed.officialPanel.coldResist).toBe(75);
+    expect(parsed.officialPanel.chaosResist).toBe(49);
+    expect(parsed.officialPanel.movementSpeed).toBe(129);
+    expect(parsed.tree.allocatedNodeCount).toBe(107);
+    expect(parsed.tree.jewelCount).toBe(1);
+    expect(parsed.spirit).toEqual({ used: null, max: 146 });
+  });
+});
+
+describe("assessOfficialPanel — 官方面板静态体检", () => {
+  it("武僧指出火焰/闪电抗性缺口与生命池风险，并声明不含一击线", () => {
+    const assessment = assessOfficialPanel(martialArtist().officialPanel);
+    const codes = assessment.vulnerabilities.map((item) => item.code);
+    expect(codes).toContain("resist_below_cap");
+    expect(codes).toContain("effective_life_low");
+    const lightning = assessment.vulnerabilities.find(
+      (item) => item.label.includes("闪电抗性") && item.code === "resist_below_cap",
+    );
+    expect(lightning?.severity).toBe("high");
+    expect(lightning?.metric).toBe(51);
+    const fire = assessment.vulnerabilities.find((item) => item.label.includes("火焰抗性"));
+    expect(fire?.severity).toBe("medium");
+    expect(assessment.hints.some((hint) => hint.includes("不含一击线"))).toBe(true);
+    expect(assessment.hints.some((hint) => hint.includes("元素穿透"))).toBe(true);
+  });
+
+  it("血法师三元素抗性全部未满，闪电 -31% 判为高危", () => {
+    const assessment = assessOfficialPanel(bloodMage().officialPanel);
+    const lightning = assessment.vulnerabilities.find(
+      (item) => item.label.includes("闪电抗性") && item.code === "resist_below_cap",
+    );
+    expect(lightning?.severity).toBe("high");
+    expect(lightning?.metric).toBe(-31);
+    expect(assessment.vulnerabilities.some((item) => item.code === "effective_life_low")).toBe(
+      false,
+    );
+    expect(assessment.vulnerabilities).toHaveLength(3);
+  });
+
+  it("非法快照 JSON 与 schema 错误均映射为 POB_PARSE_FAILED", () => {
+    expect(() => parseWeGameSnapshot("{not-json")).toThrowError(/合法 JSON/);
+    expect(() => parseWeGameSnapshot("{}")).toThrowError(/schema 不符/);
+  });
+});
