@@ -1,34 +1,22 @@
-/** 官方 PoE 2 tree.json（0_5）的极坐标解析与布局计算。 */
+/** WeGame 国服 wegame_tree.json 的精确坐标、连线与升华立绘解析。 */
 
-export interface TreeRawNode {
-  group: number;
-  orbit: number;
-  orbitIndex: number;
-  name: string | null;
+export interface LayoutNode {
+  skill: number;
+  id: string;
+  name: string;
   stats: string[];
-  flavourText: string | null;
+  flavour: string | null;
+  icon: string | null;
+  ascendancyId: string | null;
   isNotable: boolean;
   isKeystone: boolean;
   isMastery: boolean;
   isJewelSocket: boolean;
-  ascendancyName: string | null;
-  connections: Array<{ id: number; orbit: number }>;
-}
-
-export interface TreeRawData {
-  groups: Array<{ x: number; y: number } | null>;
-  nodes: Map<number, TreeRawNode>;
-  orbitRadii: number[];
-  orbitAnglesByOrbit: number[][];
-  skillsPerOrbit: number[];
-  ascendancyCenters: Array<{ name: string; className: string; x: number; y: number }>;
-}
-
-export interface LayoutNode {
-  id: number;
+  isAscendancyStart: boolean;
+  isClassStart: boolean;
+  hideConnection: boolean;
   x: number;
   y: number;
-  raw: TreeRawNode;
 }
 
 export interface LayoutArc {
@@ -45,12 +33,56 @@ export interface LayoutEdge {
   arc: LayoutArc | null;
 }
 
+export interface AscendancyArt {
+  id: string;
+  name: string;
+  className: string;
+  spriteKey: string;
+  tile: string;
+  cx: number;
+  cy: number;
+  radius: number;
+}
+
+export interface TreeOverride {
+  name: string | null;
+  stats: string[];
+  icon: string | null;
+}
+
 export interface TreeLayout {
   nodes: Map<number, LayoutNode>;
   edges: LayoutEdge[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
-  ascendancyCenters: TreeRawData["ascendancyCenters"];
+  ascendancies: AscendancyArt[];
+  overrides: Map<number, TreeOverride>;
+  jewelSlots: number[];
 }
+
+export interface AscendancyHud {
+  name: string;
+  allocated: number;
+  hashes: number;
+  specialisation: number | null;
+}
+
+/** 职业 → 本地 class* 立绘雪碧图；决斗者/暗影等缺图职业回落到同起始点职业。 */
+const CLASS_SPRITE_KEY: Readonly<Record<string, string>> = {
+  野蛮人: "classWarrior",
+  战士: "classWarrior",
+  女巫: "classWitch",
+  魔巫: "classSorceress",
+  游侠: "classRanger",
+  女猎手: "classHuntress",
+  决斗者: "classRanger",
+  佣兵: "classMercenary",
+  暗影: "classMonk",
+  行者: "classMonk",
+  圣堂武僧: "classDruid",
+  德鲁伊: "classDruid",
+};
+
+const ART_RADIUS = 760;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -66,130 +98,194 @@ function readString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-function readNumberArray(value: unknown): number[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is number => typeof entry === "number" && Number.isFinite(entry))
-    : [];
+/** [Keyword|中文] → 中文，用于彻底消除悬停浮窗里的英文关键词标记。 */
+export function stripKeywordMarkup(text: string): string {
+  return text
+    .replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function parseNode(value: unknown): TreeRawNode | null {
-  const record = asRecord(value);
-  if (record === null) return null;
-  const group = readNumber(record.group);
-  const orbit = readNumber(record.orbit);
-  const orbitIndex = readNumber(record.orbitIndex);
-  if (group === null || orbit === null || orbitIndex === null) return null;
-  const connections: Array<{ id: number; orbit: number }> = [];
-  if (Array.isArray(record.connections)) {
-    for (const entry of record.connections) {
-      const link = asRecord(entry);
-      const targetId = readNumber(link?.id);
-      const targetOrbit = readNumber(link?.orbit);
-      if (targetId !== null && targetOrbit !== null) {
-        connections.push({ id: targetId, orbit: targetOrbit });
-      }
-    }
-  }
-  const stats = Array.isArray(record.stats)
-    ? record.stats.filter((entry): entry is string => typeof entry === "string")
-    : [];
-  return {
-    group,
-    orbit,
-    orbitIndex,
-    name: readString(record.name),
-    stats,
-    flavourText: readString(record.flavourText),
-    isNotable: record.isNotable === true,
-    isKeystone: record.isKeystone === true,
-    isMastery: record.isMastery === true,
-    isJewelSocket: record.isJewelSocket === true,
-    ascendancyName: readString(record.ascendancyName),
-    connections,
-  };
+function readStats(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry): entry is string => typeof entry === "string")
+    .map(stripKeywordMarkup)
+    .filter((entry) => entry.length > 0);
 }
 
-/** 宽容解析官方 tree.json：非法字段直接丢弃，绝不臆造坐标。 */
-export function parseTreeJson(json: unknown): TreeRawData | null {
-  const root = asRecord(json);
-  if (root === null) return null;
-  const constants = asRecord(root.constants);
-  const groupsRaw = Array.isArray(root.groups) ? root.groups : [];
-  const groups = groupsRaw.map((entry) => {
-    const record = asRecord(entry);
-    const x = readNumber(record?.x);
-    const y = readNumber(record?.y);
-    return x === null || y === null ? null : { x, y };
-  });
-  const nodes = new Map<number, TreeRawNode>();
-  const nodesRaw = asRecord(root.nodes);
-  if (nodesRaw !== null) {
-    for (const [key, value] of Object.entries(nodesRaw)) {
-      const id = Number(key);
-      if (!Number.isInteger(id)) continue;
-      const parsed = parseNode(value);
-      if (parsed !== null) nodes.set(id, parsed);
-    }
-  }
-  if (nodes.size === 0) return null;
-  const orbitRadii = readNumberArray(constants?.orbitRadii);
-  const orbitAnglesByOrbit = Array.isArray(constants?.orbitAnglesByOrbit)
-    ? constants.orbitAnglesByOrbit.map((entry) => readNumberArray(entry))
-    : [];
-  const skillsPerOrbit = readNumberArray(constants?.skillsPerOrbit);
-  const ascendancyCenters: TreeRawData["ascendancyCenters"] = [];
-  // 官方 0_5 的 classes 是数组，早期版本曾按对象读取导致升华徽章整体丢失。
-  const classesRecord = asRecord(root.classes);
-  const classesRaw: unknown[] = Array.isArray(root.classes)
-    ? root.classes
-    : classesRecord !== null
-      ? Object.values(classesRecord)
-      : [];
-  for (const value of classesRaw) {
+interface AscMeta {
+  id: string;
+  name: string;
+  className: string;
+  spriteKey: string;
+  tile: string;
+  ox: number;
+  oy: number;
+}
+
+function parseAscendancyMeta(json: Record<string, unknown>): Map<string, AscMeta> {
+  const meta = new Map<string, AscMeta>();
+  const classes = Array.isArray(json.classes) ? json.classes : [];
+  for (const value of classes) {
     const record = asRecord(value);
-    const className = readString(record?.name) ?? "Unknown";
-    if (!Array.isArray(record?.ascendancies)) continue;
-    for (const entry of record.ascendancies) {
+    const className = readString(record?.name);
+    if (record === null || className === null) continue;
+    const spriteKey = CLASS_SPRITE_KEY[className];
+    if (spriteKey === undefined || !Array.isArray(record.ascendancies)) continue;
+    record.ascendancies.forEach((entry, index) => {
       const asc = asRecord(entry);
-      const background = asRecord(asc?.background);
-      const name = readString(asc?.name);
-      const x = readNumber(background?.x);
-      const y = readNumber(background?.y);
-      if (name === null || x === null || y === null) continue;
-      // background 描述的是 1500×1500 升华艺术区左上角，徽章应落在区域中心。
-      const width = readNumber(background?.width) ?? 0;
-      const height = readNumber(background?.height) ?? 0;
-      ascendancyCenters.push({ name, className, x: x + width / 2, y: y + height / 2 });
-    }
-  }
-  return { groups, nodes, orbitRadii, orbitAnglesByOrbit, skillsPerOrbit, ascendancyCenters };
-}
-
-function orbitAngle(data: TreeRawData, node: TreeRawNode): number {
-  const direct = data.orbitAnglesByOrbit[node.orbit]?.[node.orbitIndex];
-  if (direct !== undefined) return direct;
-  const perOrbit = data.skillsPerOrbit[node.orbit] ?? 0;
-  return perOrbit > 0 ? (node.orbitIndex / perOrbit) * Math.PI * 2 : 0;
-}
-
-/** PoB2/GGG 标准公式：x = group.x + sin(θ)·r，y = group.y + cos(θ)·r。 */
-export function buildTreeLayout(data: TreeRawData): TreeLayout {
-  const nodes = new Map<number, LayoutNode>();
-  const angleOf = new Map<number, number>();
-  for (const [id, raw] of data.nodes) {
-    const group = data.groups[raw.group];
-    if (group === undefined || group === null) continue;
-    const radius = data.orbitRadii[raw.orbit] ?? 0;
-    const angle = orbitAngle(data, raw);
-    angleOf.set(id, angle);
-    nodes.set(id, {
-      id,
-      x: group.x + Math.sin(angle) * radius,
-      y: group.y + Math.cos(angle) * radius,
-      raw,
+      const id = readString(asc?.id);
+      if (asc === null || id === null) return;
+      meta.set(id, {
+        id,
+        name: readString(asc.name) ?? id,
+        className,
+        spriteKey,
+        tile: `Class${index}`,
+        ox: readNumber(asc.offsetX) ?? 0,
+        oy: readNumber(asc.offsetY) ?? 0,
+      });
     });
   }
+  return meta;
+}
 
+function parseNodes(json: Record<string, unknown>): Map<number, LayoutNode> {
+  const nodes = new Map<number, LayoutNode>();
+  const raw = asRecord(json.nodes);
+  if (raw === null) return nodes;
+  for (const [key, value] of Object.entries(raw)) {
+    const record = asRecord(value);
+    if (record === null) continue;
+    const skill = readNumber(record.skill) ?? Number(key);
+    const x = readNumber(record.x);
+    const y = readNumber(record.y);
+    if (!Number.isInteger(skill) || x === null || y === null) continue;
+    const flavour = Array.isArray(record.flavourText)
+      ? record.flavourText.find((entry): entry is string => typeof entry === "string")
+      : null;
+    nodes.set(skill, {
+      skill,
+      id: readString(record.id) ?? String(skill),
+      name: readString(record.name) ?? "",
+      stats: readStats(record.stats),
+      flavour: flavour === undefined || flavour === null ? null : stripKeywordMarkup(flavour),
+      icon: readString(record.icon),
+      ascendancyId: readString(record.ascendancyId),
+      isNotable: record.isNotable === true,
+      isKeystone: record.isKeystone === true,
+      isMastery: record.isMastery === true,
+      isJewelSocket: record.isJewelSocket === true,
+      isAscendancyStart: record.isAscendancyStart === true,
+      isClassStart: Array.isArray(record.classStartIndex),
+      hideConnection: record.hideConnection === true,
+      x,
+      y,
+    });
+  }
+  return nodes;
+}
+
+function buildEdges(json: Record<string, unknown>, nodes: Map<number, LayoutNode>): LayoutEdge[] {
+  const edges: LayoutEdge[] = [];
+  const seen = new Set<string>();
+  const raw = Array.isArray(json.edges) ? json.edges : [];
+  for (const value of raw) {
+    const record = asRecord(value);
+    if (record === null || record.from === "root" || record.to === "root") continue;
+    const a = readNumber(record.from);
+    const b = readNumber(record.to);
+    if (a === null || b === null || a === b) continue;
+    const source = nodes.get(a);
+    const target = nodes.get(b);
+    if (source === undefined || target === undefined) continue;
+    if (source.hideConnection || target.hideConnection) continue;
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let arc: LayoutArc | null = null;
+    const orbitX = readNumber(record.orbitX);
+    const orbitY = readNumber(record.orbitY);
+    if (orbitX !== null && orbitY !== null) {
+      const start = Math.atan2(source.y - orbitY, source.x - orbitX);
+      const end = Math.atan2(target.y - orbitY, target.x - orbitX);
+      let delta = end - start;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      const r = Math.hypot(source.x - orbitX, source.y - orbitY);
+      if (Math.abs(delta) > 0.002 && r > 0) {
+        arc = { cx: orbitX, cy: orbitY, r, start, delta };
+      }
+    }
+    edges.push({ a, b, arc });
+  }
+  return edges;
+}
+
+function buildAscendancyArts(
+  meta: Map<string, AscMeta>,
+  nodes: Map<number, LayoutNode>,
+): AscendancyArt[] {
+  const starts = new Map<string, LayoutNode>();
+  const sums = new Map<string, { x: number; y: number; n: number }>();
+  for (const node of nodes.values()) {
+    const id = node.ascendancyId;
+    if (id === null) continue;
+    if (node.isAscendancyStart && !starts.has(id)) starts.set(id, node);
+    const sum = sums.get(id) ?? { x: 0, y: 0, n: 0 };
+    sum.x += node.x;
+    sum.y += node.y;
+    sum.n += 1;
+    sums.set(id, sum);
+  }
+  const arts: AscendancyArt[] = [];
+  for (const asc of meta.values()) {
+    const start = starts.get(asc.id);
+    const sum = sums.get(asc.id);
+    const cx = start !== undefined ? start.x + asc.ox : sum !== undefined ? sum.x / sum.n : null;
+    const cy = start !== undefined ? start.y + asc.oy : sum !== undefined ? sum.y / sum.n : null;
+    if (cx === null || cy === null) continue;
+    arts.push({
+      id: asc.id,
+      name: stripKeywordMarkup(asc.name),
+      className: asc.className,
+      spriteKey: asc.spriteKey,
+      tile: asc.tile,
+      cx,
+      cy,
+      radius: ART_RADIUS,
+    });
+  }
+  return arts;
+}
+
+function parseOverrides(json: Record<string, unknown>): Map<number, TreeOverride> {
+  const overrides = new Map<number, TreeOverride>();
+  const raw = asRecord(json.skillOverrides);
+  if (raw === null) return overrides;
+  for (const [key, value] of Object.entries(raw)) {
+    const record = asRecord(value);
+    if (record === null) continue;
+    const id = readNumber(record.skill) ?? Number(key);
+    if (!Number.isInteger(id)) continue;
+    const name = readString(record.name);
+    overrides.set(id, {
+      name: name === null ? null : stripKeywordMarkup(name),
+      stats: readStats(record.stats),
+      icon: readString(record.icon),
+    });
+  }
+  return overrides;
+}
+
+/** 解析 wegame_tree.json；strict 模式：nodes/edges 任一缺失即视为失败。 */
+export function parseTreeJson(json: unknown): TreeLayout | null {
+  const root = asRecord(json);
+  if (root === null) return null;
+  const nodes = parseNodes(root);
+  if (nodes.size === 0) return null;
+  const edges = buildEdges(root, nodes);
   const bounds = {
     minX: Number.POSITIVE_INFINITY,
     minY: Number.POSITIVE_INFINITY,
@@ -202,40 +298,66 @@ export function buildTreeLayout(data: TreeRawData): TreeLayout {
     bounds.maxX = Math.max(bounds.maxX, node.x);
     bounds.maxY = Math.max(bounds.maxY, node.y);
   }
+  const ascendancies = buildAscendancyArts(parseAscendancyMeta(root), nodes);
+  const jewelSlots = Array.isArray(root.jewelSlots)
+    ? root.jewelSlots.filter((entry): entry is number => typeof entry === "number")
+    : [];
+  return { nodes, edges, bounds, ascendancies, overrides: parseOverrides(root), jewelSlots };
+}
 
-  const edges: LayoutEdge[] = [];
-  const seen = new Set<string>();
-  for (const [id, raw] of data.nodes) {
-    const source = nodes.get(id);
-    if (source === undefined) continue;
-    for (const link of raw.connections) {
-      const target = nodes.get(link.id);
-      if (target === undefined || target.id <= source.id) continue;
-      const key = `${source.id}-${target.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const group = data.groups[source.raw.group];
-      const sameOrbit =
-        source.raw.group === target.raw.group && source.raw.orbit === link.orbit && group != null;
-      if (!sameOrbit) {
-        // 官方数据中个别同名克隆节点（orbit 0 单节点 Group）会被错误连成跨图长线，按真实相邻距离过滤。
-        const span = Math.hypot(target.x - source.x, target.y - source.y);
-        if (span > 2600) continue;
-      }
-      const radius = data.orbitRadii[link.orbit] ?? 0;
-      let arc: LayoutArc | null = null;
-      if (sameOrbit && radius > 0) {
-        const start = angleOf.get(source.id) ?? 0;
-        const end = angleOf.get(target.id) ?? 0;
-        let delta = end - start;
-        while (delta > Math.PI) delta -= Math.PI * 2;
-        while (delta < -Math.PI) delta += Math.PI * 2;
-        if (Math.abs(delta) > 0.001) {
-          arc = { cx: group.x, cy: group.y, r: radius, start, delta };
-        }
-      }
-      edges.push({ a: source.id, b: target.id, arc });
+export function activeAscendancyOf(
+  layout: TreeLayout,
+  allocated: ReadonlySet<number>,
+): AscendancyArt | null {
+  const byId = new Map(layout.ascendancies.map((art) => [art.id, art]));
+  for (const id of allocated) {
+    const node = layout.nodes.get(id);
+    if (node?.isAscendancyStart === true && node.ascendancyId !== null) {
+      const art = byId.get(node.ascendancyId);
+      if (art !== undefined) return art;
     }
   }
-  return { nodes, edges, bounds, ascendancyCenters: data.ascendancyCenters };
+  const counts = new Map<string, number>();
+  for (const id of allocated) {
+    const ascendancyId = layout.nodes.get(id)?.ascendancyId;
+    if (ascendancyId === null || ascendancyId === undefined) continue;
+    counts.set(ascendancyId, (counts.get(ascendancyId) ?? 0) + 1);
+  }
+  let bestId: string | null = null;
+  let bestCount = 0;
+  for (const [id, count] of counts) {
+    if (count > bestCount) {
+      bestId = id;
+      bestCount = count;
+    }
+  }
+  return bestId === null ? null : (byId.get(bestId) ?? null);
+}
+
+export function ascendancyHudOf(
+  layout: TreeLayout,
+  allocated: ReadonlySet<number>,
+  specialisation: number | null,
+): AscendancyHud | null {
+  const art = activeAscendancyOf(layout, allocated);
+  if (art === null) return null;
+  let count = 0;
+  for (const id of allocated) {
+    if (layout.nodes.get(id)?.ascendancyId === art.id) count += 1;
+  }
+  return { name: art.name, allocated: count, hashes: allocated.size, specialisation };
+}
+
+export function ascendancyNamesOf(layout: TreeLayout): Map<string, string> {
+  return new Map(layout.ascendancies.map((art) => [art.id, art.name]));
+}
+
+export function nodeTierLabel(node: LayoutNode): string {
+  if (node.isKeystone) return "核心天赋";
+  if (node.isMastery) return "专精";
+  if (node.isJewelSocket) return "珠宝插槽";
+  if (node.isAscendancyStart) return "升华起点";
+  if (node.isClassStart) return "职业起点";
+  if (node.isNotable) return "关键天赋";
+  return "天赋";
 }

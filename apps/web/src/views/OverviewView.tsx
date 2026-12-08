@@ -2,21 +2,20 @@ import type { BuildSummary } from "@poe2-copilot/contracts";
 import { ClipboardPanel } from "../components/ClipboardPanel.js";
 import { Paperdoll } from "../components/Paperdoll.js";
 import { StatsPanel } from "../components/StatsPanel.js";
-import { formatDps, severityClass, severityLabel, sourceLabel } from "../format.js";
+import { severityClass, severityLabel, sourceLabel } from "../format.js";
 import type { BuildViewData, DaemonEvent } from "../types.js";
 
 interface OverviewViewProps {
   build: BuildSummary;
   data: BuildViewData;
   lastEvent: DaemonEvent | null;
+  pobEngineReady: boolean;
 }
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
 
-export function OverviewView({ build, data, lastEvent }: OverviewViewProps) {
+export function OverviewView({ build, data, lastEvent, pobEngineReady }: OverviewViewProps) {
   const official = data.officialPanel;
-  const skillsDps = official?.skillsDps ?? [];
-  const topDps = [...skillsDps].sort((a, b) => b.dps - a.dps).slice(0, 8);
   const severityCounts = SEVERITY_ORDER.map((severity) => ({
     severity,
     count: data.vulnerabilities.filter((item) => item.severity === severity).length,
@@ -56,7 +55,14 @@ export function OverviewView({ build, data, lastEvent }: OverviewViewProps) {
         </div>
 
         <div className="space-y-4">
-          <StatsPanel official={official} defense={data.defense} spirit={data.spirit} />
+          <StatsPanel
+            official={official}
+            defense={data.defense}
+            spirit={data.spirit}
+            buildId={build.buildId}
+            pobEngineReady={pobEngineReady}
+            isPob2Build={!build.sourceType.startsWith("wegame")}
+          />
           <div className="poe-card">
             <div className="poe-card-title">体检提示</div>
             <ul className="space-y-1.5 p-3 text-[10px] leading-relaxed text-slate-400">
@@ -134,71 +140,40 @@ export function OverviewView({ build, data, lastEvent }: OverviewViewProps) {
               <span className="poe-chip">{data.skills.length} 组</span>
             </div>
             <div className="grid gap-3 p-4 md:grid-cols-2">
-              <div className="space-y-2">
-                {data.skills.length === 0 && (
-                  <div className="text-[11px] text-slate-500">未解析到技能组</div>
-                )}
-                {data.skills.map((group, index) => (
-                  <div
-                    // biome-ignore lint/suspicious/noArrayIndexKey: 快照不保证技能组 label 唯一
-                    key={`${group.label ?? "group"}-${index}`}
-                    className="rounded border border-gold-dim/20 bg-abyss/40 px-3 py-2"
-                  >
-                    <div className="flex items-center justify-between">
+              {data.skills.length === 0 && (
+                <div className="text-[11px] text-slate-500">未解析到技能组</div>
+              )}
+              {data.skills.map((group, index) => (
+                <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 快照不保证技能组 label 唯一
+                  key={`${group.label ?? "group"}-${index}`}
+                  className="rounded border border-gold-dim/20 bg-abyss/40 px-3 py-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-xs font-medium ${group.enabled ? "text-gold" : "text-slate-500"}`}
+                    >
+                      {group.label ?? "未命名技能组"}
+                    </span>
+                    {group.mainSkill !== null && (
+                      <span className="text-[10px] text-slate-500">主：{group.mainSkill}</span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {group.gems.map((gem, gemIndex) => (
                       <span
-                        className={`text-xs font-medium ${group.enabled ? "text-gold" : "text-slate-500"}`}
+                        // biome-ignore lint/suspicious/noArrayIndexKey: 同名辅助宝石可重复出现
+                        key={`${gem.name}-${gemIndex}`}
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          gem.support ? "bg-slate-800/80 text-slate-400" : "bg-gold/10 text-gold"
+                        }`}
                       >
-                        {group.label ?? "未命名技能组"}
+                        {gem.name}
                       </span>
-                      {group.mainSkill !== null && (
-                        <span className="text-[10px] text-slate-500">主：{group.mainSkill}</span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {group.gems.map((gem, gemIndex) => (
-                        <span
-                          // biome-ignore lint/suspicious/noArrayIndexKey: 同名辅助宝石可重复出现
-                          key={`${gem.name}-${gemIndex}`}
-                          className={`rounded px-1.5 py-0.5 text-[10px] ${
-                            gem.support ? "bg-slate-800/80 text-slate-400" : "bg-gold/10 text-gold"
-                          }`}
-                        >
-                          {gem.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="mb-1 text-[10px] tracking-widest text-slate-500">
-                  官方面板技能 DPS
-                </div>
-                {topDps.length === 0 ? (
-                  <div className="text-[11px] leading-relaxed text-slate-500">
-                    仅 WeGame 官方快照携带技能 DPS；PoB2 构筑请通过 sim_calc_stats 获取精确值。
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    {topDps.map((entry) => (
-                      <div
-                        key={entry.skillId}
-                        className="flex items-center justify-between text-[11px]"
-                      >
-                        <span
-                          className={entry.skillName !== null ? "text-slate-300" : "text-slate-500"}
-                        >
-                          {entry.skillName ?? `${entry.skillId}（未关联官方中文名）`}
-                        </span>
-                        <span className="font-mono text-gold">{formatDps(entry.dps)}</span>
-                      </div>
                     ))}
-                    <div className="pt-1 text-[10px] text-slate-500">
-                      来源：WeGame GetSkillsDps 官方面板（local_store），非本地模拟。
-                    </div>
                   </div>
-                )}
-              </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

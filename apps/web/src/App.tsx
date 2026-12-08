@@ -180,9 +180,20 @@ export function App() {
                 请选择需要查看的角色。
               </div>
             ) : view === "overview" ? (
-              <OverviewView build={selectedBuild} data={viewData} lastEvent={daemon.lastEvent} />
+              <OverviewView
+                build={selectedBuild}
+                data={viewData}
+                lastEvent={daemon.lastEvent}
+                pobEngineReady={daemon.status?.pobEngineReady ?? false}
+              />
             ) : (
-              <TalentView tree={viewData.tree} />
+              <TalentView
+                tree={viewData.tree}
+                official={viewData.officialPanel}
+                buildId={selectedBuild.buildId}
+                pobEngineReady={daemon.status?.pobEngineReady ?? false}
+                isPob2Build={!selectedBuild.sourceType.startsWith("wegame")}
+              />
             )}
           </>
         )}

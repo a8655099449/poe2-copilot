@@ -1,11 +1,15 @@
 import type { DefensePanel, OfficialPanel, SpiritSummary } from "@poe2-copilot/contracts";
 import type { ReactNode } from "react";
 import { formatInt } from "../format.js";
+import { DpsPanel } from "./DpsPanel.js";
 
 interface StatsPanelProps {
   official: OfficialPanel | null;
   defense: DefensePanel | null;
   spirit: SpiritSummary | null;
+  buildId: string;
+  pobEngineReady: boolean;
+  isPob2Build: boolean;
 }
 
 const RESIST_CAP = 75;
@@ -59,7 +63,14 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-export function StatsPanel({ official, defense, spirit }: StatsPanelProps) {
+export function StatsPanel({
+  official,
+  defense,
+  spirit,
+  buildId,
+  pobEngineReady,
+  isPob2Build,
+}: StatsPanelProps) {
   const hasOfficial = official !== null;
   const resist = (key: "fire" | "cold" | "lightning" | "chaos"): number | null =>
     official !== null ? official[`${key}Resist`] : (defense?.resists[key] ?? null);
@@ -71,6 +82,12 @@ export function StatsPanel({ official, defense, spirit }: StatsPanelProps) {
         <span>属性面板</span>
         <span className="poe-chip">{hasOfficial ? "WeGame 官方面板" : "PoB2 / 本地解析"}</span>
       </div>
+      <DpsPanel
+        official={official}
+        pobEngineReady={pobEngineReady}
+        isPob2Build={isPob2Build}
+        buildId={buildId}
+      />
       <div className="grid gap-x-5 px-4 pb-4 pt-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
         <div>
           <SectionTitle>属性</SectionTitle>
