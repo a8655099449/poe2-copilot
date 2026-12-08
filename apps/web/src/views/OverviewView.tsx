@@ -77,51 +77,55 @@ export function OverviewView({ build, data, lastEvent, pobEngineReady }: Overvie
           />
 
           <div className="space-y-4">
-            <div className="wegame-msg-bg px-6 pb-5 pt-4">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-gold-dim/30 pb-2">
-                <span className="text-xs font-semibold tracking-wider text-gold">T15 猝死体检</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="poe-chip">隐患 {data.vulnerabilities.length}</span>
-                  {severityCounts.map((entry) => (
-                    <span
-                      key={entry.severity}
-                      className={`rounded border px-2 py-0.5 text-[10px] ${severityClass(entry.severity)}`}
+            <div className="wegame-msg-bg">
+              <div className="wegame-msg-inner">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-gold-dim/30 pb-2">
+                  <span className="text-xs font-semibold tracking-wider text-gold">
+                    T15 猝死体检
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="poe-chip">隐患 {data.vulnerabilities.length}</span>
+                    {severityCounts.map((entry) => (
+                      <span
+                        key={entry.severity}
+                        className={`rounded border px-2 py-0.5 text-[10px] ${severityClass(entry.severity)}`}
+                      >
+                        {severityLabel(entry.severity)} {entry.count}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {data.vulnerabilities.length === 0 && (
+                    <div className="col-span-full py-2 text-[11px] leading-relaxed text-slate-400">
+                      {official === null && data.defense === null
+                        ? "尚无可诊断数据：请导入 WeGame 官方快照，或在安装 Headless PoB2 后执行 sim_diagnose_defense。"
+                        : "静态体检未发现抗性 / 生命池短板；注意这不等于一击线达标。"}
+                    </div>
+                  )}
+                  {data.vulnerabilities.map((item) => (
+                    <div
+                      key={`${item.code}-${item.label}`}
+                      className={`rounded border px-3 py-2 text-[11px] ${severityClass(item.severity)}`}
                     >
-                      {severityLabel(entry.severity)} {entry.count}
-                    </span>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold">{item.label}</span>
+                        <span className="rounded bg-black/30 px-1.5 py-0.5 text-[10px]">
+                          {severityLabel(item.severity)}
+                        </span>
+                      </div>
+                      <div className="mt-1 leading-relaxed opacity-90">{item.detail}</div>
+                      {item.metric !== null && item.metric !== undefined && (
+                        <div className="mt-1 opacity-80">
+                          当前值：{item.metric}
+                          {item.threshold !== null && item.threshold !== undefined
+                            ? ` / 目标 ${item.threshold}`
+                            : ""}
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {data.vulnerabilities.length === 0 && (
-                  <div className="col-span-full py-2 text-[11px] leading-relaxed text-slate-500">
-                    {official === null && data.defense === null
-                      ? "尚无可诊断数据：请导入 WeGame 官方快照，或在安装 Headless PoB2 后执行 sim_diagnose_defense。"
-                      : "静态体检未发现抗性 / 生命池短板；注意这不等于一击线达标。"}
-                  </div>
-                )}
-                {data.vulnerabilities.map((item) => (
-                  <div
-                    key={`${item.code}-${item.label}`}
-                    className={`rounded border px-3 py-2 text-[11px] ${severityClass(item.severity)}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold">{item.label}</span>
-                      <span className="rounded bg-black/30 px-1.5 py-0.5 text-[10px]">
-                        {severityLabel(item.severity)}
-                      </span>
-                    </div>
-                    <div className="mt-1 leading-relaxed opacity-90">{item.detail}</div>
-                    {item.metric !== null && item.metric !== undefined && (
-                      <div className="mt-1 opacity-70">
-                        当前值：{item.metric}
-                        {item.threshold !== null && item.threshold !== undefined
-                          ? ` / 目标 ${item.threshold}`
-                          : ""}
-                      </div>
-                    )}
-                  </div>
-                ))}
               </div>
             </div>
 

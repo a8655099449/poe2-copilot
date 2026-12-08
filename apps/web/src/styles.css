@@ -193,6 +193,13 @@
   .wegame-msg-bg {
     background: url("/ui/equip-msg-bg.png") no-repeat center center;
     background-size: 100% 100%;
+    padding: 30px 36px;
+  }
+
+  .wegame-msg-inner {
+    border-radius: 2px;
+    background: rgba(10, 12, 17, 0.78);
+    padding: 12px 14px;
   }
 
   .wegame-line-adorn {

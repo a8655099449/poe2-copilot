@@ -13,7 +13,30 @@ const SAMPLES = [
   { label: "示例 · 97 级血法师", file: "/samples/sample_blood_mage_97.json" },
 ] as const;
 
-type SourceType = "wegame_json" | "raw_xml" | "wegame_share";
+type SourceType =
+  | "wegame_json"
+  | "raw_xml"
+  | "wegame_share"
+  | "poe_ninja_url"
+  | "poe_ninja_json"
+  | "pob_code";
+
+function detectLinkSourceType(raw: string): "poe_ninja_url" | "wegame_share" {
+  return raw.toLowerCase().includes("poe.ninja/") ? "poe_ninja_url" : "wegame_share";
+}
+
+function detectTextSourceType(
+  raw: string,
+  fileName?: string,
+): "raw_xml" | "poe_ninja_json" | "wegame_json" | "pob_code" {
+  const lower = fileName?.toLowerCase() ?? "";
+  const trimmed = raw.trimStart();
+  if (lower.endsWith(".xml") || trimmed.startsWith("<")) return "raw_xml";
+  if (lower.endsWith(".har") || raw.includes("pathOfBuildingExport")) return "poe_ninja_json";
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return "wegame_json";
+  if (trimmed.length > 0 && /^[A-Za-z0-9\-_+/=\s]+$/.test(trimmed)) return "pob_code";
+  return "wegame_json";
+}
 
 export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
   const [alias, setAlias] = useState("");
@@ -63,7 +86,7 @@ export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
   const onFile = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
     const text = await file.text();
-    const type = file.name.toLowerCase().endsWith(".xml") ? "raw_xml" : "wegame_json";
+    const type = detectTextSourceType(text, file.name);
     setPayload(text);
     setSourceType(type);
     setFileName(file.name);
@@ -114,16 +137,20 @@ export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
                 onChange={(event) => setShareUrl(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && shareReady && !busy) {
-                    void doImport("wegame_share", shareUrl.trim());
+                    const trimmed = shareUrl.trim();
+                    void doImport(detectLinkSourceType(trimmed), trimmed);
                   }
                 }}
-                placeholder="https://www.wegame.com.cn/helper/poe2/#/share/7LGhvQT3AbCd 或纯 share_code"
+                placeholder="WeGame 分享链接 / share_code 或 poe.ninja PoE2 角色链接"
               />
               <button
                 type="button"
                 className="poe-btn-gold whitespace-nowrap"
                 disabled={busy || !shareReady}
-                onClick={() => void doImport("wegame_share", shareUrl.trim())}
+                onClick={() => {
+                  const trimmed = shareUrl.trim();
+                  void doImport(detectLinkSourceType(trimmed), trimmed);
+                }}
               >
                 {busy ? "导入中..." : "一键导入"}
               </button>
@@ -165,10 +192,10 @@ export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
                 </button>
               ))}
               <label className="poe-btn">
-                选择本地文件（.json / .xml）
+                选择本地文件（.json / .xml / .har）
                 <input
                   type="file"
-                  accept=".json,.xml,application/json,text/xml"
+                  accept=".json,.xml,.har,application/json,text/xml"
                   className="hidden"
                   onChange={(event) => void onFile(event.target.files?.[0])}
                 />
@@ -180,9 +207,15 @@ export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
 
             <div className="mt-3">
               <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
-                <span>WeGame 快照 JSON / PoB2 XML 文本</span>
+                <span>PoB2 分享码 / WeGame 快照 JSON / PoB2 XML</span>
                 <span className="poe-chip">
-                  {sourceType === "raw_xml" ? "PoB2 XML" : "WeGame JSON"}
+                  {sourceType === "raw_xml"
+                    ? "PoB2 XML"
+                    : sourceType === "pob_code"
+                      ? "PoB2 分享码"
+                      : sourceType === "poe_ninja_json"
+                        ? "poe.ninja JSON/HAR"
+                        : "WeGame JSON"}
                 </span>
               </div>
               <textarea
@@ -192,9 +225,9 @@ export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
                   const text = event.target.value;
                   setPayload(text);
                   setFileName(null);
-                  setSourceType(text.trimStart().startsWith("<") ? "raw_xml" : "wegame_json");
+                  setSourceType(detectTextSourceType(text));
                 }}
-                placeholder='粘贴 {"schema":"wegame_poe2_profile_snapshot_v1",...} 或完整的 PoB2 XML'
+                placeholder="粘贴 PoB2 分享码（Copy PoB code）、WeGame 快照 JSON、poe.ninja .har 或 PoB2 XML"
               />
               <div className="mt-2 flex justify-end">
                 <button

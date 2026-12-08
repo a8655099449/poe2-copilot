@@ -58,7 +58,7 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 
 ## 3. 错误处理与降级原则
 
-- **当前能力边界（M1.5）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` 零 Cookie 一键导入）、`build_list`、`build_inspect`（`defense` 对 PoB2 构筑走引擎，对 WeGame 快照走官方面板静态体检）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
+- **当前能力边界（M1.5）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` + 国际服 `poe_ninja_url`/`poe_ninja_file`/`poe_ninja_json`）、`build_list`、`build_inspect`（`defense` 对 PoB2 构筑走引擎，对 WeGame 快照走官方面板静态体检）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
 - 若 `build_import` 返回 `POB_PARSE_FAILED` 且消息包含 WeGame：确认快照 `schema` 为 `wegame_poe2_profile_snapshot_v1`，按 `docs/wegame-sync-guide.md` 重新导出。
 - 若 WeGame 构筑调用 `sim_*` 返回 `UNSUPPORTED_OPERATION`：这是能力边界而非故障，改用官方面板体检或引导用户导入 PoB2 XML。
 - 若工具返回 `ENGINE_UNAVAILABLE`：说明 Headless PoB2 未就绪（缺 LuaJIT / PoB2 数据目录 / 桥接脚本）。让用户运行 `poe2 system doctor --json`（或 `scripts/setup-pob2.ps1 -CheckOnly`）查看缺项；此时**不要**用猜测数值顶替精确模拟，可先输出静态证据（装备词缀、换界石危险词缀标签与 dangerScore）。

@@ -28,6 +28,7 @@ import {
 } from "@poe2-copilot/pob-bridge";
 import type { ClipboardProvider } from "../clipboard/provider.js";
 import { WindowsClipboardProvider } from "../clipboard/windows-provider.js";
+import { fetchPoeNinjaCharacter } from "../parsers/poe-ninja/fetch-ninja.js";
 import { fetchWeGameShareSnapshot } from "../parsers/wegame/fetch-share.js";
 import { BuildStore, defaultDataDir } from "../store/build-store.js";
 import { createBuildService } from "./build-service.js";
@@ -90,6 +91,13 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
     fetchShare: (input) =>
       fetchWeGameShareSnapshot(input, {
         now,
+        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+        ...(options.wegameShareTimeoutMs !== undefined
+          ? { timeoutMs: options.wegameShareTimeoutMs }
+          : {}),
+      }),
+    fetchNinja: (input) =>
+      fetchPoeNinjaCharacter(input, {
         ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         ...(options.wegameShareTimeoutMs !== undefined
           ? { timeoutMs: options.wegameShareTimeoutMs }

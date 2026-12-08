@@ -14,6 +14,7 @@ import { okResult } from "@poe2-copilot/contracts";
 import { CoreError, PobParseError } from "../errors.js";
 import { type ParsedPobBuild, parsePobXml } from "../parsers/pob2/parse-pob2.js";
 import { decodePobCode } from "../parsers/pob2/pob-code.js";
+import { extractPoeNinjaCharacterJson } from "../parsers/poe-ninja/fetch-ninja.js";
 import { type ParsedWeGameBuild, parseWeGameSnapshot } from "../parsers/wegame/parse-wegame.js";
 import type { BuildStore } from "../store/build-store.js";
 import { assessOfficialPanel } from "./official-panel-check.js";
@@ -29,6 +30,8 @@ export interface BuildServiceDeps {
   loadDefensePanel?: (buildId: string) => Promise<DefensePanel>;
   /** wegame_share 直连拉取（测试可注入 Mock，离线运行）。 */
   fetchShare?: (input: string) => Promise<{ text: string; shareCode: string; failures: string[] }>;
+  /** poe_ninja_url 直连拉取（测试可注入 Mock，离线运行）。 */
+  fetchNinja?: (input: string) => Promise<{ xml: string }>;
 }
 
 export interface BuildService {
@@ -47,6 +50,7 @@ type ImportSource = {
 async function loadImportSource(
   input: BuildImportInput,
   fetchShare: BuildServiceDeps["fetchShare"],
+  fetchNinja: BuildServiceDeps["fetchNinja"],
 ): Promise<ImportSource> {
   switch (input.sourceType) {
     case "pob_code":
@@ -91,6 +95,32 @@ async function loadImportSource(
         text: share.text,
         ...(share.failures.length > 0 ? { warnings: share.failures } : {}),
       };
+    }
+    case "poe_ninja_json": {
+      const extracted = extractPoeNinjaCharacterJson(input.payload);
+      return { kind: "pob_xml", text: decodePobCode(extracted.pobCode) };
+    }
+    case "poe_ninja_file": {
+      let raw: string;
+      try {
+        raw = await readFile(input.payload, "utf8");
+      } catch (error) {
+        throw new PobParseError(
+          `无法读取 poe.ninja 文件（${input.payload}）：${describeError(error)}`,
+        );
+      }
+      const extracted = extractPoeNinjaCharacterJson(raw);
+      return { kind: "pob_xml", text: decodePobCode(extracted.pobCode) };
+    }
+    case "poe_ninja_url": {
+      if (fetchNinja === undefined) {
+        throw new CoreError(
+          "UNSUPPORTED_OPERATION",
+          "当前运行环境未启用 poe.ninja 链接直连；请改用 pob_code、poe_ninja_file 或 poe_ninja_json",
+        );
+      }
+      const fetched = await fetchNinja(input.payload);
+      return { kind: "pob_xml", text: fetched.xml };
     }
   }
 }
@@ -169,6 +199,7 @@ export function createBuildService({
   now,
   loadDefensePanel,
   fetchShare,
+  fetchNinja,
 }: BuildServiceDeps): BuildService {
   const elapsed = (startedAt: number): number => now() - startedAt;
 
@@ -176,7 +207,7 @@ export function createBuildService({
     async buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>> {
       const startedAt = now();
       try {
-        const source = await loadImportSource(input, fetchShare);
+        const source = await loadImportSource(input, fetchShare, fetchNinja);
         const parsed =
           source.kind === "wegame_json"
             ? parseWeGameSnapshot(source.text)
@@ -203,6 +234,11 @@ export function createBuildService({
               ]
             : [
                 "已设为 activeBuild。后续用 build_inspect 按 section 读取详情，避免整包 XML 撑爆上下文。",
+                ...(input.sourceType.startsWith("poe_ninja_")
+                  ? [
+                      "该构筑来自国际服 poe.ninja（通过 pathOfBuildingExport 解码为 PoB2 XML），装备与技能名称当前保持英文原文。",
+                    ]
+                  : []),
               ];
         return okResult(
           {

@@ -1,6 +1,7 @@
 import type { GearSlot } from "@poe2-copilot/contracts";
 import type { ReactNode } from "react";
 import { rarityLabel, slotLabel } from "../format.js";
+import { estimateModTier } from "../lib/mod-tier.js";
 
 interface ItemTooltipProps {
   item: GearSlot;
@@ -37,16 +38,39 @@ function Section({ children }: { children: ReactNode }) {
   );
 }
 
-function ModLines({ mods, tone, tag }: { mods: readonly string[]; tone: string; tag?: string }) {
+function ModLines({
+  mods,
+  tone,
+  tag,
+  showTier,
+}: {
+  mods: readonly string[];
+  tone: string;
+  tag?: string;
+  showTier?: boolean;
+}) {
   return (
     <div className={`space-y-0.5 ${tone}`}>
-      {mods.map((mod, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 词缀文本允许重复
-        <div key={`${mod}-${index}`}>
-          {tag !== undefined && <span className="mr-1 text-[#56B4E9]/80">[{tag}]</span>}
-          {mod}
-        </div>
-      ))}
+      {mods.map((mod, index) => {
+        const badge = showTier === true ? estimateModTier(mod, "gear") : null;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 词缀文本允许重复
+          <div key={`${mod}-${index}`} className="flex items-baseline justify-between gap-2">
+            <span>
+              {tag !== undefined && <span className="mr-1 text-[#56B4E9]/80">[{tag}]</span>}
+              {mod}
+            </span>
+            {badge !== null && (
+              <span
+                title="按国服常见基底数值区间静态参考（非官方原版 Tier 标记）"
+                className={`shrink-0 rounded border px-1 py-0 text-[9px] font-semibold ${badge.tone}`}
+              >
+                {badge.tier}
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -136,7 +160,9 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
           {!loading && explicit.length === 0 && runeMods.length === 0 && (
             <div className="text-[10px] text-slate-500">该槽位未记录词缀。</div>
           )}
-          {explicit.length > 0 && <ModLines mods={explicit} tone={EXPLICIT_TONE} />}
+          {explicit.length > 0 && (
+            <ModLines mods={explicit} tone={EXPLICIT_TONE} showTier={item.rarity !== "unique"} />
+          )}
         </Section>
 
         {(item.socketedRunes ?? []).length > 0 && (

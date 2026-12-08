@@ -25,7 +25,7 @@ const USAGE = `poe2 - PoE2 Copilot Agent-First CLI (realm: cn)
 用法:
   poe2 system status [--json]
   poe2 system doctor [--json]
-  poe2 build import (--code <分享码> | --file <xml路径> | --wegame-file <快照json路径> | --wegame-json <快照json> | --wegame-share <分享链接或share_code>) [--alias <名称>] [--json]
+  poe2 build import (--code <分享码> | --file <xml路径> | --wegame-file <快照json路径> | --wegame-json <快照json> | --wegame-share <分享链接或share_code> | --poe-ninja-url <角色页链接> | --poe-ninja-file <json或har路径> | --poe-ninja-json <角色json或har>) [--alias <名称>] [--json]
   poe2 build list [--json]
   poe2 build inspect --build <buildId> [--section summary|gear|skills|defense|spirit|tree] [--slot <槽位>] [--json]
   poe2 clipboard parse (--text <文本> | --file <文本路径>) [--json]
@@ -115,12 +115,22 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     const wegameFile = flagString(args, "wegame-file");
     const wegameJson = flagString(args, "wegame-json");
     const wegameShare = flagString(args, "wegame-share");
-    const provided = [code, file, wegameFile, wegameJson, wegameShare].filter(
-      (value) => value !== undefined,
-    ).length;
+    const poeNinjaUrl = flagString(args, "poe-ninja-url");
+    const poeNinjaFile = flagString(args, "poe-ninja-file");
+    const poeNinjaJson = flagString(args, "poe-ninja-json");
+    const provided = [
+      code,
+      file,
+      wegameFile,
+      wegameJson,
+      wegameShare,
+      poeNinjaUrl,
+      poeNinjaFile,
+      poeNinjaJson,
+    ].filter((value) => value !== undefined).length;
     if (provided !== 1) {
       throw new UsageError(
-        "请提供且仅提供 --code / --file / --wegame-file / --wegame-json / --wegame-share 之一",
+        "请提供且仅提供 --code / --file / --wegame-file / --wegame-json / --wegame-share / --poe-ninja-url / --poe-ninja-file / --poe-ninja-json 之一",
       );
     }
     const alias = flagString(args, "alias");
@@ -134,7 +144,17 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
             ? { sourceType: "wegame_file" as const, payload: wegameFile, ...aliasPart }
             : wegameShare !== undefined
               ? { sourceType: "wegame_share" as const, payload: wegameShare, ...aliasPart }
-              : { sourceType: "wegame_json" as const, payload: wegameJson ?? "", ...aliasPart };
+              : poeNinjaUrl !== undefined
+                ? { sourceType: "poe_ninja_url" as const, payload: poeNinjaUrl, ...aliasPart }
+                : poeNinjaFile !== undefined
+                  ? { sourceType: "poe_ninja_file" as const, payload: poeNinjaFile, ...aliasPart }
+                  : poeNinjaJson !== undefined
+                    ? { sourceType: "poe_ninja_json" as const, payload: poeNinjaJson, ...aliasPart }
+                    : {
+                        sourceType: "wegame_json" as const,
+                        payload: wegameJson ?? "",
+                        ...aliasPart,
+                      };
     const validated = validate(BuildImportInputSchema, input);
     if (!validated.ok) return validated.result;
     return service.buildImport(validated.data);

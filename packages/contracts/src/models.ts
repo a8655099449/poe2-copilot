@@ -158,6 +158,9 @@ export const BUILD_SOURCE_TYPES = [
   "wegame_file",
   "wegame_json",
   "wegame_share",
+  "poe_ninja_url",
+  "poe_ninja_file",
+  "poe_ninja_json",
 ] as const;
 export const BuildSourceTypeSchema = z.enum(BUILD_SOURCE_TYPES);
 export type BuildSourceType = z.infer<typeof BuildSourceTypeSchema>;

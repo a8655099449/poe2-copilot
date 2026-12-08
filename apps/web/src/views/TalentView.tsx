@@ -2,6 +2,7 @@ import type { OfficialPanel, TreeJewel, TreeSummary } from "@poe2-copilot/contra
 import { useEffect, useMemo, useState } from "react";
 import { DpsPanel } from "../components/DpsPanel.js";
 import { TalentCanvas } from "../components/TalentCanvas.js";
+import { estimateModTier } from "../lib/mod-tier.js";
 import { computeTreeStats, type TreeStatsSummary } from "../lib/tree-stats.js";
 import { loadTreeAssets, type TreeAssets } from "../lib/use-tree-data.js";
 
@@ -53,11 +54,24 @@ function JewelBar({ jewels }: { jewels: TreeJewel[] }) {
               </span>
               <span className="text-slate-500">{active.socketName}</span>
             </div>
-            <ul className="mt-1 space-y-0.5 text-slate-400">
-              {active.mods.length === 0 && <li>该珠宝未记录词缀。</li>}
-              {active.mods.map((mod) => (
-                <li key={mod}>{mod}</li>
-              ))}
+            <ul className="mt-1 space-y-0.5 text-[#8888FF]">
+              {active.mods.length === 0 && <li className="text-slate-400">该珠宝未记录词缀。</li>}
+              {active.mods.map((mod) => {
+                const badge = (active.rarity ?? 0) !== 3 ? estimateModTier(mod, "jewel") : null;
+                return (
+                  <li key={mod} className="flex items-baseline justify-between gap-2">
+                    <span>{mod}</span>
+                    {badge !== null && (
+                      <span
+                        title="按国服常见珠宝数值区间静态参考"
+                        className={`shrink-0 rounded border px-1 text-[9px] font-semibold ${badge.tone}`}
+                      >
+                        {badge.tier}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

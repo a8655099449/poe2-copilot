@@ -78,7 +78,7 @@
 ### B. 角色快照与数据输入（Build & Clipboard）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
 | :--- | :--- | :--- | :--- |
-| `build_import` | `{ sourceType: "pob_code" \| "pobb_url" \| "xml_file" \| "raw_xml" \| "wegame_file" \| "wegame_json", payload: string, alias?: string }` | `buildId`, `characterSummary`（职业/升华/等级/主技能/精魂） | 导入 PoB2 构筑或国服 WeGame 角色快照，获得短 `buildId` |
+| `build_import` | `{ sourceType: "pob_code" \| "pobb_url" \| "xml_file" \| "raw_xml" \| "wegame_file" \| "wegame_json" \| "wegame_share" \| "poe_ninja_url" \| "poe_ninja_file" \| "poe_ninja_json", payload: string, alias?: string }` | `buildId`, `characterSummary`（职业/升华/等级/主技能/精魂） | 导入 PoB2 构筑、国服 WeGame 快照或国际服 poe.ninja 构筑，获得短 `buildId` |
 | `build_list` | 无 | 已加载角色列表与当前激活的 `activeBuildId` | 切换或查看已导入的角色 |
 | `build_inspect` | `{ buildId, section?: "summary" \| "gear" \| "skills" \| "defense" \| "spirit" \| "tree", slot?: string }` | 按需返回结构化角色详情（防上下文爆炸） | 查当前装备、抗性、精魂、技能连法 |
 | `clipboard_read_latest` | `{ autoParse?: boolean }` | 读取并解析当前 Windows 剪贴板中的装备/异界地图 | 玩家游戏里按 `Ctrl+C` 后直接让 AI 鉴宝 |
@@ -89,7 +89,8 @@
 > - `clipboard_read_latest` 默认 `autoParse=true` 仅返回结构化结果；`autoParse=false` 时按 `maxRawChars` 裁剪原文并置 `meta.truncated=true`。
 > - `system_status` 的 `pobEngineReady/pobVersion` 取决于 PoB2 运行环境探测结果（`vendor/luajit` + `vendor/pob2` 或对应环境变量），未就绪时在 `hints` 中提示运行 `poe2 system doctor --json`。
 > - `build_inspect(section="defense")`：PoB2 构筑由 Headless PoB2 精确计算（`meta.source="pob_engine"`）；引擎未就绪时返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。WeGame 快照构筑改为返回官方面板静态体检（见下）。
-> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml` / `wegame_file` / `wegame_json` / `wegame_share`。
+> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml` / `wegame_file` / `wegame_json` / `wegame_share` / `poe_ninja_url` / `poe_ninja_file` / `poe_ninja_json`。
+> - `poe_ninja_url` 解析 `https://poe.ninja/poe2/builds/<league>/character/<account>/<name>` 并两段式提取 `pathOfBuildingExport` 解码入库；若遇 Cloudflare HTTP 403 拦截则直接返回 `UNSUPPORTED_OPERATION` 与降级指引（不做绕过），可改用浏览器复制 PoB 码（`pob_code`）或导出 `.har` / 角色 JSON 走 `poe_ninja_file` / `poe_ninja_json`。
 
 > **M1.5 WeGame 快照备注**
 > - `wegame_share`（WeGame 分享链接 `https://www.wegame.com.cn/helper/poe2/#/share/<code>` 或纯 `share_code`）走官方匿名 `Get*` 接口两段式拉取（零 Cookie），组装 `wegame_poe2_profile_snapshot_v1` 后与 `wegame_json` 同路解析；导入前剥离 `openid / role_id / account_name / share_code`。
