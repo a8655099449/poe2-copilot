@@ -350,6 +350,58 @@ export function ascendancyHudOf(
   return { name: art.name, allocated: count, hashes: allocated.size, specialisation };
 }
 
+export function centerAscendancyLayout(
+  layout: TreeLayout,
+  activeAsc: AscendancyArt | null,
+): { layout: TreeLayout; activeAscendancy: AscendancyArt | null } {
+  const activeId = activeAsc?.id ?? null;
+  const dx = activeAsc === null ? 0 : -activeAsc.cx;
+  const dy = activeAsc === null ? 0 : -activeAsc.cy;
+
+  const nodes = new Map<number, LayoutNode>();
+  const bounds = {
+    minX: Number.POSITIVE_INFINITY,
+    minY: Number.POSITIVE_INFINITY,
+    maxX: Number.NEGATIVE_INFINITY,
+    maxY: Number.NEGATIVE_INFINITY,
+  };
+
+  for (const [id, node] of layout.nodes) {
+    if (node.ascendancyId === null) {
+      nodes.set(id, node);
+      bounds.minX = Math.min(bounds.minX, node.x);
+      bounds.minY = Math.min(bounds.minY, node.y);
+      bounds.maxX = Math.max(bounds.maxX, node.x);
+      bounds.maxY = Math.max(bounds.maxY, node.y);
+    } else if (activeId !== null && node.ascendancyId === activeId) {
+      nodes.set(id, { ...node, x: node.x + dx, y: node.y + dy });
+    }
+  }
+
+  const edges: LayoutEdge[] = [];
+  for (const edge of layout.edges) {
+    const a = nodes.get(edge.a);
+    const b = nodes.get(edge.b);
+    if (a === undefined || b === undefined) continue;
+    const isAscEdge =
+      activeId !== null && a.ascendancyId === activeId && b.ascendancyId === activeId;
+    if (isAscEdge && edge.arc !== null) {
+      edges.push({
+        ...edge,
+        arc: { ...edge.arc, cx: edge.arc.cx + dx, cy: edge.arc.cy + dy },
+      });
+    } else {
+      edges.push(edge);
+    }
+  }
+
+  const centeredAsc = activeAsc === null ? null : { ...activeAsc, cx: 0, cy: 0, radius: 1380 };
+  return {
+    layout: { ...layout, nodes, edges, bounds },
+    activeAscendancy: centeredAsc,
+  };
+}
+
 export function ascendancyNamesOf(layout: TreeLayout): Map<string, string> {
   return new Map(layout.ascendancies.map((art) => [art.id, art.name]));
 }

@@ -12,6 +12,7 @@ import {
   activeAscendancyOf,
   ascendancyHudOf,
   ascendancyNamesOf,
+  centerAscendancyLayout,
   type LayoutNode,
   nodeTierLabel,
   stripKeywordMarkup,
@@ -79,6 +80,12 @@ export function TalentCanvas({
     () => (layout === null ? null : activeAscendancyOf(layout, allocated)),
     [layout, allocated],
   );
+  const centered = useMemo(
+    () => (layout === null ? null : centerAscendancyLayout(layout, activeAsc)),
+    [layout, activeAsc],
+  );
+  const viewLayout = centered?.layout ?? null;
+  const centeredAsc = centered?.activeAscendancy ?? null;
   const hud = useMemo(
     () => (layout === null ? null : ascendancyHudOf(layout, allocated, specialisationCount)),
     [layout, allocated, specialisationCount],
@@ -102,7 +109,7 @@ export function TalentCanvas({
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
-    if (canvas === null || wrap === null || layout === null || sprites === null) return;
+    if (canvas === null || wrap === null || viewLayout === null || sprites === null) return;
     const width = wrap.clientWidth;
     const height = wrap.clientHeight;
     if (width === 0 || height === 0) return;
@@ -113,21 +120,21 @@ export function TalentCanvas({
     }
     const ctx = canvas.getContext("2d");
     if (ctx === null) return;
-    const transform = makeTransform(width, height, layout.bounds);
+    const transform = makeTransform(width, height, viewLayout.bounds);
     transformRef.current = transform;
     drawTree({
       ctx,
-      layout,
+      layout: viewLayout,
       sprites,
       transform,
       view: viewRef.current,
       allocated,
-      overrides: layout.overrides,
-      activeAscendancy: activeAsc,
+      overrides: viewLayout.overrides,
+      activeAscendancy: centeredAsc,
       hud,
       hoveredId: hoveredRef.current,
     });
-  }, [activeAsc, allocated, hud, layout, sprites]);
+  }, [centeredAsc, allocated, hud, viewLayout, sprites]);
 
   // 雪碧图逐张解码完成后重绘，图片未就绪时先用纯色图形兜底。
   useEffect(() => {
@@ -136,7 +143,7 @@ export function TalentCanvas({
 
   const fit = useCallback(
     (ids: ReadonlySet<number>) => {
-      const treeLayout = layout;
+      const treeLayout = viewLayout;
       const wrap = wrapRef.current;
       if (treeLayout === null || wrap === null) return;
       const transform = makeTransform(wrap.clientWidth, wrap.clientHeight, treeLayout.bounds);
@@ -157,12 +164,12 @@ export function TalentCanvas({
         viewRef.current = { scale: 1, offsetX: 0, offsetY: 0 };
         return;
       }
-      if (activeAsc !== null) {
-        const reach = activeAsc.radius * 0.6;
-        minX = Math.min(minX, activeAsc.cx - reach);
-        maxX = Math.max(maxX, activeAsc.cx + reach);
-        minY = Math.min(minY, activeAsc.cy - reach);
-        maxY = Math.max(maxY, activeAsc.cy + reach);
+      if (centeredAsc !== null) {
+        const reach = centeredAsc.radius * 0.6;
+        minX = Math.min(minX, centeredAsc.cx - reach);
+        maxX = Math.max(maxX, centeredAsc.cx + reach);
+        minY = Math.min(minY, centeredAsc.cy - reach);
+        maxY = Math.max(maxY, centeredAsc.cy + reach);
       }
       const spanX = Math.max(1600, maxX - minX);
       const spanY = Math.max(1600, maxY - minY);
@@ -180,19 +187,19 @@ export function TalentCanvas({
         offsetY: (transform.cy - (minY + maxY) / 2) * transform.base * scale,
       };
     },
-    [activeAsc, layout],
+    [centeredAsc, viewLayout],
   );
 
   // 仅在天赋树或已点亮集合变化时重新聚焦；滚轮缩放/图片解码重绘不触发回位。
   const fitKeyRef = useRef<{ layout: TreeLayout; allocated: ReadonlySet<number> } | null>(null);
   useEffect(() => {
-    if (layout === null) return;
+    if (viewLayout === null) return;
     const last = fitKeyRef.current;
-    if (last !== null && last.layout === layout && last.allocated === allocated) return;
-    fitKeyRef.current = { layout, allocated };
+    if (last !== null && last.layout === viewLayout && last.allocated === allocated) return;
+    fitKeyRef.current = { layout: viewLayout, allocated };
     fit(allocated);
     redraw();
-  }, [allocated, fit, layout, redraw]);
+  }, [allocated, fit, viewLayout, redraw]);
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -302,10 +309,10 @@ export function TalentCanvas({
   const hoverAt = (clientX: number, clientY: number): void => {
     const transform = transformRef.current;
     const wrap = wrapRef.current;
-    if (layout === null || transform === null || wrap === null) return;
+    if (viewLayout === null || transform === null || wrap === null) return;
     const rect = wrap.getBoundingClientRect();
     const node = findNodeAt(
-      layout,
+      viewLayout,
       transform,
       viewRef.current,
       clientX - rect.left,
