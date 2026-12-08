@@ -7,13 +7,11 @@ import { EmptyState } from "./components/EmptyState.js";
 import { ImportDialog } from "./components/ImportDialog.js";
 import { TopBar } from "./components/TopBar.js";
 import type { ViewKey } from "./types.js";
-import { GearView } from "./views/GearView.js";
 import { OverviewView } from "./views/OverviewView.js";
 import { TalentView } from "./views/TalentView.js";
 
 const VIEWS: readonly { key: ViewKey; label: string }[] = [
-  { key: "overview", label: "构筑面板与 T15 体检" },
-  { key: "gear", label: "全身装备与剪贴板鉴宝" },
+  { key: "overview", label: "BD 构成与体检" },
   { key: "talent", label: "天赋星图与珠宝" },
 ];
 
@@ -37,6 +35,11 @@ export function App() {
       setSelectedId(daemon.activeBuildId ?? daemon.builds[0]?.buildId ?? null);
     }
   }, [daemon.builds, daemon.activeBuildId, selectedId]);
+
+  // 导入完成后服务端 activeBuild 会切换；构建列表刷新存在竞态，必须跟随服务端 active 选中新角色。
+  useEffect(() => {
+    if (daemon.activeBuildId !== null) setSelectedId(daemon.activeBuildId);
+  }, [daemon.activeBuildId]);
 
   useEffect(() => {
     if (notice === null) return;
@@ -72,6 +75,24 @@ export function App() {
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "样本导入失败");
+    } finally {
+      setSampleBusy(false);
+    }
+  };
+
+  const shareImport = async (url: string): Promise<void> => {
+    setSampleBusy(true);
+    try {
+      const result = await api.post<BuildImportOutput>("/api/v1/builds/import", {
+        sourceType: "wegame_share",
+        payload: url,
+      });
+      if (result.ok && result.data !== undefined) {
+        handleImported(result.data.build.buildId);
+        setNotice("WeGame 分享链接导入成功（零 Cookie 匿名拉取）。");
+      } else {
+        setNotice(`分享链接导入失败：${errorText(result)}`);
+      }
     } finally {
       setSampleBusy(false);
     }
@@ -116,6 +137,7 @@ export function App() {
             busy={sampleBusy}
             onQuickSample={(file, label) => void quickSample(file, label)}
             onOpenImport={() => setImportOpen(true)}
+            onShareImport={(url) => void shareImport(url)}
           />
         ) : (
           <>
@@ -158,13 +180,7 @@ export function App() {
                 请选择需要查看的角色。
               </div>
             ) : view === "overview" ? (
-              <OverviewView build={selectedBuild} data={viewData} />
-            ) : view === "gear" ? (
-              <GearView
-                buildId={selectedBuild.buildId}
-                gear={viewData.gear}
-                lastEvent={daemon.lastEvent}
-              />
+              <OverviewView build={selectedBuild} data={viewData} lastEvent={daemon.lastEvent} />
             ) : (
               <TalentView tree={viewData.tree} />
             )}

@@ -155,6 +155,7 @@ export const BUILD_SOURCE_TYPES = [
   "raw_xml",
   "wegame_file",
   "wegame_json",
+  "wegame_share",
 ] as const;
 export const BuildSourceTypeSchema = z.enum(BUILD_SOURCE_TYPES);
 export type BuildSourceType = z.infer<typeof BuildSourceTypeSchema>;
@@ -172,6 +173,27 @@ export const BuildSummarySchema = z.object({
 });
 export type BuildSummary = z.infer<typeof BuildSummarySchema>;
 
+/** WeGame 装备基础属性行（如 护甲 235 / 闪避值 220），values 已清洗为纯文本。 */
+export const GearPropertySchema = z.object({
+  name: z.string(),
+  values: z.array(z.string()),
+});
+export type GearProperty = z.infer<typeof GearPropertySchema>;
+
+export const GearRequirementSchema = z.object({
+  name: z.string(),
+  value: z.string(),
+});
+export type GearRequirement = z.infer<typeof GearRequirementSchema>;
+
+/** 镶嵌在装备上的符文 / 灵魂核心。 */
+export const SocketedRuneSchema = z.object({
+  name: z.string(),
+  icon: z.string().nullable(),
+  mods: z.array(z.string()),
+});
+export type SocketedRune = z.infer<typeof SocketedRuneSchema>;
+
 export const GearSlotSchema = z.object({
   slot: z.string().min(1),
   name: z.string(),
@@ -183,6 +205,15 @@ export const GearSlotSchema = z.object({
   /** WeGame 快照原始 frameTypeId 为 RunicRare / RunicUnique 时标记。 */
   runic: z.boolean().optional(),
   runeMods: z.array(z.string()).optional(),
+  /** 以下为 M2A-Upgrade 可选富字段（WeGame 快照提供，PoB2 XML 暂不提供）。 */
+  icon: z.string().nullable().optional(),
+  properties: z.array(GearPropertySchema).optional(),
+  requirements: z.array(GearRequirementSchema).optional(),
+  implicitMods: z.array(z.string()).optional(),
+  enchantMods: z.array(z.string()).optional(),
+  explicitMods: z.array(z.string()).optional(),
+  flavourText: z.string().nullable().optional(),
+  socketedRunes: z.array(SocketedRuneSchema).optional(),
 });
 export type GearSlot = z.infer<typeof GearSlotSchema>;
 

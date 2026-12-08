@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPoe2CoreService, StaticClipboardProvider } from "@poe2-copilot/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createShareMockFetch } from "../../core/test/wegame-share-mock.js";
 import { MockPobEngineAdapter } from "../../pob-bridge/test/mock-adapter.js";
 import { createMcpServer, createToolDefinitions, TOOL_NAMES } from "../src/index.js";
 
@@ -173,6 +174,34 @@ describe("MCP Tool handlers（直接调用，无需传输层）", () => {
     expect(inspected.meta.source).toBe("local_store");
     expect(inspected.data.officialPanel?.fireResist).toBe(58);
     expect(inspected.data.vulnerabilities?.length).toBeGreaterThan(0);
+  });
+
+  it("build_import wegame_share 通过 Mock fetch 匿名拉取并导入", async () => {
+    const { fetch: mockFetch } = createShareMockFetch(
+      fileURLToPath(
+        new URL("../../../fixtures/wegame/sample_martial_artist_79.json", import.meta.url),
+      ),
+    );
+    const shareService = createPoe2CoreService({
+      dataDir: tempDir,
+      clipboard: new StaticClipboardProvider(null),
+      pobEngine: null,
+      fetch: mockFetch,
+    });
+    const tool = createToolDefinitions(shareService).find((entry) => entry.name === "build_import");
+    if (tool === undefined) throw new Error("未找到 build_import");
+    const imported = (await tool.handler({
+      sourceType: "wegame_share",
+      payload: "https://www.wegame.com.cn/helper/poe2/#/share/7LGhvQT3AbCd",
+    })) as {
+      ok: boolean;
+      data: { build: { sourceType: string }; gearCount: number };
+      hints?: string[];
+    };
+    expect(imported.ok).toBe(true);
+    expect(imported.data.build.sourceType).toBe("wegame_share");
+    expect(imported.data.gearCount).toBe(14);
+    expect(imported.hints?.some((hint) => hint.includes("零 Cookie"))).toBe(true);
   });
 
   it("build_import xml_file 后 build_list 可见 activeBuild", async () => {

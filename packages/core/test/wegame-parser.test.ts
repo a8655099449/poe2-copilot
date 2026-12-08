@@ -104,6 +104,26 @@ describe("parseWeGameSnapshot — 79 级武僧", () => {
     expect(boots?.mods).toContain("移动速度提高 30%");
   });
 
+  it("装备富字段：icon / properties / requirements / 分层词缀 / 符文镶嵌全部保留", () => {
+    const parsed = martialArtist();
+    const body = parsed.gear.find((slot) => slot.slot === "BodyArmour");
+    expect(body?.icon).toContain("https://poecdn.game.qq.com/");
+    expect(body?.properties).toContainEqual({ name: "护甲", values: ["235"] });
+    expect(body?.requirements).toContainEqual({ name: "等级", value: "59" });
+    expect(body?.requirements).toContainEqual({ name: "力量", value: "52" });
+    expect(body?.explicitMods).toContain("+125 生命上限");
+    expect(body?.mods).toContain("+125 生命上限");
+    expect(body?.socketedRunes).toBeUndefined();
+
+    const weapon = parsed.gear.find((slot) => slot.slot === "Weapon");
+    expect(weapon?.socketedRunes).toHaveLength(2);
+    const rune = weapon?.socketedRunes?.[0];
+    expect(rune?.name).toBe("高级钢铁符文");
+    expect(rune?.icon).toContain("https://poecdn.game.qq.com/");
+    expect(rune?.mods).toContain("战斗武器: 物理伤害提高 18%");
+    expect(weapon?.flavourText === null || weapon?.flavourText === undefined).toBe(true);
+  });
+
   it("主技能取官方 DPS 最高且可关联的中文技能；未匹配 id 绝不臆造", () => {
     const parsed = martialArtist();
     expect(parsed.mainSkill).toBe("终结掌");

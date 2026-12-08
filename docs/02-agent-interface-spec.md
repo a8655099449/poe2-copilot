@@ -89,9 +89,10 @@
 > - `clipboard_read_latest` 默认 `autoParse=true` 仅返回结构化结果；`autoParse=false` 时按 `maxRawChars` 裁剪原文并置 `meta.truncated=true`。
 > - `system_status` 的 `pobEngineReady/pobVersion` 取决于 PoB2 运行环境探测结果（`vendor/luajit` + `vendor/pob2` 或对应环境变量），未就绪时在 `hints` 中提示运行 `poe2 system doctor --json`。
 > - `build_inspect(section="defense")`：PoB2 构筑由 Headless PoB2 精确计算（`meta.source="pob_engine"`）；引擎未就绪时返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。WeGame 快照构筑改为返回官方面板静态体检（见下）。
-> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml` / `wegame_file` / `wegame_json`。
+> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，仍返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml` / `wegame_file` / `wegame_json` / `wegame_share`。
 
 > **M1.5 WeGame 快照备注**
+> - `wegame_share`（WeGame 分享链接 `https://www.wegame.com.cn/helper/poe2/#/share/<code>` 或纯 `share_code`）走官方匿名 `Get*` 接口两段式拉取（零 Cookie），组装 `wegame_poe2_profile_snapshot_v1` 后与 `wegame_json` 同路解析；导入前剥离 `openid / role_id / account_name / share_code`。
 > - `wegame_file`（本地 `.json` 路径）与 `wegame_json`（原始快照字符串）导入 `wegame_poe2_profile_snapshot_v1`；`roleInfo`、`panelAttr`、`equipments`、`talentTree`、`jewels`、`skills`、`skillsDps` 全部离线解析，`meta.source="static_parser"`。
 > - 装备稀有度：`RunicRare → rare`、`RunicUnique → unique`，`frameTypeId` 含 `Runic` 时 `GearSlot.runic=true`，符文词缀单独挂在 `runeMods[]`；`mods[]` 为清洗后的 implicit/explicit/enchant/rune/utility 合并去重文本。
 > - 富文本 `[Keyword|中文]` 统一清洗为中文；`jewels.jewel_data` 作为二次序列化 JSON 安全解析，输出 `tree.jewelCount` 与 `tree.jewels[]`；`skillsDps` 内部英文 id 经白名单关联中文名，未匹配项 `skillName=null`。
@@ -181,7 +182,7 @@
 | GET | `/api/v1/system/doctor` | 无 |
 | GET | `/api/v1/system/mcp-config` | 无（返回可复制的 `mcpServers` JSON 片段，指向本机 `mcp-server/dist/index.js`） |
 | GET | `/api/v1/builds` | 无 |
-| POST | `/api/v1/builds/import` | `BuildImportInput`（`pob_code` / `xml_file` / `raw_xml` / `wegame_json` / `wegame_file`） |
+| POST | `/api/v1/builds/import` | `BuildImportInput`（`pob_code` / `xml_file` / `raw_xml` / `wegame_json` / `wegame_file` / `wegame_share`） |
 | GET | `/api/v1/builds/:buildId/inspect` | query `section`（默认 `summary`）、可选 `slot` |
 | POST | `/api/v1/clipboard/parse` | `ClipboardParseTextInput` |
 | POST | `/api/v1/clipboard/read` | `ClipboardReadLatestInput` |

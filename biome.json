@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["packages/**", "apps/**", "!**/dist", "!**/node_modules"]
+    "includes": [
+      "packages/**",
+      "apps/**",
+      "!**/dist",
+      "!**/node_modules",
+      "!apps/web/public/tree/*.json"
+    ]
   },
   "formatter": {
     "enabled": true,

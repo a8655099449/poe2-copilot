@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createPoe2CoreService, StaticClipboardProvider } from "@poe2-copilot/core";
 import type { PobEngineAdapter } from "@poe2-copilot/pob-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createShareMockFetch } from "../../core/test/wegame-share-mock.js";
 import { MockPobEngineAdapter, mockPanel } from "../../pob-bridge/test/mock-adapter.js";
 import { type CliIo, runCli } from "../src/index.js";
 
@@ -131,6 +132,49 @@ describe("poe2 CLI --json", () => {
     expect(inspected.meta.source).toBe("local_store");
     expect(inspected.data.officialPanel?.lightningResist).toBe(51);
     expect(inspected.data.vulnerabilities?.length).toBeGreaterThan(0);
+  });
+
+  it("build import --wegame-share → Mock fetch 匿名拉取并导入", async () => {
+    const { fetch: mockFetch } = createShareMockFetch(
+      fixturePath("wegame/sample_martial_artist_79.json"),
+    );
+    const shareService = createPoe2CoreService({
+      dataDir: tempDir,
+      clipboard,
+      pobEngine: null,
+      fetch: mockFetch,
+    });
+    const exitCode = await runCli(
+      [
+        "build",
+        "import",
+        "--wegame-share",
+        "https://www.wegame.com.cn/helper/poe2/#/share/7LGhvQT3AbCd",
+        "--alias",
+        "分享链接导入",
+        "--json",
+      ],
+      { service: shareService, io: captured.io },
+    );
+    expect(exitCode).toBe(0);
+    const imported = lastJson() as {
+      ok: boolean;
+      data: { build: { sourceType: string }; gearCount: number };
+      hints: string[];
+    };
+    expect(imported.ok).toBe(true);
+    expect(imported.data.build.sourceType).toBe("wegame_share");
+    expect(imported.data.gearCount).toBe(14);
+    expect(imported.hints.some((hint) => hint.includes("零 Cookie"))).toBe(true);
+  });
+
+  it("build import --wegame-share 非法链接 → INVALID_INPUT（不发起网络请求）", async () => {
+    expect(
+      await run(["build", "import", "--wegame-share", "https://example.com/nope", "--json"]),
+    ).toBe(1);
+    const result = lastJson() as { ok: boolean; error: { code: string } };
+    expect(result.ok).toBe(false);
+    expect(result.error.code).toBe("INVALID_INPUT");
   });
 
   it("clipboard parse --file 解析 T15 换界石", async () => {

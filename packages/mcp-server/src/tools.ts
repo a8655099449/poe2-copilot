@@ -104,7 +104,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       name: "build_import",
       title: "导入 PoB2 构筑",
       description:
-        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml），或国服 WeGame 角色快照（wegame_file 本地 .json 路径 / wegame_json 原始快照字符串）。WeGame 快照同样返回短 buildId 并设为 activeBuild。",
+        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml），或国服 WeGame 角色数据（wegame_share 分享链接…/#/share/<code> 或纯 share_code，零 Cookie 匿名拉取 / wegame_file 本地 .json 路径 / wegame_json 原始快照字符串）。WeGame 数据同样返回短 buildId 并设为 activeBuild。",
       inputSchema: BuildImportInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildImportInputSchema, args);

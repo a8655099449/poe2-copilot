@@ -30,14 +30,14 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 ### SOP A：排查“为什么 T15 老猝死”（防御诊断）
 当用户问“我为什么刷 T15 容易暴毙/猝死”时，按以下 5 步执行：
 1. 调用 `build_inspect(buildId, section="defense")` 与 `sim_calc_stats(buildId, preset="mapping")` 获取裸面板基线。
-   - 若构筑来自 WeGame 快照（`buildId` 的 `sourceType` 为 `wegame_file`/`wegame_json`），`defense` 段只会返回 `officialPanel` + `vulnerabilities[]`（`meta.source="local_store"`，不含一击线 Max Hit）；此时 `sim_calc_stats` 会返回 `UNSUPPORTED_OPERATION`，**不要**把官方 DPS 当精确模拟结果，也不要编造 EHP/一击线。
+   - 若构筑来自 WeGame 快照（`buildId` 的 `sourceType` 为 `wegame_file`/`wegame_json`/`wegame_share`），`defense` 段只会返回 `officialPanel` + `vulnerabilities[]`（`meta.source="local_store"`，不含一击线 Max Hit）；此时 `sim_calc_stats` 会返回 `UNSUPPORTED_OPERATION`，**不要**把官方 DPS 当精确模拟结果，也不要编造 EHP/一击线。
 2. 询问或通过 `clipboard_read_latest()` 获取玩家刚翻车的那张异界地图（Waystone）词缀（若有）。
 3. 调用 `sim_diagnose_defense(buildId, mapTextOrMods, targetTier=15)` 获取结构化脆弱点报告。
 4. 逐项拆解真因（优先检查：混沌抗是否负数/偏低、物理/元素一击线 Max Hit 是否过低、降最大抗/额外混沌伤/暴击图词缀叠加后是否破防、冰冻/晕眩异常阈值、回复手段是否断裂、精魂防御光环是否漏开）。
 5. 输出《T15 猝死体检报告》：按**“致命根因 → 禁打地图词缀清单 → 预算内最划算的 1-2-3 补防方案”**呈现。
 
 ### SOP A2：WeGame 快照快速体检（无 PoB2 引擎时）
-1. 让用户用 `scripts/wegame-bookmarklet.js` 在已登录的角色页导出 `wegame_poe2_profile_snapshot_v1` JSON（零 Cookie，详见 `docs/wegame-sync-guide.md`）。
+1. 首选：让用户把 WeGame 助手的「分享构筑」链接发给你，调用 `build_import(sourceType="wegame_share", payload="<链接或 share_code>")`（官方接口匿名拉取，零 Cookie）。没有分享链接时再让用户用 `scripts/wegame-bookmarklet.js` 导出 `wegame_poe2_profile_snapshot_v1` JSON（详见 `docs/wegame-sync-guide.md`）。
 2. 调用 `build_import(sourceType="wegame_file", payload="<路径>")`，再用 `build_inspect(section="summary")` 查看职业/等级/主技能与 `officialPanel`。
 3. 调用 `build_inspect(section="defense")`：把 `vulnerabilities[]` 中的 `resist_below_cap`、`chaos_resist_negative`、`effective_life_low` 逐条转述，并明确标注结论来自 WeGame 官方面板、不含 Max Hit/EHP。
 4. 结合 `clipboard_parse_text` 解析的换界石 `dangerTags` 给出禁忌词缀清单；需要精确数值时，引导用户在 PoB2 导出 XML 后再导入。
@@ -58,7 +58,7 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 
 ## 3. 错误处理与降级原则
 
-- **当前能力边界（M1.5）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json`）、`build_list`、`build_inspect`（`defense` 对 PoB2 构筑走引擎，对 WeGame 快照走官方面板静态体检）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
+- **当前能力边界（M1.5）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` 零 Cookie 一键导入）、`build_list`、`build_inspect`（`defense` 对 PoB2 构筑走引擎，对 WeGame 快照走官方面板静态体检）、`clipboard_parse_text`、`clipboard_read_latest`，以及 4 个 `sim_*`：`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`（MCP 共 11 个同源工具）。市集 `trade_*` 与 `watcher_*` 属于 Phase 2，尚未开放。
 - 若 `build_import` 返回 `POB_PARSE_FAILED` 且消息包含 WeGame：确认快照 `schema` 为 `wegame_poe2_profile_snapshot_v1`，按 `docs/wegame-sync-guide.md` 重新导出。
 - 若 WeGame 构筑调用 `sim_*` 返回 `UNSUPPORTED_OPERATION`：这是能力边界而非故障，改用官方面板体检或引导用户导入 PoB2 XML。
 - 若工具返回 `ENGINE_UNAVAILABLE`：说明 Headless PoB2 未就绪（缺 LuaJIT / PoB2 数据目录 / 桥接脚本）。让用户运行 `poe2 system doctor --json`（或 `scripts/setup-pob2.ps1 -CheckOnly`）查看缺项；此时**不要**用猜测数值顶替精确模拟，可先输出静态证据（装备词缀、换界石危险词缀标签与 dangerScore）。
@@ -72,7 +72,7 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 ## 4. 本地战术副屏与守护服务（M2A）
 
 - **启动**：`pnpm dev` 同时启动 daemon（127.0.0.1:18888）与 Vite 前端；生产先 `pnpm build`，再 `pnpm --filter @poe2-copilot/daemon start`，浏览器访问 `http://127.0.0.1:18888/`。
-- **界面能力**：顶部角色切换 / 导入弹窗（WeGame JSON、PoB2 XML、内置脱敏样本）/ 一键复制 MCP 配置；三个视图：构筑面板与 T15 体检、全身装备与剪贴板鉴宝、天赋星图与珠宝。
+- **界面能力**：顶部角色切换 / 导入弹窗（**WeGame 分享链接一键导入**为默认第一入口，其次本地 JSON/XML 与内置脱敏样本）/ 一键复制 MCP 配置；两个视图：「BD 构成与体检」（WeGame 同款纸娃娃 + 原版 Tooltip + 属性/抗性面板 + T15 体检 + 技能 DPS + 剪贴板鉴宝）与「天赋星图与珠宝」（官方 0.5 tree.json 真实坐标、滚轮缩放/拖拽/定位已点亮、升华徽章环、珠宝抽屉）。
 - **HTTP/WS 契约**：见 `docs/02-agent-interface-spec.md` 第 6 节；所有 REST 返回同一 `ToolResult<T>`，WS 推送 `build_imported` / `clipboard_parsed` / `daemon_heartbeat`。
 - **安全边界**：daemon 仅绑定 127.0.0.1；`clipboard/watch` 为只读轮询（≥800ms），不会读取游戏内存或执行任何游戏内操作；前端不接触文件系统与凭证。天赋星图为确定性星环布局（快照无官方坐标），不得向用户声称是游戏内真实位置。
 - **排查**：界面显示“守护服务未连接”时，先确认 daemon 已启动、端口未被占用；`GET /api/v1/system/status` 返回 `ok:true` 即服务正常。

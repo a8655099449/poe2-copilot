@@ -62,7 +62,31 @@ node -e "const s=require('fs').readFileSync('scripts/wegame-bookmarklet.js','utf
 
 个别接口失败时脚本会照常导出已获取的部分，并在弹窗中列出缺失项（`roleInfo` 缺失时仍可凭 `equipments` 识别角色）。
 
-## 5. 导入与体检
+## 5. 分享链接一键导入（推荐，无需书签）
+
+WeGame PoE2 助手提供「分享构筑」功能，分享页链接形如
+`https://www.wegame.com.cn/helper/poe2/#/share/<share_code>`。该链路对应的官方
+`Get*` 接口**无需 Cookie 即可匿名拉取**，`poe2-copilot` 直接复用同一套解析器：
+
+```bash
+# 分享链接（或纯 share_code）一键导入
+node packages/cli/dist/index.js build import --wegame-share "https://www.wegame.com.cn/helper/poe2/#/share/7LGhvQT3AbCd" --json
+
+# Web 界面：导入弹窗第一栏 / 空状态首屏输入框粘贴链接即可
+# MCP：build_import { sourceType: "wegame_share", payload: "<分享链接或 share_code>" }
+```
+
+实现要点：
+
+- 先 `GetRoleInfo` 拿到 `area/openid/role_id`，再 `Promise.allSettled` 并行拉取
+  `GetPanelAttr / GetEquipments / GetTalentTree / GetJewels / GetSkills / GetSkillsDps`；
+  个别接口失败时照常组装可用部分并在 `hints` 中列出失败项。
+- 组装为 `wegame_poe2_profile_snapshot_v1` 后走与 `wegame_json` 完全相同的解析路径，
+  `meta.source="static_parser"`。
+- 导入前自动剥离 `openid / role_id / account_name / share_code` 等账号标识，不写入磁盘。
+- 分享链路只做只读拉取，不涉及登录、不读取 Cookie、不触发任何游戏内操作。
+
+## 6. 导入与体检
 
 ```bash
 # 导入本地快照（最常用）
@@ -75,18 +99,19 @@ node packages/cli/dist/index.js build import --wegame-json "<快照 JSON>" --jso
 node packages/cli/dist/index.js build inspect --build build_001 --section defense --json
 ```
 
-MCP 侧等价调用：`build_import` 的 `sourceType` 传 `wegame_file` 或 `wegame_json`，`payload` 传路径或原始 JSON。
+MCP 侧等价调用：`build_import` 的 `sourceType` 传 `wegame_file` / `wegame_json` / `wegame_share`，`payload` 传路径、原始 JSON 或分享链接。
 
-## 6. 能力边界（必须如实告知 Agent）
+## 7. 能力边界（必须如实告知 Agent）
 
 - WeGame 官方面板**不含**一击线 Max Hit、精确 EHP、回复与词缀权重，`build_inspect(section="defense")` 对 WeGame 构筑返回 `meta.source: "local_store"` 的静态体检结论，绝不冒充 `pob_engine`。
 - WeGame 快照不是 PoB2 XML；`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item` 对 WeGame 构筑会返回 `UNSUPPORTED_OPERATION`，需在 PoB2 中导出 XML 后再导入。
 - 辅助宝石链接按 `skills[].socketedItems` 还原；`skillsDps` 的内部英文 id 通过白名单关联国服中文名，未匹配项保持 `skillName: null`，不做臆造。
 
-## 7. 故障排查
+## 8. 故障排查
 
 | 现象 | 处理 |
 | --- | --- |
+| 分享链接导入报「分享链接可能已失效」 | 分享码过期或非公开；让角色重新生成分享链接后重试 |
 | 弹窗提示全部接口失败 | 确认已登录且处于角色详情页；用 DevTools Network 核对 `Get*` 实际路径后修改 `ENDPOINTS` |
 | 导入报 `schema 不符` | 快照被手工改写或来自旧脚本；用书签重新导出 |
 | 导入报 `不是合法 JSON` | 确认保存的是脚本下载的 `.json`，而非 HTML 页面另存 |

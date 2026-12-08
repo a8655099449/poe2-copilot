@@ -15,11 +15,22 @@ export interface TestContext {
 }
 
 export async function startTestDaemon(
-  options: { webDistDir?: string | null; clipboardText?: string | null; heartbeatMs?: number } = {},
+  options: {
+    webDistDir?: string | null;
+    clipboardText?: string | null;
+    heartbeatMs?: number;
+    fetchImpl?: typeof fetch;
+  } = {},
 ): Promise<TestContext> {
   const dataDir = await mkdtemp(join(tmpdir(), "poe2-daemon-test-"));
   const clipboard = new StaticClipboardProvider(options.clipboardText ?? null);
-  const service = createPoe2CoreService({ dataDir, clipboard, pobEngine: null, platform: "win32" });
+  const service = createPoe2CoreService({
+    dataDir,
+    clipboard,
+    pobEngine: null,
+    platform: "win32",
+    ...(options.fetchImpl !== undefined ? { fetch: options.fetchImpl } : {}),
+  });
   const daemon = await startDaemon({
     service,
     clipboard,

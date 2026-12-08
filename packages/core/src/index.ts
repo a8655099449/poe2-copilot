@@ -5,5 +5,6 @@ export * from "./parsers/cn-clipboard/parse-clipboard.js";
 export * from "./parsers/cn-clipboard/waystone-danger.js";
 export * from "./parsers/pob2/parse-pob2.js";
 export * from "./parsers/pob2/pob-code.js";
+export * from "./parsers/wegame/fetch-share.js";
 export * from "./service/core-service.js";
 export * from "./store/build-store.js";

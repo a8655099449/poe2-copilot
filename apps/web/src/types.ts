@@ -11,7 +11,7 @@ import type {
   Vulnerability,
 } from "@poe2-copilot/contracts";
 
-export type ViewKey = "overview" | "gear" | "talent";
+export type ViewKey = "overview" | "talent";
 
 export type OfficialPanel = NonNullable<BuildInspectOutput["officialPanel"]>;
 

@@ -27,6 +27,8 @@ export interface BuildServiceDeps {
   now: () => number;
   /** 由 core-service 注入；未就绪时 undefined，defense 段返回 ENGINE_UNAVAILABLE。 */
   loadDefensePanel?: (buildId: string) => Promise<DefensePanel>;
+  /** wegame_share 直连拉取（测试可注入 Mock，离线运行）。 */
+  fetchShare?: (input: string) => Promise<{ text: string; shareCode: string; failures: string[] }>;
 }
 
 export interface BuildService {
@@ -35,9 +37,17 @@ export interface BuildService {
   buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>>;
 }
 
-type ImportSource = { kind: "pob_xml"; text: string } | { kind: "wegame_json"; text: string };
+type ImportSource = {
+  kind: "pob_xml" | "wegame_json";
+  text: string;
+  /** wegame_share 拉取时部分接口失败的降级说明。 */
+  warnings?: string[];
+};
 
-async function loadImportSource(input: BuildImportInput): Promise<ImportSource> {
+async function loadImportSource(
+  input: BuildImportInput,
+  fetchShare: BuildServiceDeps["fetchShare"],
+): Promise<ImportSource> {
   switch (input.sourceType) {
     case "pob_code":
       return { kind: "pob_xml", text: decodePobCode(input.payload) };
@@ -66,8 +76,22 @@ async function loadImportSource(input: BuildImportInput): Promise<ImportSource> 
     case "pobb_url":
       throw new CoreError(
         "UNSUPPORTED_OPERATION",
-        "pobb_url 需要联网拉取分享码，暂未开放；请改用 pob_code、xml_file、raw_xml 或 wegame_file",
+        "pobb_url 需要联网拉取分享码，暂未开放；请改用 pob_code、xml_file、raw_xml、wegame_file 或 wegame_share",
       );
+    case "wegame_share": {
+      if (fetchShare === undefined) {
+        throw new CoreError(
+          "UNSUPPORTED_OPERATION",
+          "当前运行环境未启用 WeGame 分享链接直连；请改用 wegame_file / wegame_json 或安装完整依赖后重试",
+        );
+      }
+      const share = await fetchShare(input.payload);
+      return {
+        kind: "wegame_json",
+        text: share.text,
+        ...(share.failures.length > 0 ? { warnings: share.failures } : {}),
+      };
+    }
   }
 }
 
@@ -115,6 +139,8 @@ function inspectGear(detail: BuildDetail, slot: string | undefined): GearInspect
           rarity: gearSlot.rarity,
           itemLevel: gearSlot.itemLevel,
           corrupted: gearSlot.corrupted,
+          ...(gearSlot.icon !== undefined ? { icon: gearSlot.icon } : {}),
+          ...(gearSlot.runic === true ? { runic: true } : {}),
         }));
   const hints: string[] = [];
   if (truncated) {
@@ -129,6 +155,7 @@ export function createBuildService({
   store,
   now,
   loadDefensePanel,
+  fetchShare,
 }: BuildServiceDeps): BuildService {
   const elapsed = (startedAt: number): number => now() - startedAt;
 
@@ -136,7 +163,7 @@ export function createBuildService({
     async buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>> {
       const startedAt = now();
       try {
-        const source = await loadImportSource(input);
+        const source = await loadImportSource(input, fetchShare);
         const parsed =
           source.kind === "wegame_json"
             ? parseWeGameSnapshot(source.text)
@@ -152,6 +179,14 @@ export function createBuildService({
           source.kind === "wegame_json"
             ? [
                 '已导入国服 WeGame 角色快照：build_inspect(section="defense") 可直接使用官方面板（不含一击线 Max Hit）；安装 Headless PoB2 并导入 XML 后可解锁精确模拟。',
+                ...(input.sourceType === "wegame_share"
+                  ? [
+                      "数据经 WeGame 分享链接匿名拉取（零 Cookie），导入前已剥离 openid / role_id 等账号标识。",
+                    ]
+                  : []),
+                ...(source.warnings ?? []).map(
+                  (failure) => `分享接口部分失败（快照仍可用）：${failure}`,
+                ),
               ]
             : [
                 "已设为 activeBuild。后续用 build_inspect 按 section 读取详情，避免整包 XML 撑爆上下文。",

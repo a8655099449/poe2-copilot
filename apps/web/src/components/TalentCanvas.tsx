@@ -1,70 +1,65 @@
 import type { TreeSkillOverride } from "@poe2-copilot/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ascendancyHudOf,
+  drawTree,
+  findNodeAt,
+  makeTransform,
+  screenToWorld,
+  type TreeTransform,
+  type TreeView,
+} from "../lib/tree-draw.js";
+import type { LayoutNode, TreeLayout } from "../lib/tree-layout.js";
 
 interface TalentCanvasProps {
+  layout: TreeLayout | null;
+  loading: boolean;
   hashes: readonly number[];
   overrides: readonly TreeSkillOverride[];
-}
-
-interface NodePoint {
-  id: number;
-  x: number;
-  y: number;
-}
-
-interface Viewport {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
+  specialisationCount: number | null;
 }
 
 interface Tooltip {
   x: number;
   y: number;
   title: string;
+  subtitle: string | null;
   lines: string[];
+  flavour: string | null;
 }
 
-const PER_RING = 28;
-
-function buildLayout(hashes: readonly number[]): NodePoint[] {
-  const total = hashes.length;
-  const ringCount = Math.max(1, Math.ceil(total / PER_RING));
-  return hashes.map((id, index) => {
-    const ring = Math.floor(index / PER_RING);
-    const inRing = index % PER_RING;
-    const countInRing = Math.min(PER_RING, total - ring * PER_RING);
-    const radius = (ring + 1) / (ringCount + 0.35);
-    const angle = (inRing / countInRing) * Math.PI * 2 + ring * 0.45;
-    return { id, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
-  });
-}
-
-/** 快照没有官方 tree.json 坐标：这里使用按 hashes 顺序的确定性星环布局，绝不伪造真实坐标。 */
-export function TalentCanvas({ hashes, overrides }: TalentCanvasProps) {
+export function TalentCanvas({
+  layout,
+  loading,
+  hashes,
+  overrides,
+  specialisationCount,
+}: TalentCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const viewRef = useRef<Viewport>({ scale: 1, offsetX: 0, offsetY: 0 });
+  const viewRef = useRef<TreeView>({ scale: 1, offsetX: 0, offsetY: 0 });
+  const transformRef = useRef<TreeTransform | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; ox: number; oy: number } | null>(null);
-  const hoverKeyRef = useRef<string | null>(null);
+  const fittedRef = useRef(false);
+  const hoveredRef = useRef<number | null>(null);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
-  const layout = useMemo(() => buildLayout(hashes), [hashes]);
+
+  const allocated = useMemo(() => new Set(hashes), [hashes]);
   const overrideMap = useMemo(
     () => new Map(overrides.map((entry) => [entry.nodeId, entry])),
     [overrides],
   );
+  const hud = useMemo(
+    () => (layout === null ? null : ascendancyHudOf(layout, allocated, specialisationCount)),
+    [layout, allocated, specialisationCount],
+  );
 
-  const geometry = useCallback(() => {
-    const wrap = wrapRef.current;
-    const width = wrap?.clientWidth ?? 0;
-    const height = wrap?.clientHeight ?? 0;
-    return { width, height, baseRadius: Math.max(40, Math.min(width, height) / 2 - 28) };
-  }, []);
-
-  const draw = useCallback(() => {
+  const redraw = useCallback(() => {
     const canvas = canvasRef.current;
-    if (canvas === null) return;
-    const { width, height, baseRadius } = geometry();
+    const wrap = wrapRef.current;
+    if (canvas === null || wrap === null || layout === null) return;
+    const width = wrap.clientWidth;
+    const height = wrap.clientHeight;
     if (width === 0 || height === 0) return;
     const dpr = window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
@@ -73,146 +68,151 @@ export function TalentCanvas({ hashes, overrides }: TalentCanvasProps) {
     }
     const ctx = canvas.getContext("2d");
     if (ctx === null) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+    const transform = makeTransform(width, height, layout.bounds);
+    transformRef.current = transform;
+    drawTree({
+      ctx,
+      layout,
+      transform,
+      view: viewRef.current,
+      allocated,
+      overrides: overrideMap,
+      hoveredId: hoveredRef.current,
+      hud,
+    });
+  }, [allocated, hud, layout, overrideMap]);
 
-    const { scale, offsetX, offsetY } = viewRef.current;
-    const cx = width / 2 + offsetX;
-    const cy = height / 2 + offsetY;
-
-    const ringCount = Math.max(1, Math.ceil(layout.length / PER_RING));
-    ctx.strokeStyle = "rgba(140, 109, 63, 0.16)";
-    ctx.lineWidth = 1;
-    for (let ring = 1; ring <= ringCount; ring += 1) {
-      const radius = (ring / (ringCount + 0.35)) * baseRadius * scale;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    for (const point of layout) {
-      const override = overrideMap.get(point.id);
-      const x = cx + point.x * baseRadius * scale;
-      const y = cy + point.y * baseRadius * scale;
-      if (override !== undefined) {
-        ctx.beginPath();
-        ctx.fillStyle = "rgba(200, 168, 107, 0.25)";
-        ctx.arc(x, y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.fillStyle = "#C8A86B";
-        ctx.arc(x, y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.fillStyle = "rgba(122, 140, 170, 0.85)";
-        ctx.arc(x, y, 2.4, 0, Math.PI * 2);
-        ctx.fill();
+  const fit = useCallback(
+    (ids: ReadonlySet<number>) => {
+      const layoutNodes = layout;
+      const wrap = wrapRef.current;
+      if (layoutNodes === null || wrap === null) return;
+      const transform = makeTransform(wrap.clientWidth, wrap.clientHeight, layoutNodes.bounds);
+      transformRef.current = transform;
+      if (ids.size === 0) {
+        viewRef.current = { scale: 1, offsetX: 0, offsetY: 0 };
+        redraw();
+        return;
       }
-    }
-
-    ctx.fillStyle = "rgba(200, 168, 107, 0.55)";
-    ctx.font = "10px 'Noto Sans SC', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`${layout.length} 个已点亮节点`, cx, cy + 4);
-  }, [geometry, layout, overrideMap]);
+      let minX = Number.POSITIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      for (const id of ids) {
+        const node = layoutNodes.nodes.get(id);
+        if (node === undefined) continue;
+        minX = Math.min(minX, node.x);
+        minY = Math.min(minY, node.y);
+        maxX = Math.max(maxX, node.x);
+        maxY = Math.max(maxY, node.y);
+      }
+      if (!Number.isFinite(minX)) return;
+      const spanX = Math.max(600, maxX - minX);
+      const spanY = Math.max(600, maxY - minY);
+      const scale = Math.max(
+        0.6,
+        Math.min(
+          7,
+          Math.min(transform.width / (spanX * 1.35), transform.height / (spanY * 1.35)) /
+            transform.base,
+        ),
+      );
+      viewRef.current = {
+        scale,
+        offsetX: (transform.cx - (minX + maxX) / 2) * transform.base * scale,
+        offsetY: (transform.cy - (minY + maxY) / 2) * transform.base * scale,
+      };
+      redraw();
+    },
+    [layout, redraw],
+  );
 
   useEffect(() => {
-    draw();
-  }, [draw]);
+    redraw();
+    if (!fittedRef.current && layout !== null && hashes.length > 0) {
+      fittedRef.current = true;
+      fit(allocated);
+    }
+  }, [allocated, fit, hashes.length, layout, redraw]);
 
   useEffect(() => {
     const wrap = wrapRef.current;
     if (wrap === null) return;
-    const observer = new ResizeObserver(() => draw());
+    const observer = new ResizeObserver(() => redraw());
     observer.observe(wrap);
     return () => observer.disconnect();
-  }, [draw]);
+  }, [redraw]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
+      const transform = transformRef.current;
+      if (transform === null) return;
       const rect = canvas.getBoundingClientRect();
-      const { width, baseRadius } = geometry();
+      const mouseX = event.clientX - rect.left;
+      const mouseY = event.clientY - rect.top;
       const view = viewRef.current;
-      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const nextScale = Math.min(3, Math.max(0.5, view.scale * factor));
-      const mouseCenterX = event.clientX - rect.left - width / 2;
-      const mouseCenterY = event.clientY - rect.top - (rect.height || 0) / 2;
-      const worldX = (mouseCenterX - view.offsetX) / (baseRadius * view.scale);
-      const worldY = (mouseCenterY - view.offsetY) / (baseRadius * view.scale);
+      const anchor = screenToWorld(transform, view, mouseX, mouseY);
+      const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+      const scale = Math.min(20, Math.max(0.4, view.scale * factor));
       viewRef.current = {
-        scale: nextScale,
-        offsetX: view.offsetX + worldX * baseRadius * (view.scale - nextScale),
-        offsetY: view.offsetY + worldY * baseRadius * (view.scale - nextScale),
+        scale,
+        offsetX: mouseX - transform.width / 2 - (anchor.x - transform.cx) * transform.base * scale,
+        offsetY: mouseY - transform.height / 2 - (anchor.y - transform.cy) * transform.base * scale,
       };
-      draw();
+      redraw();
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [draw, geometry]);
+  }, [redraw]);
+
+  const showTooltip = (node: LayoutNode, clientX: number, clientY: number): void => {
+    const wrap = wrapRef.current;
+    if (wrap === null) return;
+    const rect = wrap.getBoundingClientRect();
+    const override = overrideMap.get(node.id);
+    const title = override?.name ?? node.raw.name ?? `天赋节点 #${node.id}`;
+    const subtitle =
+      node.raw.name !== null && override?.name !== undefined && node.raw.name !== override.name
+        ? `官方名：${node.raw.name}`
+        : node.raw.ascendancyName;
+    const lines =
+      override !== undefined && override.stats.length > 0 ? override.stats : node.raw.stats;
+    setTooltip({
+      x: Math.min(clientX - rect.left + 16, rect.width - 250),
+      y: Math.min(clientY - rect.top + 14, rect.height - 180),
+      title,
+      subtitle,
+      lines: lines.slice(0, 6),
+      flavour: node.raw.flavourText,
+    });
+  };
 
   const hoverAt = (clientX: number, clientY: number): void => {
-    const canvas = canvasRef.current;
+    const transform = transformRef.current;
     const wrap = wrapRef.current;
-    if (canvas === null || wrap === null) return;
-    const rect = canvas.getBoundingClientRect();
-    const { width, height, baseRadius } = geometry();
-    const { scale, offsetX, offsetY } = viewRef.current;
-    const mx = clientX - rect.left - (width / 2 + offsetX);
-    const my = clientY - rect.top - (height / 2 + offsetY);
-    const normX = mx / (baseRadius * scale);
-    const normY = my / (baseRadius * scale);
-    const threshold = 9 / (baseRadius * scale);
-
-    let nearest: NodePoint | null = null;
-    let nearestDistance = Number.POSITIVE_INFINITY;
-    for (const point of layout) {
-      const distance = Math.hypot(point.x - normX, point.y - normY);
-      if (distance < nearestDistance) {
-        nearest = point;
-        nearestDistance = distance;
-      }
-    }
-
-    if (nearest === null || nearestDistance > threshold) {
-      if (hoverKeyRef.current !== null) {
-        hoverKeyRef.current = null;
-        setTooltip(null);
-      }
-      return;
-    }
-
-    const override = overrideMap.get(nearest.id);
-    const key = `${nearest.id}:${override !== undefined ? override.stats.join("|") : ""}`;
-    if (hoverKeyRef.current === key) return;
-    hoverKeyRef.current = key;
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    setTooltip(
-      override !== undefined
-        ? {
-            x,
-            y,
-            title: `${override.name ?? "属性改写节点"} · #${nearest.id}`,
-            lines: override.stats.length > 0 ? override.stats.slice(0, 5) : ["（无词缀明细）"],
-          }
-        : {
-            x,
-            y,
-            title: `天赋节点 #${nearest.id}`,
-            lines: ["快照仅提供 hash，未包含节点名称/词缀。"],
-          },
+    if (layout === null || transform === null || wrap === null) return;
+    const rect = wrap.getBoundingClientRect();
+    const node = findNodeAt(
+      layout,
+      transform,
+      viewRef.current,
+      clientX - rect.left,
+      clientY - rect.top,
     );
+    const nextId = node?.id ?? null;
+    if (nextId !== hoveredRef.current) {
+      hoveredRef.current = nextId;
+      redraw();
+    }
+    if (node === null) setTooltip(null);
+    else showTooltip(node, clientX, clientY);
   };
 
   return (
-    <div
-      ref={wrapRef}
-      className="relative h-[440px] w-full overflow-hidden rounded border border-gold-dim/20 bg-[#080A0F]"
-    >
+    <div ref={wrapRef} className="relative h-[620px] w-full overflow-hidden rounded bg-[#080a0f]">
       <canvas
         ref={canvasRef}
         className="h-full w-full cursor-grab active:cursor-grabbing"
@@ -233,7 +233,7 @@ export function TalentCanvas({ hashes, overrides }: TalentCanvasProps) {
               offsetX: drag.ox + (event.clientX - drag.startX),
               offsetY: drag.oy + (event.clientY - drag.startY),
             };
-            draw();
+            redraw();
             return;
           }
           hoverAt(event.clientX, event.clientY);
@@ -243,31 +243,76 @@ export function TalentCanvas({ hashes, overrides }: TalentCanvasProps) {
         }}
         onPointerLeave={() => {
           dragRef.current = null;
-          hoverKeyRef.current = null;
+          if (hoveredRef.current !== null) {
+            hoveredRef.current = null;
+            redraw();
+          }
           setTooltip(null);
         }}
       />
-      {layout.length === 0 && (
-        <div className="absolute inset-0 flex items-center justify-center text-[11px] text-slate-500">
-          该构筑未提供天赋 hashes（PoB2 XML 需引擎解析）。
+
+      <div className="pointer-events-none absolute left-3 top-3 flex flex-col gap-1 text-[10px] tracking-wider text-slate-500">
+        <span>官方 0.5 天赋树 · {layout?.nodes.size ?? 0} 节点</span>
+        <span className="text-gold/70">已点亮 {hashes.length} · 滚轮缩放 · 拖拽平移</span>
+      </div>
+
+      <div className="absolute bottom-3 left-3 flex gap-2">
+        <button
+          type="button"
+          className="poe-btn"
+          onClick={() => fit(allocated)}
+          disabled={hashes.length === 0}
+        >
+          定位已点亮
+        </button>
+        <button type="button" className="poe-btn" onClick={() => fit(new Set())}>
+          重置视角
+        </button>
+      </div>
+
+      {hud !== null && (
+        <div className="pointer-events-none absolute bottom-3 right-3 rounded border border-gold/40 bg-abyss/85 px-3 py-2 text-right text-[10px] leading-relaxed text-slate-400">
+          <div className="text-xs font-semibold text-gold">{hud.name} · 升华</div>
+          <div>已点升华节点 {hud.allocated}</div>
+          <div>
+            hashes {hud.hashes} · 双武器专精 {hud.specialisation ?? "—"}
+          </div>
         </div>
       )}
+
+      {(loading || layout === null) && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="text-[11px] text-slate-500">
+            {loading ? "正在加载官方天赋树（约 2MB）…" : "天赋树数据不可用"}
+          </span>
+        </div>
+      )}
+
       {tooltip !== null && (
         <div
-          className="pointer-events-none absolute z-10 max-w-[220px] rounded border border-gold-dim/60 bg-panel px-2.5 py-1.5 text-[10px] shadow-lg"
-          style={{ left: Math.min(tooltip.x + 12, 520), top: tooltip.y + 12 }}
+          className="pointer-events-none absolute z-10 w-[236px] rounded border border-gold-dim/60 bg-panel/95 px-3 py-2 text-[10px] shadow-[0_8px_28px_rgba(0,0,0,0.6)]"
+          style={{ left: tooltip.x, top: tooltip.y }}
         >
-          <div className="mb-1 font-semibold text-gold">{tooltip.title}</div>
-          {tooltip.lines.map((line) => (
-            <div key={line} className="leading-relaxed text-slate-300">
-              {line}
+          <div className="text-[11px] font-semibold leading-snug text-gold">{tooltip.title}</div>
+          {tooltip.subtitle !== null && (
+            <div className="mt-0.5 text-[9px] uppercase tracking-wide text-slate-500">
+              {tooltip.subtitle}
             </div>
-          ))}
+          )}
+          <div className="mt-1.5 space-y-0.5">
+            {tooltip.lines.map((line) => (
+              <div key={line} className="leading-relaxed text-magic/90">
+                {line}
+              </div>
+            ))}
+          </div>
+          {tooltip.flavour !== null && (
+            <div className="mt-1.5 border-t border-gold-dim/20 pt-1 italic leading-relaxed text-unique/80">
+              {tooltip.flavour}
+            </div>
+          )}
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-2 right-3 text-[9px] tracking-widest text-slate-600">
-        拖拽平移 · 滚轮缩放 · 确定性星环布局（非官方坐标）
-      </div>
     </div>
   );
 }

@@ -1,46 +1,79 @@
+import { useState } from "react";
+
 interface EmptyStateProps {
   daemonError: string | null;
   busy: boolean;
   onQuickSample(file: string, label: string): void;
   onOpenImport(): void;
+  onShareImport(url: string): void;
 }
 
-export function EmptyState({ daemonError, busy, onQuickSample, onOpenImport }: EmptyStateProps) {
+export function EmptyState({
+  daemonError,
+  busy,
+  onQuickSample,
+  onOpenImport,
+  onShareImport,
+}: EmptyStateProps) {
+  const [shareUrl, setShareUrl] = useState("");
+  const ready = shareUrl.trim().length > 0 && !busy;
+
   return (
     <div className="mx-auto mt-10 max-w-3xl">
       <div className="poe-card p-8 text-center">
         <div className="mb-2 text-xs tracking-[0.35em] text-gold-dim">NO CHARACTER LOADED</div>
         <h1 className="mb-3 text-2xl font-bold text-gold">尚未导入国服角色</h1>
-        <p className="mx-auto mb-6 max-w-xl text-xs leading-relaxed text-slate-400">
-          本副屏只展示确定性数据：WeGame 官方快照或 PoB2 存档。先用 1 分钟体验内置脱敏样本，
-          或通过零 Cookie 书签导出你自己的角色快照（docs/wegame-sync-guide.md）。
+        <p className="mx-auto mb-5 max-w-xl text-xs leading-relaxed text-slate-400">
+          把 WeGame PoE2 助手中的「分享构筑」链接粘贴到下面即可一键导入（零 Cookie、匿名拉取）；
+          也可先用内置脱敏样本体验。本副屏只展示确定性数据，绝不读取 Cookie 或游戏进程。
         </p>
+
+        <div className="mx-auto mb-5 flex max-w-xl flex-col gap-2 rounded border border-gold/50 bg-gold/[0.06] p-3 text-left sm:flex-row">
+          <input
+            className="poe-input"
+            value={shareUrl}
+            onChange={(event) => setShareUrl(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && ready) onShareImport(shareUrl.trim());
+            }}
+            placeholder="粘贴 WeGame 分享链接：https://www.wegame.com.cn/helper/poe2/#/share/…"
+          />
+          <button
+            type="button"
+            className="poe-btn-gold whitespace-nowrap"
+            disabled={!ready}
+            onClick={() => onShareImport(shareUrl.trim())}
+          >
+            {busy ? "导入中..." : "分享链接一键导入"}
+          </button>
+        </div>
+
         <div className="flex flex-wrap justify-center gap-3">
           <button
             type="button"
-            className="poe-btn-gold"
+            className="poe-btn"
             disabled={busy}
             onClick={() =>
               onQuickSample("/samples/sample_martial_artist_79.json", "示例 · 79 级武僧")
             }
           >
-            一键导入示例 · 79 级武僧
+            体验示例 · 79 级武僧
           </button>
           <button
             type="button"
-            className="poe-btn-gold"
+            className="poe-btn"
             disabled={busy}
             onClick={() =>
               onQuickSample("/samples/sample_blood_mage_97.json", "示例 · 97 级血法师")
             }
           >
-            一键导入示例 · 97 级血法师
+            体验示例 · 97 级血法师
           </button>
           <button type="button" className="poe-btn" onClick={onOpenImport}>
-            导入我的角色
+            其它导入方式（文件 / PoB2 XML）
           </button>
         </div>
-        {busy && <div className="mt-4 text-[11px] text-gold">正在导入内置样本...</div>}
+        {busy && <div className="mt-4 text-[11px] text-gold">正在导入...</div>}
         {daemonError !== null && (
           <div className="mt-6 rounded border border-red-500/40 bg-red-950/30 px-3 py-2 text-[11px] text-red-300">
             守护服务未连接：{daemonError}
@@ -56,8 +89,8 @@ export function EmptyState({ daemonError, busy, onQuickSample, onOpenImport }: E
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {[
           {
-            title: "① 采集",
-            body: "游戏内 Ctrl+C 复制装备 / 换界石；或零 Cookie 书签导出角色快照。",
+            title: "① 分享即导入",
+            body: "WeGame 助手复制分享链接 → 粘贴 → 官方接口匿名拉取角色快照，自动剥离账号标识。",
           },
           { title: "② 确定性计算", body: "Headless PoB2 精确模拟；官方快照缺失一击线时绝不伪造。" },
           {

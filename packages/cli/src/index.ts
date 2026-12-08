@@ -25,7 +25,7 @@ const USAGE = `poe2 - PoE2 Copilot Agent-First CLI (realm: cn)
 用法:
   poe2 system status [--json]
   poe2 system doctor [--json]
-  poe2 build import (--code <分享码> | --file <xml路径> | --wegame-file <快照json路径> | --wegame-json <快照json>) [--alias <名称>] [--json]
+  poe2 build import (--code <分享码> | --file <xml路径> | --wegame-file <快照json路径> | --wegame-json <快照json> | --wegame-share <分享链接或share_code>) [--alias <名称>] [--json]
   poe2 build list [--json]
   poe2 build inspect --build <buildId> [--section summary|gear|skills|defense|spirit|tree] [--slot <槽位>] [--json]
   poe2 clipboard parse (--text <文本> | --file <文本路径>) [--json]
@@ -39,6 +39,7 @@ const USAGE = `poe2 - PoE2 Copilot Agent-First CLI (realm: cn)
   所有命令支持 --json，输出纯 ToolResult<T> JSON，stdout 不混入任何日志。
   sim_* 需要 Headless PoB2 引擎（luajit + PoB2 数据目录），未就绪时返回 ENGINE_UNAVAILABLE。
   WeGame 快照（--wegame-file/--wegame-json）可直接用 build inspect --section defense 做官方面板体检。
+  --wegame-share 支持粘贴 WeGame 分享链接（…/#/share/<code>）或纯 share_code，零 Cookie 匿名拉取。
   --raw 仅对 clipboard read 生效：不解析，直接返回裁剪后的原始剪贴板文本。`;
 
 export interface CliIo {
@@ -113,11 +114,14 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     const file = flagString(args, "file");
     const wegameFile = flagString(args, "wegame-file");
     const wegameJson = flagString(args, "wegame-json");
-    const provided = [code, file, wegameFile, wegameJson].filter(
+    const wegameShare = flagString(args, "wegame-share");
+    const provided = [code, file, wegameFile, wegameJson, wegameShare].filter(
       (value) => value !== undefined,
     ).length;
     if (provided !== 1) {
-      throw new UsageError("请提供且仅提供 --code / --file / --wegame-file / --wegame-json 之一");
+      throw new UsageError(
+        "请提供且仅提供 --code / --file / --wegame-file / --wegame-json / --wegame-share 之一",
+      );
     }
     const alias = flagString(args, "alias");
     const aliasPart = alias !== undefined ? { alias } : {};
@@ -128,7 +132,9 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
           ? { sourceType: "xml_file" as const, payload: file, ...aliasPart }
           : wegameFile !== undefined
             ? { sourceType: "wegame_file" as const, payload: wegameFile, ...aliasPart }
-            : { sourceType: "wegame_json" as const, payload: wegameJson ?? "", ...aliasPart };
+            : wegameShare !== undefined
+              ? { sourceType: "wegame_share" as const, payload: wegameShare, ...aliasPart }
+              : { sourceType: "wegame_json" as const, payload: wegameJson ?? "", ...aliasPart };
     const validated = validate(BuildImportInputSchema, input);
     if (!validated.ok) return validated.result;
     return service.buildImport(validated.data);

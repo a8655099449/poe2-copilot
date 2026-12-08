@@ -7,6 +7,7 @@ import type {
   SystemStatusOutput,
 } from "@poe2-copilot/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createShareMockFetch } from "../../../packages/core/test/wegame-share-mock.js";
 import { apiGet, apiPost, fixturePath, startTestDaemon, type TestContext } from "./helpers.js";
 
 describe("daemon REST API", () => {
@@ -138,6 +139,28 @@ describe("daemon REST API", () => {
     expect(unknown.status).toBe(404);
     const unknownResult = (await unknown.json()) as { error?: { code: string } };
     expect(unknownResult.error?.code).toBe("INVALID_INPUT");
+  });
+
+  it("POST /api/v1/builds/import wegame_share（Mock fetch，零 Cookie）导入", async () => {
+    const { fetch: mockFetch } = createShareMockFetch(
+      fixturePath("wegame/sample_martial_artist_79.json"),
+    );
+    const shareCtx = await startTestDaemon({ fetchImpl: mockFetch });
+    try {
+      const result = await apiPost<BuildImportOutput>(
+        shareCtx.daemon.url,
+        "/api/v1/builds/import",
+        {
+          sourceType: "wegame_share",
+          payload: "https://www.wegame.com.cn/helper/poe2/#/share/7LGhvQT3AbCd",
+        },
+      );
+      expect(result.ok).toBe(true);
+      expect(result.data?.build.sourceType).toBe("wegame_share");
+      expect(result.data?.gearCount).toBe(14);
+    } finally {
+      await shareCtx.dispose();
+    }
   });
 
   it("剪贴板 watch 启停接口返回真实监听状态", async () => {

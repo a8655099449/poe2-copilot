@@ -28,6 +28,7 @@ import {
 } from "@poe2-copilot/pob-bridge";
 import type { ClipboardProvider } from "../clipboard/provider.js";
 import { WindowsClipboardProvider } from "../clipboard/windows-provider.js";
+import { fetchWeGameShareSnapshot } from "../parsers/wegame/fetch-share.js";
 import { BuildStore, defaultDataDir } from "../store/build-store.js";
 import { createBuildService } from "./build-service.js";
 import { createClipboardService } from "./clipboard-service.js";
@@ -44,6 +45,10 @@ export interface CoreServiceOptions {
   pobVersion?: string | null;
   platform?: NodeJS.Platform;
   detectRuntime?: () => PobRuntimeDetection;
+  /** 显式注入 fetch（测试用 Mock，保证 wegame_share 单测 100% 离线）。 */
+  fetch?: typeof fetch;
+  /** WeGame 分享接口超时毫秒数（默认 15s）。 */
+  wegameShareTimeoutMs?: number;
 }
 
 export interface Poe2CoreService {
@@ -82,6 +87,14 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
     ...(engine !== null
       ? { loadDefensePanel: (buildId) => simService.loadDefensePanel(buildId) }
       : {}),
+    fetchShare: (input) =>
+      fetchWeGameShareSnapshot(input, {
+        now,
+        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+        ...(options.wegameShareTimeoutMs !== undefined
+          ? { timeoutMs: options.wegameShareTimeoutMs }
+          : {}),
+      }),
   });
   const clipboardService = createClipboardService({ clipboard, now });
 

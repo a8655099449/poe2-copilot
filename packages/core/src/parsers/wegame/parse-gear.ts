@@ -1,4 +1,10 @@
-import type { GearSlot, ItemRarity } from "@poe2-copilot/contracts";
+import type {
+  GearProperty,
+  GearRequirement,
+  GearSlot,
+  ItemRarity,
+  SocketedRune,
+} from "@poe2-copilot/contracts";
 import { ItemRaritySchema } from "@poe2-copilot/contracts";
 import { asArray, asRecord, readInt, readString } from "./raw-fields.js";
 import { cleanModText } from "./richtext.js";
@@ -8,6 +14,57 @@ function extractMods(value: unknown): string[] {
   for (const entry of asArray(value)) {
     const cleaned = cleanModText(entry);
     if (cleaned !== null && !out.includes(cleaned)) out.push(cleaned);
+  }
+  return out;
+}
+
+/** WeGame 的 values 形如 [["235", 1], ...]；只取首列文本并清洗富文本。 */
+function readValueTexts(value: unknown): string[] {
+  const out: string[] = [];
+  for (const entry of asArray(value)) {
+    const first = Array.isArray(entry) ? entry[0] : entry;
+    const cleaned = cleanModText(first);
+    if (cleaned !== null && !out.includes(cleaned)) out.push(cleaned);
+  }
+  return out;
+}
+
+function parseProperties(value: unknown): GearProperty[] {
+  const out: GearProperty[] = [];
+  for (const entry of asArray(value)) {
+    const node = asRecord(entry);
+    const name = cleanModText(node?.name);
+    if (name === null) continue;
+    const values = readValueTexts(node?.values);
+    if (values.length === 0) continue;
+    out.push({ name, values });
+  }
+  return out;
+}
+
+function parseRequirements(value: unknown): GearRequirement[] {
+  const out: GearRequirement[] = [];
+  for (const entry of asArray(value)) {
+    const node = asRecord(entry);
+    const name = cleanModText(node?.name);
+    const [first] = readValueTexts(node?.values);
+    if (name === null || first === undefined) continue;
+    out.push({ name, value: first });
+  }
+  return out;
+}
+
+function parseSocketedRunes(value: unknown): SocketedRune[] {
+  const out: SocketedRune[] = [];
+  for (const entry of asArray(value)) {
+    const node = asRecord(entry);
+    if (node === null) continue;
+    const name = cleanModText(node.typeLine) ?? cleanModText(node.baseType);
+    if (name === null) continue;
+    const mods = [...extractMods(node.explicitMods), ...extractMods(node.bondedMods)].filter(
+      (mod, index, all) => all.indexOf(mod) === index,
+    );
+    out.push({ name, icon: readString(node, "icon"), mods });
   }
   return out;
 }
@@ -26,15 +83,23 @@ export function parseGear(raw: unknown): GearSlot | null {
   const baseType = readString(node, "baseType");
   const name = readString(node, "name") ?? readString(node, "typeLine") ?? baseType ?? slot;
   const runeMods = extractMods(node.runeMods);
+  const implicitMods = extractMods(node.implicitMods);
+  const enchantMods = extractMods(node.enchantMods);
+  const explicitMods = extractMods(node.explicitMods);
   const mods = [
-    ...extractMods(node.implicitMods),
-    ...extractMods(node.explicitMods),
-    ...extractMods(node.enchantMods),
+    ...implicitMods,
+    ...explicitMods,
+    ...enchantMods,
     ...runeMods,
     ...extractMods(node.utilityMods),
     ...extractMods(node.bondedMods),
   ].filter((mod, index, all) => all.indexOf(mod) === index);
   const runic = frameTypeId !== null && /^runic/i.test(frameTypeId);
+  const properties = parseProperties(node.properties);
+  const requirements = parseRequirements(node.requirements);
+  const socketedRunes = parseSocketedRunes(node.socketedItems);
+  const flavourText = cleanModText(node.flavourText);
+  const icon = readString(node, "icon");
   return {
     slot,
     name,
@@ -43,7 +108,15 @@ export function parseGear(raw: unknown): GearSlot | null {
     itemLevel: readInt(node, "ilvl"),
     corrupted: node.corrupted === true,
     mods,
+    icon,
+    ...(properties.length > 0 ? { properties } : {}),
+    ...(requirements.length > 0 ? { requirements } : {}),
+    ...(implicitMods.length > 0 ? { implicitMods } : {}),
+    ...(enchantMods.length > 0 ? { enchantMods } : {}),
+    ...(explicitMods.length > 0 ? { explicitMods } : {}),
+    ...(flavourText !== null ? { flavourText } : {}),
     ...(runic ? { runic: true } : {}),
     ...(runeMods.length > 0 ? { runeMods } : {}),
+    ...(socketedRunes.length > 0 ? { socketedRunes } : {}),
   };
 }
