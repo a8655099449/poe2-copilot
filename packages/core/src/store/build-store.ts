@@ -173,6 +173,11 @@ export class BuildStore {
       throw new StoreIoError(`读取 ${buildId} 原始 XML 失败：${describe(error)}`);
     }
   }
+
+  async updateDetail(detail: BuildDetail): Promise<void> {
+    await this.ensureReady();
+    await this.writeJsonAtomic(this.detailPath(detail.buildId), detail);
+  }
 }
 
 function describe(error: unknown): string {

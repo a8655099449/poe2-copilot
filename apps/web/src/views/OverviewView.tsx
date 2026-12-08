@@ -4,6 +4,7 @@ import { Paperdoll } from "../components/Paperdoll.js";
 import { SkillsListPanel } from "../components/SkillsListPanel.js";
 import { StatsPanel } from "../components/StatsPanel.js";
 import { severityClass, severityLabel, sourceLabel } from "../format.js";
+import { translateClass } from "../lib/poe2-cn-dict.js";
 import type { BuildViewData, DaemonEvent } from "../types.js";
 
 interface OverviewViewProps {
@@ -35,9 +36,9 @@ export function OverviewView({ build, data, lastEvent, pobEngineReady }: Overvie
               {build.characterName ?? build.alias ?? "未命名角色"}
             </span>
             <span className="text-slate-400">
-              {build.className ?? "未知职业"}
+              {build.className !== null ? translateClass(build.className) : "未知职业"}
               {build.ascendancy !== null && (
-                <span className="text-gold"> · {build.ascendancy}</span>
+                <span className="text-gold"> · {translateClass(build.ascendancy)}</span>
               )}
               <span className="ml-1 text-slate-500">Lv.{build.level ?? "?"}</span>
             </span>

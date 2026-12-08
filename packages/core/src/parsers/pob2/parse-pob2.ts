@@ -4,6 +4,7 @@ import type {
   SkillGem,
   SkillGroup,
   SpiritSummary,
+  TreeJewel,
   TreeSummary,
 } from "@poe2-copilot/contracts";
 import { XMLParser } from "fast-xml-parser";
@@ -68,10 +69,15 @@ const RARITY_MAP: Readonly<Record<string, ItemRarity>> = {
   divination: "unknown",
 };
 
-const POB_PROPERTY = /^(物品等级|Quality|Sockets|Level|Requires|需求|质量|插槽|等级|品质)\s*[:：]/i;
+const POB_PROPERTY =
+  /^(物品等级|Quality|Sockets|Level|LevelReq|Requires|需求|质量|插槽|等级|品质|Armour|Evasion|Energy Shield|Spirit|Physical Damage|Elemental Damage|Chaos Damage|Critical Hit Chance|Attacks per Second|Weapon Range|Reload Time|Block Chance|Charm Slots|Limited to)\s*[:：]/i;
 
 const POB_META =
-  /^(Unique ID|Implicits?|Explicit Mods|Enchant Mods|Rune Mods|Prefix|Suffix|Selected Variant|Variant|Crafted|League|Radius|Item Level|Stack Size|Class|Item Class)\s*[:：]/i;
+  /^(Unique ID|Implicits?|Explicit Mods|Enchant Mods|Rune Mods|Prefix|Suffix|Selected Variant|Variant|Crafted|League|Radius|Item Level|Stack Size|Class|Item Class|Catalyst)\s*[:：]/i;
+
+function cleanPobModTags(line: string): string {
+  return line.replace(/\{[^}]*\}/g, "").trim();
+}
 
 function parsePobItemText(text: string, slot: string): GearSlot {
   const lines = text
@@ -96,13 +102,21 @@ function parsePobItemText(text: string, slot: string): GearSlot {
     }
     if (headerStage === 1) {
       name = line;
-      headerStage = 2;
+      // PoB2 XML 中普通/魔法装备（含魔法药剂）只有一行名称，没有单独第二行基底名
+      headerStage = rarity === "normal" || rarity === "magic" ? 3 : 2;
       continue;
     }
     if (headerStage === 2) {
-      baseType = line;
+      if (
+        !POB_META.test(line) &&
+        !POB_PROPERTY.test(line) &&
+        !/^(?:已腐化|Corrupted)$/i.test(line)
+      ) {
+        baseType = line;
+        headerStage = 3;
+        continue;
+      }
       headerStage = 3;
-      continue;
     }
     if (/^(已腐化|Corrupted)$/i.test(line)) {
       corrupted = true;
@@ -114,7 +128,8 @@ function parsePobItemText(text: string, slot: string): GearSlot {
       continue;
     }
     if (POB_PROPERTY.test(line) || POB_META.test(line)) continue;
-    if (looksLikeModLine(line)) mods.push(line);
+    const cleaned = cleanPobModTags(line);
+    if (cleaned.length > 0 && looksLikeModLine(cleaned)) mods.push(cleaned);
   }
 
   return {
@@ -186,21 +201,59 @@ function parseSkills(root: XmlNode): SkillGroup[] {
   return groups;
 }
 
-function parseTree(root: XmlNode): TreeSummary {
+const RARITY_INT_MAP: Readonly<Record<ItemRarity, number>> = {
+  normal: 0,
+  magic: 1,
+  rare: 2,
+  unique: 3,
+  gem: 0,
+  currency: 0,
+  waystone: 0,
+  unknown: 0,
+};
+
+function parseJewels(spec: XmlNode, itemTextById: ReadonlyMap<string, string>): TreeJewel[] {
+  const socketsNode = asNode(spec.Sockets);
+  if (socketsNode === null) return [];
+  const jewels: TreeJewel[] = [];
+  for (const candidate of asArray(socketsNode.Socket)) {
+    const sock = asNode(candidate);
+    if (sock === null) continue;
+    const nodeId = attr(sock, "nodeId");
+    const itemId = attr(sock, "itemId");
+    if (nodeId === null || itemId === null || itemId === "0") continue;
+    const text = itemTextById.get(itemId);
+    if (text === undefined) continue;
+    const parsed = parsePobItemText(text, `插槽 ${nodeId}`);
+    const jewelName = parsed.name.length > 0 ? parsed.name : (parsed.baseType ?? "未知珠宝");
+    jewels.push({
+      socketName: `插槽 ${nodeId}`,
+      jewelName,
+      mods: parsed.mods ?? [],
+      rarity: RARITY_INT_MAP[parsed.rarity] ?? 0,
+    });
+  }
+  return jewels;
+}
+
+function parseTree(root: XmlNode, itemTextById: ReadonlyMap<string, string>): TreeSummary {
   const treeNode = asNode(root.Tree);
   const spec = pickActive(asArray(treeNode?.Spec), intAttr(treeNode, "activeSpec"));
   if (spec === null) {
     return { allocatedNodeCount: null, keystoneCount: null, masteryEffectCount: null };
   }
   const nodesRaw = attr(spec, "nodes") ?? "";
-  const allocatedNodeCount = nodesRaw
+  const hashes = nodesRaw
     .split(",")
-    .map((token) => token.trim())
-    .filter((token) => token.length > 0).length;
+    .map((token) => Number.parseInt(token.trim(), 10))
+    .filter((id) => Number.isFinite(id) && id > 0);
+  const jewels = parseJewels(spec, itemTextById);
   return {
-    allocatedNodeCount,
+    allocatedNodeCount: hashes.length,
     keystoneCount: null,
     masteryEffectCount: null,
+    ...(hashes.length > 0 ? { hashes } : {}),
+    ...(jewels.length > 0 ? { jewelCount: jewels.length, jewels } : {}),
   };
 }
 
@@ -219,9 +272,12 @@ function collectItemTexts(itemsNode: XmlNode, itemSet: XmlNode | null): Map<stri
   return itemTextById;
 }
 
-function parseItems(root: XmlNode): GearSlot[] {
+function parseItemsWithTexts(root: XmlNode): {
+  gear: GearSlot[];
+  itemTextById: Map<string, string>;
+} {
   const itemsNode = asNode(root.Items);
-  if (itemsNode === null) return [];
+  if (itemsNode === null) return { gear: [], itemTextById: new Map() };
   const itemSet = pickActive(asArray(itemsNode.ItemSet), intAttr(itemsNode, "activeItemSet"));
 
   const itemTextById = collectItemTexts(itemsNode, itemSet);
@@ -237,7 +293,7 @@ function parseItems(root: XmlNode): GearSlot[] {
     if (text === undefined) continue;
     gear.push(parsePobItemText(text, slotName));
   }
-  return gear;
+  return { gear, itemTextById };
 }
 
 function parseConfig(root: XmlNode): Record<string, string> {
@@ -300,7 +356,7 @@ export function parsePobXml(xml: string): ParsedPobBuild {
     throw new PobParseError("XML 缺少 Build 节点，无法读取角色基础信息");
   }
   const skills = parseSkills(root);
-  const gear = parseItems(root);
+  const { gear, itemTextById } = parseItemsWithTexts(root);
   return {
     characterName: attr(buildNode, "characterName"),
     className: attr(buildNode, "className"),
@@ -309,7 +365,7 @@ export function parsePobXml(xml: string): ParsedPobBuild {
     mainSkill: pickMainSkill(root, skills),
     gear,
     skills,
-    tree: parseTree(root),
+    tree: parseTree(root, itemTextById),
     spirit: { used: null, max: null },
     config: parseConfig(root),
   };

@@ -145,6 +145,39 @@ function toDetail(
   };
 }
 
+async function maybeRefreshPobDetail(store: BuildStore, detail: BuildDetail): Promise<BuildDetail> {
+  const isPobBacked =
+    detail.sourceType === "pob_code" ||
+    detail.sourceType === "raw_xml" ||
+    detail.sourceType.startsWith("poe_ninja_");
+  if (!isPobBacked) return detail;
+  const needsTreeRefresh = detail.tree.hashes === undefined;
+  const needsGearRefresh = detail.gear.some(
+    (g) =>
+      (g.baseType !== null && /^Unique ID:/i.test(g.baseType)) ||
+      (g.mods ?? []).some((m) => /^LevelReq:/i.test(m) || m.includes("{enchant}")),
+  );
+  if (!needsTreeRefresh && !needsGearRefresh) return detail;
+  const rawXml = await store.readRawXml(detail.buildId);
+  if (rawXml === null || !rawXml.includes("<PathOfBuilding")) return detail;
+  try {
+    const parsed = parsePobXml(rawXml);
+    const hasBetterTree = needsTreeRefresh && (parsed.tree.hashes?.length ?? 0) > 0;
+    const hasBetterGear =
+      needsGearRefresh && parsed.gear.length >= detail.gear.length && parsed.gear.length > 0;
+    if (!hasBetterTree && !hasBetterGear) return detail;
+    const updated: BuildDetail = {
+      ...detail,
+      ...(hasBetterGear ? { gear: parsed.gear } : {}),
+      ...(hasBetterTree ? { tree: parsed.tree } : {}),
+    };
+    await store.updateDetail(updated);
+    return updated;
+  } catch {
+    return detail;
+  }
+}
+
 interface GearInspection {
   gear: GearSlot[];
   truncated: boolean;
@@ -272,10 +305,11 @@ export function createBuildService({
     async buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>> {
       const startedAt = now();
       try {
-        const detail = await store.getDetail(input.buildId);
-        if (detail === null) {
+        const stored = await store.getDetail(input.buildId);
+        if (stored === null) {
           throw new CoreError("BUILD_NOT_FOUND", `buildId ${input.buildId} 不存在`);
         }
+        const detail = await maybeRefreshPobDetail(store, stored);
         const base = { buildId: input.buildId, section: input.section };
         const meta = { source: "local_store" as const, durationMs: elapsed(startedAt) };
         switch (input.section) {
