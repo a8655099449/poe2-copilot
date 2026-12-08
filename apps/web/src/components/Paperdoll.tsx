@@ -45,9 +45,9 @@ const CELL_LABELS: Readonly<Record<DollCell, string>> = {
 type SlotSize = "normal" | "small" | "tall";
 
 const SLOT_BOX: Readonly<Record<SlotSize, string>> = {
-  normal: "h-[64px] w-[64px]",
-  small: "h-[50px] w-[50px]",
-  tall: "h-[150px] w-[70px]",
+  normal: "h-[70px] w-[70px]",
+  small: "h-[52px] w-[52px]",
+  tall: "h-[168px] w-[78px]",
 };
 
 function detailKey(entry: DollItem): string {
@@ -245,29 +245,10 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
     tooltipEntry === undefined ? null : (details[detailKey(tooltipEntry)] ?? tooltipEntry.item);
 
   return (
-    <div ref={wrapRef} className="relative mx-auto w-fit">
-      <div className="relative rounded-xl border border-gold-dim/50 bg-[radial-gradient(circle_at_50%_12%,rgba(140,109,63,0.14),transparent_62%)] px-4 py-3 shadow-[inset_0_0_40px_rgba(0,0,0,0.6),0_0_18px_rgba(0,0,0,0.45)]">
-        <span className="pointer-events-none absolute left-1 top-1 h-4 w-4 rounded-tl border-l-2 border-t-2 border-gold/60" />
-        <span className="pointer-events-none absolute right-1 top-1 h-4 w-4 rounded-tr border-r-2 border-t-2 border-gold/60" />
-        <span className="pointer-events-none absolute bottom-1 left-1 h-4 w-4 rounded-bl border-b-2 border-l-2 border-gold/60" />
-        <span className="pointer-events-none absolute bottom-1 right-1 h-4 w-4 rounded-br border-b-2 border-r-2 border-gold/60" />
-
-        <svg
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]"
-          width="220"
-          height="330"
-          viewBox="0 0 200 300"
-          fill="none"
-          stroke="#c8a86b"
-          strokeWidth="2"
-        >
-          <circle cx="100" cy="40" r="24" />
-          <path d="M100 66 L100 190 M100 92 L44 150 M100 92 L156 150 M100 190 L64 286 M100 190 L136 286" />
-        </svg>
-
-        <div className="relative flex items-stretch justify-center gap-3">
-          <div className="flex h-[350px] flex-col items-center justify-between gap-2">
+    <div ref={wrapRef} className="relative mx-auto w-full max-w-[740px]">
+      <div className="wegame-equip-bg relative rounded-sm px-5 py-6">
+        <div className="relative flex items-stretch justify-center gap-4">
+          <div className="flex h-[392px] flex-col items-center justify-between gap-2">
             <div className="flex flex-col items-center gap-1.5">
               <SetToggle set={weaponSet} onChange={setWeaponSet} />
               {slot("weapon", "tall")}
@@ -275,12 +256,12 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
             {slot("lifeFlask")}
           </div>
 
-          <div className="flex h-[350px] flex-col items-center justify-between gap-2 pt-10">
+          <div className="flex h-[392px] flex-col items-center justify-between gap-2 pt-14">
             {slot("ring1")}
             {slot("gloves")}
           </div>
 
-          <div className="flex h-[350px] flex-col items-center justify-between gap-2">
+          <div className="flex h-[392px] flex-col items-center justify-between gap-2">
             {slot("helm")}
             {slot("body")}
             {slot("belt")}
@@ -291,14 +272,14 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
             </div>
           </div>
 
-          <div className="flex h-[350px] flex-col items-center justify-between gap-2">
+          <div className="flex h-[392px] flex-col items-center justify-between gap-2">
             {slot("amulet")}
             {slot("ring2")}
             {slot("boots")}
             {slot("manaFlask")}
           </div>
 
-          <div className="flex h-[350px] flex-col items-center justify-start gap-1.5">
+          <div className="flex h-[392px] flex-col items-center justify-start gap-1.5">
             <SetToggle set={weaponSet} onChange={setWeaponSet} />
             {slot("offhand", "tall")}
           </div>

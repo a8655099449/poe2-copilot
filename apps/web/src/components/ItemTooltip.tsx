@@ -10,13 +10,6 @@ interface ItemTooltipProps {
 }
 
 /** 原版词缀分色：普通白 / 魔法蓝 / 稀有金 / 暗金橙。 */
-const RARITY_HEADER: Readonly<Record<string, string>> = {
-  normal: "from-[#26262a] via-[#333338] to-[#26262a]",
-  magic: "from-[#1b2a4a] via-[#233a63] to-[#1b2a4a]",
-  rare: "from-[#3a2f12] via-[#57451a] to-[#3a2f12]",
-  unique: "from-[#3d2412] via-[#5c371a] to-[#3d2412]",
-};
-
 const RARITY_TITLE: Readonly<Record<string, string>> = {
   normal: "text-[#C8C8C8]",
   magic: "text-[#8888FF]",
@@ -37,7 +30,8 @@ const ENCHANT_TONE = "text-[#56B4E9]";
 
 function Section({ children }: { children: ReactNode }) {
   return (
-    <div className="my-1.5 border-t border-white/10 pt-1.5 first:border-t-0 first:pt-0">
+    <div className="group/sec my-1.5 pt-1 first:mt-0 first:pt-0">
+      <div className="wegame-line-adorn mb-1.5 group-first/sec:hidden" />
       {children}
     </div>
   );
@@ -58,7 +52,10 @@ function ModLines({ mods, tone, tag }: { mods: readonly string[]; tone: string; 
 }
 
 export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps) {
-  const headerTone = RARITY_HEADER[item.rarity] ?? RARITY_HEADER.normal;
+  const capTone =
+    item.rarity === "rare" || item.rarity === "unique" || item.foil === true
+      ? "wegame-tooltip-cap-gold"
+      : "wegame-tooltip-cap-default";
   const frameTone =
     item.foil === true ? "foil-frame" : (RARITY_FRAME[item.rarity] ?? "border-black/80");
   const titleTone =
@@ -72,13 +69,13 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
 
   return (
     <div
-      className={`relative w-[286px] overflow-hidden rounded border bg-[#0b0a08]/[0.98] text-[11px] shadow-[0_12px_40px_rgba(0,0,0,0.8)] ${frameTone}`}
+      className={`relative w-[308px] overflow-hidden rounded-sm border-2 bg-[#0b0a08]/[0.97] text-[11px] shadow-[0_14px_44px_rgba(0,0,0,0.88),inset_0_0_0_1px_rgba(200,168,107,0.18)] ${frameTone}`}
     >
-      <div className={`bg-gradient-to-r ${headerTone} px-3 py-2 text-center`}>
+      <div className={`wegame-tooltip-cap ${capTone} flex-col text-center`}>
         <div className={`text-[13px] font-semibold leading-tight ${titleTone}`}>
           {item.name.length > 0 ? item.name : (item.baseType ?? "未知装备")}
         </div>
-        <div className="mt-0.5 text-[10px] text-slate-400">
+        <div className="mt-0.5 text-[10px] text-slate-300/90">
           {item.baseType ?? "未知基底"}
           {item.runic === true && (
             <span className="ml-1 text-gold">

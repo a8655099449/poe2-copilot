@@ -77,8 +77,8 @@ export function StatsPanel({
   const spiritMax = official?.spirit ?? spirit?.max ?? defense?.spirit.max ?? null;
 
   return (
-    <div className="poe-card">
-      <div className="poe-card-title justify-between">
+    <div className="wegame-msg-bg px-6 pb-6 pt-5">
+      <div className="mb-2 flex items-center justify-between border-b border-gold-dim/30 pb-2 text-xs font-semibold tracking-wider text-gold">
         <span>属性面板</span>
         <span className="poe-chip">{hasOfficial ? "WeGame 官方面板" : "PoB2 / 本地解析"}</span>
       </div>
@@ -88,7 +88,7 @@ export function StatsPanel({
         isPob2Build={isPob2Build}
         buildId={buildId}
       />
-      <div className="grid gap-x-5 px-4 pb-4 pt-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+      <div className="grid gap-x-5 pt-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
         <div>
           <SectionTitle>属性</SectionTitle>
           <Row label="力量" value={official?.strength ?? null} />

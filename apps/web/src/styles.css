@@ -110,4 +110,124 @@
       0 0 12px rgba(216, 192, 106, 0.45),
       inset 0 0 8px rgba(216, 192, 106, 0.22);
   }
+
+  /* WeGame 1:1 哥特石雕外框 + 羊皮卷标题条 */
+  .wegame-stage {
+    position: relative;
+    padding: 86px 42px 48px;
+    background-image: url("/ui/share-top-bg.png"), url("/ui/share-bottom-bg.png");
+    background-position:
+      center top,
+      center bottom;
+    background-repeat: no-repeat, no-repeat;
+    background-size:
+      100% 170px,
+      100% 150px;
+  }
+
+  .wegame-stage::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 170px;
+    bottom: 150px;
+    background: url("/ui/share-middle-bg.png") repeat-y center top;
+    background-size: 100% auto;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wegame-stage-arch {
+    position: absolute;
+    left: -14px;
+    right: -14px;
+    top: -10px;
+    height: 150px;
+    background: url("/ui/share-adorn1.png") no-repeat center top;
+    background-size: 100% 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .wegame-stage-base {
+    position: absolute;
+    left: -14px;
+    right: -14px;
+    bottom: -10px;
+    height: 110px;
+    background: url("/ui/share-adorn2.png") no-repeat center bottom;
+    background-size: 100% 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .wegame-banner {
+    position: relative;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 240px;
+    height: 44px;
+    padding: 0 36px;
+    background: url("/ui/bd-text-bg.png") no-repeat center center;
+    background-size: 100% 100%;
+    color: #211509;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-shadow: 0 1px 0 rgba(255, 236, 188, 0.55);
+  }
+
+  .wegame-equip-bg {
+    background:
+      radial-gradient(circle at 50% 45%, transparent 55%, rgba(6, 7, 10, 0.55) 100%),
+      url("/ui/equip-bg.png") no-repeat center center;
+    background-size: 100% 100%;
+    border: 1px solid rgba(120, 96, 56, 0.55);
+    box-shadow:
+      inset 0 0 28px rgba(0, 0, 0, 0.72),
+      0 10px 30px rgba(0, 0, 0, 0.65);
+  }
+
+  .wegame-msg-bg {
+    background: url("/ui/equip-msg-bg.png") no-repeat center center;
+    background-size: 100% 100%;
+  }
+
+  .wegame-line-adorn {
+    height: 10px;
+    width: 100%;
+    background: url("/ui/line-adorn.png") no-repeat center center;
+    background-size: contain;
+    opacity: 0.9;
+  }
+
+  .wegame-skill-row {
+    background: url("/ui/skill-row-bg.png") no-repeat center center;
+    background-size: 100% 100%;
+  }
+
+  .wegame-tooltip-cap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 54px;
+    padding: 8px 34px;
+  }
+
+  .wegame-tooltip-cap-gold {
+    background:
+      url("/ui/header1-left.png") no-repeat left center / 34px 100%,
+      url("/ui/header1-right.png") no-repeat right center / 34px 100%,
+      url("/ui/header1-middle.png") repeat-x center center / auto 100%;
+  }
+
+  .wegame-tooltip-cap-default {
+    background:
+      url("/ui/header-left.png") no-repeat left center / 34px 100%,
+      url("/ui/header-right.png") no-repeat right center / 34px 100%,
+      url("/ui/header-middle.png") repeat-x center center / auto 100%;
+  }
 }

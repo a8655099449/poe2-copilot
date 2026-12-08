@@ -23,18 +23,21 @@ export function OverviewView({ build, data, lastEvent, pobEngineReady }: Overvie
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="poe-card">
-          <div className="poe-card-title flex-wrap justify-between gap-2">
-            <span>
-              BD 构成 · {build.characterName ?? build.alias ?? "未命名角色"}
-              <span className="ml-2 font-normal text-slate-500">
-                {build.className ?? "未知职业"}
-                {build.ascendancy !== null && (
-                  <span className="text-gold"> · {build.ascendancy}</span>
-                )}
-                <span className="ml-1 text-slate-600">Lv.{build.level ?? "?"}</span>
-              </span>
+      <div className="wegame-stage">
+        <div className="wegame-stage-arch" />
+        <div className="wegame-stage-base" />
+        <div className="relative z-10 -mt-12 mb-4 flex flex-col items-center">
+          <div className="wegame-banner text-sm">BD构成</div>
+          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-[11px]">
+            <span className="font-semibold text-gold">
+              {build.characterName ?? build.alias ?? "未命名角色"}
+            </span>
+            <span className="text-slate-400">
+              {build.className ?? "未知职业"}
+              {build.ascendancy !== null && (
+                <span className="text-gold"> · {build.ascendancy}</span>
+              )}
+              <span className="ml-1 text-slate-500">Lv.{build.level ?? "?"}</span>
             </span>
             <span className="poe-chip">
               {sourceLabel(build.sourceType)} 数据 ·{" "}
@@ -45,35 +48,38 @@ export function OverviewView({ build, data, lastEvent, pobEngineReady }: Overvie
                   : "static_parser"}
             </span>
           </div>
-          <div className="px-4 pb-2 pt-3">
+        </div>
+
+        <div className="relative z-10 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div>
             <Paperdoll buildId={build.buildId} gear={data.gear} />
-            <p className="mt-2 text-center text-[10px] text-slate-500">
+            <p className="mt-2 text-center text-[10px] text-slate-400">
               悬停查看原版 Tooltip · 点击固定 · I / II 切换双武器 · 主技能{" "}
               <span className="text-gold">{build.mainSkill ?? "未识别"}</span>
             </p>
           </div>
-        </div>
 
-        <div className="space-y-4">
-          <StatsPanel
-            official={official}
-            defense={data.defense}
-            spirit={data.spirit}
-            buildId={build.buildId}
-            pobEngineReady={pobEngineReady}
-            isPob2Build={!build.sourceType.startsWith("wegame")}
-          />
-          <div className="poe-card">
-            <div className="poe-card-title">体检提示</div>
-            <ul className="space-y-1.5 p-3 text-[10px] leading-relaxed text-slate-400">
-              {data.hints.length === 0 && <li>暂无额外提示。</li>}
-              {data.hints.map((hint) => (
-                <li key={hint} className="flex gap-1.5">
-                  <span className="text-gold-dim">◆</span>
-                  <span>{hint}</span>
-                </li>
-              ))}
-            </ul>
+          <div className="space-y-3">
+            <StatsPanel
+              official={official}
+              defense={data.defense}
+              spirit={data.spirit}
+              buildId={build.buildId}
+              pobEngineReady={pobEngineReady}
+              isPob2Build={!build.sourceType.startsWith("wegame")}
+            />
+            <div className="poe-card">
+              <div className="poe-card-title">体检提示</div>
+              <ul className="space-y-1.5 p-3 text-[10px] leading-relaxed text-slate-400">
+                {data.hints.length === 0 && <li>暂无额外提示。</li>}
+                {data.hints.map((hint) => (
+                  <li key={hint} className="flex gap-1.5">
+                    <span className="text-gold-dim">◆</span>
+                    <span>{hint}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </div>

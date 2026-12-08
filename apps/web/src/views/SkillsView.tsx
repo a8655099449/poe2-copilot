@@ -47,7 +47,7 @@ function SkillRow({ group }: { group: SkillGroup }) {
   const heroIcon = main.gemSkillIcon ?? main.icon ?? null;
   return (
     <div
-      className={`flex items-center gap-3 rounded border border-gold-dim/40 bg-gradient-to-r from-[#1d1811] via-[#141210] to-[#0f0e0c] px-3 py-2 shadow-[inset_0_1px_0_rgba(200,168,107,0.14)] ${
+      className={`wegame-skill-row flex items-center gap-3 rounded border border-gold-dim/35 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(200,168,107,0.14)] ${
         group.enabled ? "" : "opacity-55"
       }`}
     >
@@ -134,12 +134,12 @@ export function SkillsView({ build, skills, official }: SkillsViewProps) {
         </p>
       </div>
 
-      <div className="poe-card self-start">
-        <div className="poe-card-title justify-between">
+      <div className="wegame-msg-bg self-start px-6 pb-6 pt-5">
+        <div className="mb-2 flex items-center justify-between border-b border-gold-dim/30 pb-2 text-xs font-semibold tracking-wider text-gold">
           <span>技能 DPS 估计</span>
           <span className="poe-chip">{official !== null ? "WeGame 官方面板" : "无面板数据"}</span>
         </div>
-        <div className="space-y-1.5 p-3">
+        <div className="space-y-1.5 pt-1">
           {dpsEntries.length === 0 && (
             <div className="py-6 text-center text-[11px] leading-relaxed text-slate-500">
               {official === null
