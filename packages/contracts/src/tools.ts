@@ -1,0 +1,135 @@
+import { z } from "zod";
+import {
+  BuildSourceTypeSchema,
+  BuildSummarySchema,
+  DEFAULT_REALM,
+  GearSlotSchema,
+  ParsedItemSchema,
+  RealmSchema,
+  SkillGroupSchema,
+  SpiritSummarySchema,
+  TreeSummarySchema,
+} from "./models.js";
+
+const RealmInputSchema = RealmSchema.default(DEFAULT_REALM);
+
+// ---------------------------------------------------------------------------
+// system_status
+// ---------------------------------------------------------------------------
+export const SystemStatusInputSchema = z.object({
+  realm: RealmInputSchema.optional(),
+});
+export type SystemStatusInput = z.infer<typeof SystemStatusInputSchema>;
+
+export const SystemStatusOutputSchema = z.object({
+  realm: RealmSchema,
+  pobEngineReady: z.boolean(),
+  pobVersion: z.string().nullable(),
+  activeBuildId: z.string().nullable(),
+  buildCount: z.number().int().nonnegative(),
+  watcherCount: z.number().int().nonnegative(),
+  tradeRateLimitState: z.null(),
+  clipboard: z.object({
+    platform: z.string(),
+    provider: z.string().nullable(),
+    available: z.boolean(),
+  }),
+  dataDir: z.string(),
+});
+export type SystemStatusOutput = z.infer<typeof SystemStatusOutputSchema>;
+
+// ---------------------------------------------------------------------------
+// build_import
+// ---------------------------------------------------------------------------
+export const BuildImportInputSchema = z.object({
+  sourceType: BuildSourceTypeSchema,
+  payload: z.string().min(1),
+  alias: z.string().min(1).optional(),
+  realm: RealmInputSchema.optional(),
+});
+export type BuildImportInput = z.infer<typeof BuildImportInputSchema>;
+
+export const BuildImportOutputSchema = z.object({
+  build: BuildSummarySchema,
+  characterSummary: BuildSummarySchema,
+  gearCount: z.number().int().nonnegative(),
+  skillGroupCount: z.number().int().nonnegative(),
+});
+export type BuildImportOutput = z.infer<typeof BuildImportOutputSchema>;
+
+// ---------------------------------------------------------------------------
+// build_list
+// ---------------------------------------------------------------------------
+export const BuildListInputSchema = z.object({});
+export type BuildListInput = z.infer<typeof BuildListInputSchema>;
+
+export const BuildListOutputSchema = z.object({
+  activeBuildId: z.string().nullable(),
+  totalCount: z.number().int().nonnegative(),
+  builds: z.array(BuildSummarySchema),
+});
+export type BuildListOutput = z.infer<typeof BuildListOutputSchema>;
+
+// ---------------------------------------------------------------------------
+// build_inspect
+// ---------------------------------------------------------------------------
+export const BUILD_INSPECT_SECTIONS = [
+  "summary",
+  "gear",
+  "skills",
+  "defense",
+  "spirit",
+  "tree",
+] as const;
+export const BuildInspectSectionSchema = z.enum(BUILD_INSPECT_SECTIONS);
+export type BuildInspectSection = z.infer<typeof BuildInspectSectionSchema>;
+
+export const BuildInspectInputSchema = z.object({
+  buildId: z.string().min(1),
+  section: BuildInspectSectionSchema.default("summary"),
+  slot: z.string().min(1).optional(),
+});
+export type BuildInspectInput = z.infer<typeof BuildInspectInputSchema>;
+
+export const BuildInspectOutputSchema = z.object({
+  buildId: z.string().min(1),
+  section: BuildInspectSectionSchema,
+  summary: BuildSummarySchema.optional(),
+  gear: z.array(GearSlotSchema).optional(),
+  skills: z.array(SkillGroupSchema).optional(),
+  tree: TreeSummarySchema.optional(),
+  spirit: SpiritSummarySchema.optional(),
+});
+export type BuildInspectOutput = z.infer<typeof BuildInspectOutputSchema>;
+
+// ---------------------------------------------------------------------------
+// clipboard_parse_text
+// ---------------------------------------------------------------------------
+export const ClipboardParseTextInputSchema = z.object({
+  rawText: z.string().min(1),
+  realm: RealmInputSchema.optional(),
+});
+export type ClipboardParseTextInput = z.infer<typeof ClipboardParseTextInputSchema>;
+
+export const ClipboardParseTextOutputSchema = z.object({
+  item: ParsedItemSchema,
+  rawLength: z.number().int().nonnegative(),
+});
+export type ClipboardParseTextOutput = z.infer<typeof ClipboardParseTextOutputSchema>;
+
+// ---------------------------------------------------------------------------
+// clipboard_read_latest
+// ---------------------------------------------------------------------------
+export const ClipboardReadLatestInputSchema = z.object({
+  autoParse: z.boolean().default(true),
+  maxRawChars: z.number().int().min(100).max(20000).default(4000),
+});
+export type ClipboardReadLatestInput = z.infer<typeof ClipboardReadLatestInputSchema>;
+
+export const ClipboardReadLatestOutputSchema = z.object({
+  parsed: z.boolean(),
+  rawLength: z.number().int().nonnegative(),
+  item: ParsedItemSchema.nullable(),
+  rawText: z.string().nullable(),
+});
+export type ClipboardReadLatestOutput = z.infer<typeof ClipboardReadLatestOutputSchema>;

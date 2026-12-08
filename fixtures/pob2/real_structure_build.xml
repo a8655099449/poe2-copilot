@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+  <Build level="95" className="游侠" ascendClassName="寻路者" mainSocketGroup="2" characterName="脱敏真实结构游侠" />
+  <Tree activeSpec="2">
+    <Spec id="2" title="主刷图" treeVersion="0_4" nodes="101,102,103,104,105,106,107" />
+    <Spec id="1" title="旧方案" treeVersion="0_4" nodes="1,2" />
+  </Tree>
+  <Skills activeSkillSet="2">
+    <SkillSet id="2">
+      <Skill enabled="true" label="真实结构主技能">
+        <Gem gemId="Metadata/Items/Gems/SkillGemLightningRod" nameSpec="雷霆之杖" level="20" quality="20" enabled="true" />
+        <Gem gemId="Metadata/Items/Gems/SupportGemConcEffect" nameSpec="集中效应" level="20" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="1">
+      <Skill enabled="true" label="旧版技能组">
+        <Gem gemId="Metadata/Items/Gems/SkillGemIceShot" nameSpec="冰霜射击" level="20" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="2">
+    <Item id="1">Rarity: RARE
+末日 尖啸
+疾风细剑
+Unique ID: 6f1c0a3d
+Implicits: 1
+Prefix: 1
+Suffix: 2
+--------
+Quality: 20
+Sockets: S S
+--------
+Item Level: 82
+--------
++30 敏捷
+增加 145% 物理伤害
+增加 18% 攻击速度
+</Item>
+    <Item id="2">Rarity: UNIQUE
+星界旋律
+专家级 信徒长袍
+Selected Variant: 2
+Variant: Pre 0.4.0
+League: Standard
+Radius: Medium
+--------
+Item Level: 72
+--------
++65 最大能量护盾
++25% 火焰抗性
+已腐化
+</Item>
+    <Item id="3">Rarity: MAGIC
+守护之冠
+铁质头盔
+Crafted: true
+--------
+Item Level: 70
+--------
++90 最大生命
+</Item>
+    <ItemSet id="2">
+      <Slot name="Weapon 1" itemId="1" />
+      <Slot name="Body Armour" itemId="2" />
+      <Slot name="Helmet" itemId="3" />
+    </ItemSet>
+    <ItemSet id="1">
+      <Slot name="Weapon 1" itemId="1" />
+      <Slot name="Body Armour" itemId="2" />
+    </ItemSet>
+  </Items>
+  <Config>
+    <Input name="enemyIsBoss" boolean="false" />
+  </Config>
+</PathOfBuilding>

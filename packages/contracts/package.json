@@ -1,0 +1,24 @@
+{
+  "name": "@poe2-copilot/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE2 Copilot 单一事实源：统一响应信封、错误码与全部 Zod Input/Output Schema",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}

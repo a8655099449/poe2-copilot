@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+  <Build level="92" className="游侠" ascendClassName="寻路者" mainSocketGroup="1" characterName="脱敏测试游侠" />
+  <Tree activeSpec="1">
+    <Spec title="默认天赋" treeVersion="0_4" nodes="101,202,303,404,505" />
+  </Tree>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" label="清图主技能">
+        <Gem gemId="Metadata/Items/Gems/SkillGemLightningArrow" nameSpec="闪电箭" level="20" quality="20" enabled="true" />
+        <Gem gemId="Metadata/Items/Gems/SupportGemMartialTempo" nameSpec="武器元素伤害" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" label="位移">
+        <Gem gemId="Metadata/Items/Gems/SkillGemBlink" nameSpec="闪现" level="10" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="1">
+    <ItemSet id="1">
+      <Slot name="Weapon 1" itemId="1" />
+      <Slot name="Body Armour" itemId="2" />
+      <Slot name="Helmet" itemId="3" />
+      <Item id="1">Rarity: RARE
+末日 尖啸
+疾风细剑
+--------
+攻击速度: 1.60
+物理伤害: 28-52
+--------
+物品等级: 82
+--------
++30 敏捷
+增加 145% 物理伤害
+增加 18% 攻击速度
+</Item>
+      <Item id="2">Rarity: UNIQUE
+星界旋律
+专家级 信徒长袍
+--------
+物品等级: 72
+--------
++65 最大能量护盾
++25% 火焰抗性
+已腐化
+</Item>
+      <Item id="3">Rarity: MAGIC
+守护之冠
+铁质头盔
+--------
+物品等级: 70
+--------
++90 最大生命
+</Item>
+    </ItemSet>
+  </Items>
+  <Config>
+    <Input name="banditChoice" string="None" />
+    <Input name="enemyIsBoss" boolean="false" />
+  </Config>
+</PathOfBuilding>

@@ -42,3 +42,36 @@ poe2-copilot/
 2. 查看 [Agent 接口与协议契约](docs/02-agent-interface-spec.md)
 3. 参与开发前必读 [AGENTS.md](AGENTS.md) 与 [AI 工程开发规范](docs/03-ai-engineering-guidelines.md)
 4. 让 AGY / Codex 使用本工具时加载 [poe2-copilot Skill](skills/poe2-copilot/SKILL.md)
+
+## 本地开发与快速验证（M1.1）
+
+```bash
+pnpm install
+pnpm build        # 按 contracts → core → cli / mcp-server 拓扑顺序编译
+pnpm typecheck    # tsc 严格类型检查（零 any）
+pnpm lint         # Biome 检查
+pnpm test         # Vitest 离线单测 + 黄金样本回归
+pnpm verify       # build + typecheck + lint + test 一键门禁
+```
+
+```bash
+# CLI（所有命令支持 --json，stdout 仅输出纯 ToolResult JSON）
+node packages/cli/dist/index.js system status --json
+node packages/cli/dist/index.js build import --file fixtures/pob2/sample_build.xml --json
+node packages/cli/dist/index.js clipboard parse --file fixtures/clipboard/04_waystone_t15.txt --json
+```
+
+```json
+// MCP Server（stdio）接入示例：AGY / Codex mcp.json
+{
+  "mcpServers": {
+    "poe2-copilot": {
+      "command": "node",
+      "args": ["D:/projects/poe2-copilot/packages/mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+
+> M1.1 已交付：ToolResult 契约、国服剪贴板解析器（含换界石高危词缀标签）、PoB2 XML/分享码解析、本地 BuildStore、6 个 CLI 子命令与 6 个同源 MCP Tools。
+> 未交付：Headless PoB2 引擎桥接（M1.2）、daemon/web 与真实市集网络请求。`system_status` 会返回 `pobEngineReady: false`。

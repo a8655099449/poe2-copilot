@@ -1,0 +1,214 @@
+import { readFile } from "node:fs/promises";
+import type {
+  BuildDetail,
+  BuildImportInput,
+  BuildImportOutput,
+  BuildInspectInput,
+  BuildInspectOutput,
+  BuildListOutput,
+  GearSlot,
+  ToolResult,
+} from "@poe2-copilot/contracts";
+import { okResult } from "@poe2-copilot/contracts";
+import { CoreError, PobParseError } from "../errors.js";
+import { type ParsedPobBuild, parsePobXml } from "../parsers/pob2/parse-pob2.js";
+import { decodePobCode } from "../parsers/pob2/pob-code.js";
+import type { BuildStore } from "../store/build-store.js";
+import { describeError, failureResult } from "./result.js";
+
+const GEAR_LIST_LIMIT = 20;
+const SKILL_GROUP_LIMIT = 30;
+
+export interface BuildServiceDeps {
+  store: BuildStore;
+  now: () => number;
+}
+
+export interface BuildService {
+  buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>>;
+  buildList(): Promise<ToolResult<BuildListOutput>>;
+  buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>>;
+}
+
+async function loadXmlForImport(input: BuildImportInput): Promise<string> {
+  switch (input.sourceType) {
+    case "pob_code":
+      return decodePobCode(input.payload);
+    case "raw_xml":
+      return input.payload;
+    case "xml_file": {
+      try {
+        return await readFile(input.payload, "utf8");
+      } catch (error) {
+        throw new PobParseError(
+          `无法读取 PoB2 XML 文件（${input.payload}）：${describeError(error)}`,
+        );
+      }
+    }
+    case "pobb_url":
+      throw new CoreError(
+        "UNSUPPORTED_OPERATION",
+        "pobb_url 需要联网拉取分享码，M1.1 暂未开放；请改用 pob_code、xml_file 或 raw_xml",
+      );
+  }
+}
+
+function toDetail(
+  parsed: ParsedPobBuild,
+): Omit<BuildDetail, "buildId" | "alias" | "sourceType" | "importedAt"> {
+  return {
+    characterName: parsed.characterName,
+    className: parsed.className,
+    ascendancy: parsed.ascendancy,
+    level: parsed.level,
+    mainSkill: parsed.mainSkill,
+    gear: parsed.gear,
+    skills: parsed.skills,
+    tree: parsed.tree,
+    spirit: parsed.spirit,
+    config: parsed.config,
+  };
+}
+
+interface GearInspection {
+  gear: GearSlot[];
+  truncated: boolean;
+  totalCount: number;
+  hints: string[];
+}
+
+function inspectGear(detail: BuildDetail, slot: string | undefined): GearInspection {
+  const filtered =
+    slot === undefined
+      ? detail.gear
+      : detail.gear.filter((gearSlot) => gearSlot.slot.toLowerCase() === slot.toLowerCase());
+  const truncated = filtered.length > GEAR_LIST_LIMIT;
+  const sliced = filtered.slice(0, GEAR_LIST_LIMIT);
+  const gear: GearSlot[] =
+    slot !== undefined
+      ? sliced
+      : sliced.map((gearSlot) => ({
+          slot: gearSlot.slot,
+          name: gearSlot.name,
+          baseType: gearSlot.baseType,
+          rarity: gearSlot.rarity,
+          itemLevel: gearSlot.itemLevel,
+          corrupted: gearSlot.corrupted,
+        }));
+  const hints: string[] = [];
+  if (truncated) {
+    hints.push(
+      `装备共 ${filtered.length} 件，仅返回前 ${GEAR_LIST_LIMIT} 件；用 --slot 展开单槽位完整词缀。`,
+    );
+  }
+  return { gear, truncated, totalCount: filtered.length, hints };
+}
+
+export function createBuildService({ store, now }: BuildServiceDeps): BuildService {
+  const elapsed = (startedAt: number): number => now() - startedAt;
+
+  return {
+    async buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>> {
+      const startedAt = now();
+      try {
+        const xml = await loadXmlForImport(input);
+        const parsed = parsePobXml(xml);
+        const summary = await store.save({
+          alias: input.alias ?? null,
+          sourceType: input.sourceType,
+          importedAt: new Date(now()).toISOString(),
+          detail: toDetail(parsed),
+          rawXml: xml,
+        });
+        return okResult(
+          {
+            build: summary,
+            characterSummary: summary,
+            gearCount: parsed.gear.length,
+            skillGroupCount: parsed.skills.length,
+          },
+          { source: "static_parser", durationMs: elapsed(startedAt) },
+          [
+            "已设为 activeBuild。后续用 build_inspect 按 section 读取详情，避免整包 XML 撑爆上下文。",
+          ],
+        );
+      } catch (error) {
+        return failureResult(error, "static_parser", elapsed(startedAt));
+      }
+    },
+
+    async buildList(): Promise<ToolResult<BuildListOutput>> {
+      const startedAt = now();
+      try {
+        const builds = await store.list();
+        const activeBuildId = await store.getActiveBuildId();
+        return okResult(
+          { activeBuildId, totalCount: builds.length, builds },
+          { source: "local_store", durationMs: elapsed(startedAt) },
+        );
+      } catch (error) {
+        return failureResult(error, "local_store", elapsed(startedAt));
+      }
+    },
+
+    async buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>> {
+      const startedAt = now();
+      try {
+        const detail = await store.getDetail(input.buildId);
+        if (detail === null) {
+          throw new CoreError("BUILD_NOT_FOUND", `buildId ${input.buildId} 不存在`);
+        }
+        const base = { buildId: input.buildId, section: input.section };
+        const meta = { source: "local_store" as const, durationMs: elapsed(startedAt) };
+        switch (input.section) {
+          case "summary": {
+            const summary = {
+              buildId: detail.buildId,
+              alias: detail.alias,
+              characterName: detail.characterName,
+              className: detail.className,
+              ascendancy: detail.ascendancy,
+              level: detail.level,
+              mainSkill: detail.mainSkill,
+              sourceType: detail.sourceType,
+              importedAt: detail.importedAt,
+            };
+            return okResult({ ...base, summary }, meta);
+          }
+          case "gear": {
+            const inspection = inspectGear(detail, input.slot);
+            return okResult(
+              { ...base, gear: inspection.gear },
+              {
+                ...meta,
+                truncated: inspection.truncated,
+                totalCount: inspection.totalCount,
+              },
+              inspection.hints,
+            );
+          }
+          case "skills": {
+            const truncated = detail.skills.length > SKILL_GROUP_LIMIT;
+            return okResult(
+              { ...base, skills: detail.skills.slice(0, SKILL_GROUP_LIMIT) },
+              { ...meta, truncated, totalCount: detail.skills.length },
+            );
+          }
+          case "tree":
+            return okResult({ ...base, tree: detail.tree }, meta);
+          case "spirit":
+            return okResult({ ...base, spirit: detail.spirit }, meta, [
+              "精魂 used/max 的精确解析依赖 PoB2 引擎（M1.2），M1.1 返回 null。",
+            ]);
+          case "defense":
+            throw new CoreError(
+              "ENGINE_UNAVAILABLE",
+              "防御面板（抗性/护甲/一击线）必须由 Headless PoB2 精确计算，M1.1 引擎未就绪",
+            );
+        }
+      } catch (error) {
+        return failureResult(error, "local_store", elapsed(startedAt));
+      }
+    },
+  };
+}

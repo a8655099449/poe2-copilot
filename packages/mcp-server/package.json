@@ -1,0 +1,24 @@
+{
+  "name": "@poe2-copilot/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE2 Copilot MCP Server：stdio 传输，薄封装 core 暴露 6 个同源工具",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "poe2-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.24.0",
+    "@poe2-copilot/contracts": "workspace:*",
+    "@poe2-copilot/core": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}

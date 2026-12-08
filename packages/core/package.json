@@ -1,0 +1,26 @@
+{
+  "name": "@poe2-copilot/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE2 Copilot 无头确定性业务核心：国服剪贴板解析、PoB2 解析、BuildStore 与 Service 门面",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@poe2-copilot/contracts": "workspace:*",
+    "fast-xml-parser": "^4.5.3",
+    "zod": "^3.25.76"
+  }
+}

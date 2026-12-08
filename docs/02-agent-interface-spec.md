@@ -83,6 +83,13 @@
 | `clipboard_read_latest` | `{ autoParse?: boolean }` | 读取并解析当前 Windows 剪贴板中的装备/异界地图 | 玩家游戏里按 `Ctrl+C` 后直接让 AI 鉴宝 |
 | `clipboard_parse_text` | `{ rawText: string }` | `kind: "equipment" \| "waystone" \| "gem" \| "currency"`, 结构化词缀、底材、物等、槽位 | 解析任意文本来源的装备或 T15 地图词缀 |
 
+> **M1.1 实现备注**
+> - `clipboard_parse_text` 的 `data.item` 为完整 `ParsedItem`；换界石额外返回 `waystone.tier`（T1~T16）、`monsterLevel`、掉落加成与 `dangerTags[]`（高危词缀静态标签）及 `dangerScore`（标签严重度加权和，仅用于风险排序，不是模拟数值）。
+> - `clipboard_read_latest` 默认 `autoParse=true` 仅返回结构化结果；`autoParse=false` 时按 `maxRawChars` 裁剪原文并置 `meta.truncated=true`。
+> - `system_status` 在 M1.2 前固定返回 `pobEngineReady=false`、`pobVersion=null`、`tradeRateLimitState=null`，并在 `hints` 中提示 sim_* 暂不可用。
+> - `build_inspect(section="defense")` 依赖 Headless PoB2 精确计算，M1.2 前返回 `ENGINE_UNAVAILABLE`（`retryable=true`），严禁用静态启发式冒充防御面板。
+> - `build_import` 的 `sourceType="pobb_url"` 需要联网拉取，M1.1 返回 `UNSUPPORTED_OPERATION`；请改用 `pob_code` / `xml_file` / `raw_xml`。
+
 ### C. 确定性模拟与诊断引擎（Simulator — 核心大脑接口）
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
 | :--- | :--- | :--- | :--- |
@@ -113,6 +120,11 @@
 | `ENGINE_UNAVAILABLE` | Headless PoB2 (LuaJIT) 进程未就绪 | `true` | 运行 `poe2 system doctor` 检查 LuaJIT 与 PoB2 数据目录 |
 | `TRADE_RATE_LIMITED` | 触发 GGG API 限流保护（本地主动退避） | `true` | 等待 `retryAfterMs` 后重试，或缩小查询并发 |
 | `COMPLIANCE_BLOCKED` | 请求试图执行被禁止的操作（如绕过限流或自动化交易） | `false` | 本工具严禁自动化交易操作，请改为生成跳转链接由用户人工确认 |
+| `CLIPBOARD_READ_FAILED` | 读取系统剪贴板失败（空剪贴板、无权限或平台不支持） | `true` | 确认当前为 Windows 且剪贴板含文本；必要时重新 Ctrl+C，或改用 `clipboard_parse_text` |
+| `INVALID_INPUT` | 工具入参未通过 Zod 契约校验 | `false` | 检查参数名称与类型是否符合本规范的 Input Schema |
+| `STORE_IO_ERROR` | 本地 BuildStore 读写失败 | `true` | 检查 `data/builds` 目录权限与磁盘空间后重试 |
+| `UNSUPPORTED_OPERATION` | 当前里程碑尚未支持该操作（如 M1.1 的 `pobb_url`） | `false` | 改用当前里程碑已开放的能力 |
+| `INTERNAL_ERROR` | 未预期的内部错误 | `true` | 重试一次；持续出现则记录调用参数并反馈维护者 |
 
 ---
 

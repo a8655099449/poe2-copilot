@@ -1,0 +1,23 @@
+{
+  "name": "@poe2-copilot/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "poe2 CLI：Agent-First 薄封装，所有命令强制支持 --json",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "poe2": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@poe2-copilot/contracts": "workspace:*",
+    "@poe2-copilot/core": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}
