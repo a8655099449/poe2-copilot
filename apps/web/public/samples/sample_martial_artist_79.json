@@ -1,0 +1,2420 @@
+{
+  "schema": "wegame_poe2_profile_snapshot_v1",
+  "capturedAt": "2026-12-08",
+  "realm": "cn",
+  "sanitized": true,
+  "roleInfo": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "nick_name": "",
+    "role": {
+      "openid": "<REDACTED_OPENID>",
+      "role_id": "<REDACTED_ROLE_ID>",
+      "area": 0,
+      "name": "脱敏角色_martial_artist_79",
+      "icon": "",
+      "level": 79,
+      "phrase": "异界T15",
+      "class_id": 0,
+      "class_name": "Martial Artist",
+      "created_time": "1781342331",
+      "total_game_duration": "74260",
+      "season_game_duration": "74260",
+      "last_login_time": "1781856219",
+      "league_id": "1152921504606848321",
+      "account_name": "<REDACTED_ACCOUNT>"
+    },
+    "share_code": "<REDACTED_SHARE_CODE>"
+  },
+  "panelAttr": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "strength": "138",
+    "intelligence": "59",
+    "dexterity": "67",
+    "movement_velocity": 129,
+    "life": "1791",
+    "energy_shield": "471",
+    "mana": "796",
+    "spirit": "146",
+    "armour": "762",
+    "estimated_physical_damage_reduction": "19",
+    "evasion_rating": "2343",
+    "estimated_evasion_chance": "22",
+    "block_chance": "0",
+    "fire_resistance": "58",
+    "cold_resistance": "75",
+    "lightning_resistance": "51",
+    "chaos_resistance": "49",
+    "maximum_power_charges": "5",
+    "maximum_frenzy_charges": "3",
+    "maximum_endurance_charges": "3"
+  },
+  "equipments": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "equipments": [
+      {
+        "baseType": "符文开拓者护甲",
+        "explicitMods": [
+          {
+            "description": "+7 [Armour|护甲]"
+          },
+          {
+            "description": "+12 点[Evasion|闪避]值"
+          },
+          {
+            "description": "[Armour|护甲]与[Evasion|闪避]提高 14%"
+          },
+          {
+            "description": "+125 生命上限"
+          },
+          {
+            "description": "+46 [Spirit|精魂]"
+          },
+          {
+            "description": "[Resistances|火焰抗性] +20%"
+          },
+          {
+            "description": "[Resistances|闪电抗性] +32%"
+          },
+          {
+            "description": "[Resistances|混沌抗性] +16%"
+          }
+        ],
+        "frameType": 13,
+        "frameTypeId": "RunicRare",
+        "h": 3,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9Cb2R5QXJtb3Vycy9CYXNldHlwZXMvQm9keVN0ckRleDA1IiwidyI6MiwiaCI6Mywic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/dfce2be64c/BodyStrDex05.png",
+        "id": "eq_01",
+        "identified": true,
+        "ilvl": 64,
+        "inventoryId": "BodyArmour",
+        "league": "奥杜尔秘符",
+        "name": "冲锋 之幕",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "护甲",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "[Armour|护甲]",
+            "type": 16,
+            "values": [["235", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Evasion|闪避值]",
+            "type": 17,
+            "values": [["220", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Ward|符文结界]",
+            "type": 54,
+            "values": [["158", 0]]
+          }
+        ],
+        "rarity": "Rare",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["59", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Strength|力量]",
+            "type": 63,
+            "values": [["52", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Dexterity|敏捷]",
+            "type": 64,
+            "values": [["52", 0]]
+          }
+        ],
+        "typeLine": "符文开拓者护甲",
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "海螺头盔",
+        "explicitMods": [
+          {
+            "description": "+86 [Armour|护甲]"
+          },
+          {
+            "description": "+92 点[Evasion|闪避]值"
+          },
+          {
+            "description": "+160 生命上限"
+          },
+          {
+            "description": "+23 魔力上限"
+          },
+          {
+            "description": "[Resistances|冰霜抗性] +32%"
+          },
+          {
+            "description": "[Resistances|闪电抗性] +27%"
+          },
+          {
+            "description": "[Resistances|混沌抗性] +6%"
+          }
+        ],
+        "frameType": 2,
+        "frameTypeId": "Rare",
+        "h": 2,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRTdHJEZXgwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/643d282132/HelmetStrDex05.png",
+        "id": "eq_02",
+        "identified": true,
+        "ilvl": 76,
+        "inventoryId": "Helm",
+        "league": "奥杜尔秘符",
+        "name": "苦痛 真视",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "头盔",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "[Armour|护甲]",
+            "type": 16,
+            "values": [["249", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Evasion|闪避值]",
+            "type": 17,
+            "values": [["241", 1]]
+          }
+        ],
+        "rarity": "Rare",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["59", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Strength|力量]",
+            "type": 63,
+            "values": [["46", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Dexterity|敏捷]",
+            "type": 64,
+            "values": [["46", 0]]
+          }
+        ],
+        "socketedItems": [],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "rune"
+          }
+        ],
+        "typeLine": "海螺头盔",
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "真银咒符",
+        "descrText": "满足条件时自动使用。只有装备于腰带上时才会充能。可通过[Wells|水井]或击败怪物补充。",
+        "explicitMods": [
+          {
+            "description": "效果期间获得[Onslaught|猛攻]"
+          }
+        ],
+        "flavourText": [
+          "“处刑者挥起大刀之时，\r",
+          "最后一刻便永远定格。”\r",
+          "——被特赦两次的沃尔姆"
+        ],
+        "frameType": 3,
+        "frameTypeId": "Unique",
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ2hhcm1zL1VuaXF1ZXMvU2lsdmVyVW5pcXVlQ2hhcm0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/b1ede8589d/SilverUniqueCharm.png",
+        "id": "eq_03",
+        "identified": true,
+        "ilvl": 80,
+        "implicitMods": [
+          {
+            "description": "当你受到[Slow|减速]影响时使用"
+          }
+        ],
+        "inventoryId": "Flask",
+        "league": "奥杜尔秘符",
+        "name": "落刃时刻",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "艾兹麦 咒符",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 3,
+            "name": "持续 {0} 秒",
+            "values": [["3", 0]]
+          },
+          {
+            "displayMode": 3,
+            "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
+            "values": [["20", 0], ["40", 0]]
+          },
+          {
+            "displayMode": 3,
+            "name": "目前有 {0} 充能次数",
+            "values": [["40", 0]]
+          }
+        ],
+        "rarity": "Unique",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["10", 0]]
+          }
+        ],
+        "typeLine": "真银咒符",
+        "utilityMods": ["你的速度不受[Slow|减速]效果影响"],
+        "verified": false,
+        "w": 1,
+        "x": 4,
+        "y": 0
+      },
+      {
+        "baseType": "万用腰带",
+        "explicitMods": [
+          {
+            "description": "获得的[Charm|咒符]充能降低 6%"
+          },
+          {
+            "description": "使用的[Charm|咒符]充能提高 8%"
+          },
+          {
+            "description": "装备左边戒指获得的加成提高 20%"
+          },
+          {
+            "description": "装备右边戒指获得的加成提高 29%"
+          }
+        ],
+        "flavourText": ["众贤尝试地术，\r", "收获远超预想。"],
+        "frameType": 3,
+        "frameTypeId": "Unique",
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQmVsdHMvVW5pcXVlcy9XaWRvd21ha2VyIiwidyI6MiwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/394f71de07/Widowmaker.png",
+        "id": "eq_04",
+        "identified": true,
+        "ilvl": 81,
+        "implicitMods": [
+          {
+            "description": "具有 3 个[Charm|咒符]位"
+          },
+          {
+            "description": "20% 的[Flask|药剂]回复量立即生效"
+          }
+        ],
+        "inventoryId": "Belt",
+        "league": "奥杜尔秘符",
+        "name": "奇思妙想",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "腰带",
+            "type": 109,
+            "values": []
+          }
+        ],
+        "rarity": "Unique",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["55", 0]]
+          }
+        ],
+        "typeLine": "万用腰带",
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "符文钢缘节杖",
+        "explicitMods": [
+          {
+            "description": "附加 31 - 81 [Physical|物理]伤害"
+          },
+          {
+            "description": "+64 [Accuracy|命中]值"
+          },
+          {
+            "description": "[Stun|晕眩]持续时间提高 13%"
+          },
+          {
+            "description": "[Hit|击中]时使目标[Daze|恍惚]"
+          },
+          {
+            "description": "对[HeavyStun|重度晕眩]的敌人的[Melee|近战]伤害提高 47%"
+          }
+        ],
+        "flavourText": ["最初的猎巫人掌握了最重要的战术：\r", "绝不可让你的敌人获得片刻的安生。"],
+        "frameType": 14,
+        "frameTypeId": "RunicUnique",
+        "h": 4,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvV2VhcG9ucy9Ud29IYW5kV2VhcG9ucy9XYXJTdGF2ZXMvVW5pcXVlcy9OYXppcnNKdWRnZW1lbnQiLCJ3IjoyLCJoIjo0LCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/d993287a1d/NazirsJudgement.png",
+        "id": "eq_05",
+        "identified": true,
+        "ilvl": 67,
+        "inventoryId": "Weapon",
+        "league": "奥杜尔秘符",
+        "name": "纳吉尔的审判",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Quarterstaff|节杖]",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "[Quality|品质]",
+            "type": 6,
+            "values": [["+20%", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Physical|物理]伤害",
+            "type": 9,
+            "values": [["197-405", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Critical|暴击]率",
+            "type": 12,
+            "values": [["10.00%", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "每秒攻击次数",
+            "type": 13,
+            "values": [["1.40", 0]]
+          }
+        ],
+        "rarity": "Unique",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["40", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Dexterity|敏捷]",
+            "type": 64,
+            "values": [["56", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Intelligence|智慧]",
+            "type": 65,
+            "values": [["23", 0]]
+          }
+        ],
+        "runeMods": [
+          "[Physical|物理]伤害提高 36%",
+          "[ShamanOnlyMods|羁绊]： [ArmourBreak|护甲完全破损]效果提高 40%"
+        ],
+        "socketedItems": [
+          {
+            "baseType": "高级钢铁符文",
+            "bondedMods": [
+              "[ShamanOnlyMods|羁绊]：",
+              "[MartialWeapon|战斗武器]: [ArmourBreak|护甲完全破损]效果提高 20%",
+              "法杖或长杖: [Spell|法术][Critical|暴击]会[ArmourBreak|粉碎][Armour|护甲]，相当于造成[Physical|物理]伤害的 12%",
+              "护甲:",
+              "+20 生命上限",
+              "+20 魔力上限"
+            ],
+            "descrText": "放入武器或护甲的一个空的[Augment|增幅器]插槽中，即可将其效果应用于此物品。一旦放入插槽，无法再被移除，但可以被其他[Augment|增幅器]物品替换。",
+            "explicitMods": [
+              {
+                "description": "[MartialWeapon|战斗武器]: [Physical|物理]伤害提高 18%"
+              },
+              {
+                "description": "法杖或长杖: [Spell|法术]伤害提高 30%"
+              },
+              {
+                "description": "护甲: [Armour|护甲]、[Evasion|闪避]和[EnergyShield|能量护盾]提高 18%"
+              }
+            ],
+            "frameType": 5,
+            "frameTypeId": "Currency",
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvRW5oYW5jZVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/6b729ab5a0/EnhanceRuneTier2.png",
+            "id": "eq_05_sock_01",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "maxStackSize": 10,
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "堆叠数量",
+                "type": 32,
+                "values": [["1/10", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "[Rune|符文]",
+                "values": []
+              }
+            ],
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "等级",
+                "type": 62,
+                "values": [["30", 0]]
+              }
+            ],
+            "socket": 0,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png",
+            "stackSize": 1,
+            "typeLine": "高级钢铁符文",
+            "verified": false,
+            "w": 1
+          },
+          {
+            "baseType": "高级钢铁符文",
+            "bondedMods": [
+              "[ShamanOnlyMods|羁绊]：",
+              "[MartialWeapon|战斗武器]: [ArmourBreak|护甲完全破损]效果提高 20%",
+              "法杖或长杖: [Spell|法术][Critical|暴击]会[ArmourBreak|粉碎][Armour|护甲]，相当于造成[Physical|物理]伤害的 12%",
+              "护甲:",
+              "+20 生命上限",
+              "+20 魔力上限"
+            ],
+            "descrText": "放入武器或护甲的一个空的[Augment|增幅器]插槽中，即可将其效果应用于此物品。一旦放入插槽，无法再被移除，但可以被其他[Augment|增幅器]物品替换。",
+            "explicitMods": [
+              {
+                "description": "[MartialWeapon|战斗武器]: [Physical|物理]伤害提高 18%"
+              },
+              {
+                "description": "法杖或长杖: [Spell|法术]伤害提高 30%"
+              },
+              {
+                "description": "护甲: [Armour|护甲]、[Evasion|闪避]和[EnergyShield|能量护盾]提高 18%"
+              }
+            ],
+            "frameType": 5,
+            "frameTypeId": "Currency",
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvRW5oYW5jZVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/6b729ab5a0/EnhanceRuneTier2.png",
+            "id": "eq_05_sock_02",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "maxStackSize": 10,
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "堆叠数量",
+                "type": 32,
+                "values": [["1/10", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "[Rune|符文]",
+                "values": []
+              }
+            ],
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "等级",
+                "type": 62,
+                "values": [["30", 0]]
+              }
+            ],
+            "socket": 1,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png",
+            "stackSize": 1,
+            "typeLine": "高级钢铁符文",
+            "verified": false,
+            "w": 1
+          }
+        ],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "rune"
+          },
+          {
+            "group": 1,
+            "type": "rune"
+          }
+        ],
+        "typeLine": "符文钢缘节杖",
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "海玉项链",
+        "explicitMods": [
+          {
+            "description": "+86 [EnergyShield|能量护盾]上限"
+          },
+          {
+            "description": "+162 魔力上限"
+          },
+          {
+            "description": "魔力上限提高 3%"
+          },
+          {
+            "description": "所有[Melee|近战]技能等级 +3"
+          },
+          {
+            "description": "[Critical|暴击]率提高 27%"
+          },
+          {
+            "description": "生命每秒再生 30.5"
+          }
+        ],
+        "frameType": 2,
+        "frameTypeId": "Rare",
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQW11bGV0cy9CYXNldHlwZXMvTGFwaXNBbXVsZXQiLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/572eeaf30b/LapisAmulet.png",
+        "id": "eq_06",
+        "identified": true,
+        "ilvl": 81,
+        "implicitMods": [
+          {
+            "description": "+12 [Intelligence|智慧]"
+          }
+        ],
+        "inventoryId": "Amulet",
+        "league": "奥杜尔秘符",
+        "name": "心灵 安魂符",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "项链",
+            "type": 109,
+            "values": []
+          }
+        ],
+        "rarity": "Rare",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["64", 0]]
+          }
+        ],
+        "typeLine": "海玉项链",
+        "verified": false,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "终极魔力药剂",
+        "descrText": "点击右键以喝下药剂。只有装备于腰带上时才会充能。可通过[Wells|水井]或击败怪物补充。",
+        "explicitMods": [
+          {
+            "description": "回复速度提高 44%"
+          },
+          {
+            "description": "充能次数提高 38%"
+          }
+        ],
+        "frameType": 1,
+        "frameTypeId": "Magic",
+        "h": 2,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzksMTQseyJmIjoiMkRJdGVtcy9GbGFza3MvQmFzZXR5cGVzL0ZsYXNrTWFuYTA5IiwidyI6MSwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiIsImxldmVsIjoxfV0/ff9d3e75d9/FlaskMana09.png",
+        "id": "eq_07",
+        "identified": true,
+        "ilvl": 65,
+        "inventoryId": "Flask",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Flask|药剂]",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 3,
+            "name": "{1} 秒内回复 {0} 魔力",
+            "values": [["310", 0], ["2.10", 1]]
+          },
+          {
+            "displayMode": 3,
+            "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
+            "values": [["10", 0], ["103", 1]]
+          },
+          {
+            "displayMode": 3,
+            "name": "目前有 {0} 充能次数",
+            "values": [["103", 0]]
+          }
+        ],
+        "rarity": "Magic",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["60", 0]]
+          }
+        ],
+        "typeLine": "浓稠的 丰富之 终极魔力药剂",
+        "verified": false,
+        "w": 1,
+        "x": 1,
+        "y": 0
+      },
+      {
+        "baseType": "石拳",
+        "explicitMods": [
+          {
+            "description": "每有一级玩家等级，+1 [Evasion|闪避]值"
+          },
+          {
+            "description": "每有一级玩家等级，+1 [EnergyShield|能量护盾]上限"
+          },
+          {
+            "description": "[LowLife|低血]时受到的伤害总降 8%"
+          },
+          {
+            "description": "[Attack|攻击]速度提高 18%"
+          },
+          {
+            "description": "不能偷取魔力"
+          },
+          {
+            "description": "当你[Presence|在场]时，[Allies|友军]造成[Hit|击中]时有 8% 的几率获得[Charges|耐力能量球]"
+          },
+          {
+            "description": "当你[Presence|在场]时，[Allies|友军]造成[Hit|击中]时有 6% 的几率获得[Charges|狂怒能量球]"
+          },
+          {
+            "description": "当你[Presence|在场]时，[Allies|友军]造成[Hit|击中]时有 7% 的几率获得[Charges|暴击能量球]"
+          }
+        ],
+        "frameType": 3,
+        "frameTypeId": "Unique",
+        "h": 2,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9HbG92ZXMvVW5pcXVlcy9Mb2NodG9uaWFsQ2FyZXNzIiwidyI6MiwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/3136a23eaa/LochtonialCaress.png",
+        "id": "eq_08",
+        "identified": true,
+        "ilvl": 81,
+        "implicitMods": [
+          {
+            "description": "每有一级玩家等级，+3 [Evasion|闪避]值"
+          },
+          {
+            "description": "每有一级玩家等级，+1 [EnergyShield|能量护盾]上限"
+          }
+        ],
+        "inventoryId": "Gloves",
+        "league": "奥杜尔秘符",
+        "name": "意识之缘",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "手套",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "[Evasion|闪避值]",
+            "type": 17,
+            "values": [["316", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[EnergyShield|能量护盾]",
+            "type": 18,
+            "values": [["158", 1]]
+          }
+        ],
+        "rarity": "Unique",
+        "realm": "poe2",
+        "typeLine": "石拳",
+        "unmodifiable": true,
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "终极生命药剂",
+        "descrText": "点击右键以喝下药剂。只有装备于腰带上时才会充能。可通过[Wells|水井]或击败怪物补充。",
+        "explicitMods": [
+          {
+            "description": "立即回复24% 回复量"
+          },
+          {
+            "description": "击败敌人时有 32% 的几率获得一个[Charges|能量球]"
+          }
+        ],
+        "frameType": 1,
+        "frameTypeId": "Magic",
+        "h": 2,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzksMTQseyJmIjoiMkRJdGVtcy9GbGFza3MvQmFzZXR5cGVzL0ZsYXNrTGlmZTA5IiwidyI6MSwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiIsImxldmVsIjoxfV0/8ed5f669f0/FlaskLife09.png",
+        "id": "eq_09",
+        "identified": true,
+        "ilvl": 70,
+        "inventoryId": "Flask",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Flask|药剂]",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 3,
+            "name": "{1} 秒内回复 {0} 生命",
+            "values": [["920", 0], ["3", 0]]
+          },
+          {
+            "displayMode": 3,
+            "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
+            "values": [["10", 0], ["75", 0]]
+          },
+          {
+            "displayMode": 3,
+            "name": "目前有 {0} 充能次数",
+            "values": [["75", 0]]
+          }
+        ],
+        "rarity": "Magic",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["60", 0]]
+          }
+        ],
+        "typeLine": "沸熔的 手术之 终极生命药剂",
+        "verified": false,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "黄玉咒符",
+        "descrText": "满足条件时自动使用。只有装备于腰带上时才会充能。可通过[Wells|水井]或击败怪物补充。",
+        "explicitMods": [
+          {
+            "description": "获得的充能提高 33%"
+          },
+          {
+            "description": "使用时给予一个[Charges|狂怒球]"
+          }
+        ],
+        "flavourText": [
+          "海涛汹汹，天雷滚滚，双舸竞斗冲。\r",
+          "电闪破黑云，刀光映斧影，唯见寒笑森森。"
+        ],
+        "frameType": 3,
+        "frameTypeId": "Unique",
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ2hhcm1zL1VuaXF1ZXMvVG9wYXpVbmlxdWVDaGFybSIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/f4956985b3/TopazUniqueCharm.png",
+        "id": "eq_10",
+        "identified": true,
+        "ilvl": 71,
+        "implicitMods": [
+          {
+            "description": "当你受到[Hit|击中][Lightning|闪电]伤害时使用"
+          }
+        ],
+        "inventoryId": "Flask",
+        "league": "奥杜尔秘符",
+        "name": "瓦拉克怒吼",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "咒符",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 3,
+            "name": "持续 {0} 秒",
+            "values": [["4", 0]]
+          },
+          {
+            "displayMode": 3,
+            "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
+            "values": [["20", 0], ["40", 0]]
+          },
+          {
+            "displayMode": 3,
+            "name": "目前有 {0} 充能次数",
+            "values": [["40", 0]]
+          }
+        ],
+        "rarity": "Unique",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["5", 0]]
+          }
+        ],
+        "typeLine": "黄玉咒符",
+        "utilityMods": ["[Resistances|闪电抗性] +25%"],
+        "verified": false,
+        "w": 1,
+        "x": 3,
+        "y": 0
+      },
+      {
+        "baseType": "蓝玉戒指",
+        "explicitMods": [
+          {
+            "description": "[Attack|攻击]附加 7 - 20 [Physical|物理]伤害"
+          },
+          {
+            "description": "+114 点[Evasion|闪避]值"
+          },
+          {
+            "description": "+31 生命上限"
+          },
+          {
+            "description": "[Resistances|冰霜抗性] +34%"
+          },
+          {
+            "description": "[Resistances|混沌抗性] +21%"
+          },
+          {
+            "description": "每击败一名敌人获得 5 点魔力"
+          }
+        ],
+        "frameType": 2,
+        "frameTypeId": "Rare",
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvUmluZ3MvQmFzZXR5cGVzL1NhcHBoaXJlUmluZyIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/14608c24b1/SapphireRing.png",
+        "id": "eq_11",
+        "identified": true,
+        "ilvl": 81,
+        "implicitMods": [
+          {
+            "description": "[Resistances|冰霜抗性] +26%"
+          }
+        ],
+        "inventoryId": "Ring2",
+        "league": "奥杜尔秘符",
+        "name": "奇术 弯环",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "戒指",
+            "type": 109,
+            "values": []
+          }
+        ],
+        "rarity": "Rare",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["54", 0]]
+          }
+        ],
+        "typeLine": "蓝玉戒指",
+        "verified": false,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "蓝玉戒指",
+        "explicitMods": [
+          {
+            "description": "[Attack|攻击]附加 6 - 15 [Physical|物理]伤害"
+          },
+          {
+            "description": "[Attack|攻击]附加 1 - 47 基础[Lightning|闪电]伤害"
+          },
+          {
+            "description": "+159 点[Evasion|闪避]值"
+          },
+          {
+            "description": "+5 全[Attributes|属性]"
+          },
+          {
+            "description": "[Resistances|火焰抗性] +19%"
+          },
+          {
+            "description": "[Resistances|火焰抗性] +34%",
+            "flags": {
+              "crafted": true
+            }
+          }
+        ],
+        "frameType": 2,
+        "frameTypeId": "Rare",
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvUmluZ3MvQmFzZXR5cGVzL1NhcHBoaXJlUmluZyIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/14608c24b1/SapphireRing.png",
+        "id": "eq_12",
+        "identified": true,
+        "ilvl": 77,
+        "implicitMods": [
+          {
+            "description": "[Resistances|冰霜抗性] +28%"
+          }
+        ],
+        "inventoryId": "Ring",
+        "league": "奥杜尔秘符",
+        "name": "灵漩 螺旋",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "戒指",
+            "type": 109,
+            "values": []
+          }
+        ],
+        "rarity": "Rare",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["48", 0]]
+          }
+        ],
+        "typeLine": "蓝玉戒指",
+        "verified": false,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "凶恶魔符",
+        "explicitMods": [
+          {
+            "description": "[Physical|物理]伤害提高 111%"
+          },
+          {
+            "description": "[Attack|攻击]速度提高 8%"
+          },
+          {
+            "description": "+13 全[Attributes|属性]"
+          },
+          {
+            "description": "[Presence|在场]范围降低 40%"
+          },
+          {
+            "description": "当你[Shapeshift|变形]成动物形态时，从[Presence|在场]的每\n敌人处随机复制一个[MonsterModifiers|词缀]\n该类词缀在 30 秒后或在你再次[Shapeshift|变形]时消失"
+          }
+        ],
+        "flavourText": [
+          "昔日，阿扎卡部落的女巫们掌握了\r",
+          "驾驭鲜活命能流的方法，\r",
+          "以此与敌人进行“合作”——强制合作。"
+        ],
+        "frameType": 3,
+        "frameTypeId": "Unique",
+        "h": 2,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvT2ZmaGFuZC9UYWxpc21hbnMvVW5pcXVlcy9UaGVTa2luVGhpZWYiLCJ3IjoyLCJoIjoyLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/7209883e7c/TheSkinThief.png",
+        "id": "eq_13",
+        "identified": true,
+        "ilvl": 80,
+        "inventoryId": "Weapon2",
+        "league": "奥杜尔秘符",
+        "mutated": true,
+        "name": "血肉傀儡",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Talisman|魔符]",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "[Physical|物理]伤害",
+            "type": 9,
+            "values": [["91-150", 1]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Critical|暴击]率",
+            "type": 12,
+            "values": [["8.00%", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "每秒攻击次数",
+            "type": 13,
+            "values": [["1.35", 1]]
+          }
+        ],
+        "rarity": "Unique",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["40", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Strength|力量]",
+            "type": 63,
+            "values": [["47", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Intelligence|智慧]",
+            "type": 65,
+            "values": [["34", 0]]
+          }
+        ],
+        "typeLine": "凶恶魔符",
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "符文坚城壁垒战靴",
+        "explicitMods": [
+          {
+            "description": "移动速度提高 30%"
+          },
+          {
+            "description": "+122 生命上限"
+          },
+          {
+            "description": "+88 魔力上限"
+          },
+          {
+            "description": "[Resistances|火焰抗性] +20%"
+          },
+          {
+            "description": "[Resistances|闪电抗性] +19%"
+          },
+          {
+            "description": "你被[Chill|冰缓]的持续时间降低 41%"
+          }
+        ],
+        "frameType": 13,
+        "frameTypeId": "RunicRare",
+        "h": 2,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9Cb290cy9CYXNldHlwZXMvQm9vdHNTdHJEZXgwMyIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/b0dd26050c/BootsStrDex03.png",
+        "id": "eq_14",
+        "identified": true,
+        "ilvl": 70,
+        "inventoryId": "Boots",
+        "league": "奥杜尔秘符",
+        "name": "日象 套靴",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "鞋子",
+            "type": 109,
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "[Armour|护甲]",
+            "type": 16,
+            "values": [["118", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Evasion|闪避值]",
+            "type": 17,
+            "values": [["107", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "[Ward|符文结界]",
+            "type": 54,
+            "values": [["39", 0]]
+          }
+        ],
+        "rarity": "Rare",
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["59", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Strength|力量]",
+            "type": 63,
+            "values": [["44", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Dexterity|敏捷]",
+            "type": 64,
+            "values": [["44", 0]]
+          }
+        ],
+        "runeMods": [
+          "[Resistances|闪电抗性] +18%",
+          "[ShamanOnlyMods|羁绊]： +20 生命上限",
+          "[ShamanOnlyMods|羁绊]： +20 魔力上限"
+        ],
+        "socketedItems": [
+          {
+            "baseType": "高级风暴符文",
+            "bondedMods": [
+              "[ShamanOnlyMods|羁绊]：",
+              "[MartialWeapon|战斗武器]: 你造成的[Shock|感电][BuffMagnitude|强度]提高 30%",
+              "法杖或长杖: 你造成的[Shock|感电][BuffMagnitude|强度]提高 30%",
+              "护甲:",
+              "+20 生命上限",
+              "+20 魔力上限"
+            ],
+            "descrText": "放入武器或护甲的一个空的[Augment|增幅器]插槽中，即可将其效果应用于此物品。一旦放入插槽，无法再被移除，但可以被其他[Augment|增幅器]物品替换。",
+            "explicitMods": [
+              {
+                "description": "[MartialWeapon|战斗武器]: 附加 1 - 30 [Lightning|闪电]伤害"
+              },
+              {
+                "description": "法杖或长杖: [Gain|获得]相当于伤害 10% 的额外[Lightning|闪电]伤害"
+              },
+              {
+                "description": "护甲: [Resistances|闪电抗性] +18%"
+              }
+            ],
+            "frameType": 5,
+            "frameTypeId": "Currency",
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvTGlnaHRuaW5nUnVuZVRpZXIyIiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/f012a6530b/LightningRuneTier2.png",
+            "id": "eq_14_sock_01",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "maxStackSize": 10,
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "堆叠数量",
+                "type": 32,
+                "values": [["1/10", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "[Rune|符文]",
+                "values": []
+              }
+            ],
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "等级",
+                "type": 62,
+                "values": [["30", 0]]
+              }
+            ],
+            "socket": 0,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png",
+            "stackSize": 1,
+            "typeLine": "高级风暴符文",
+            "verified": false,
+            "w": 1
+          }
+        ],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "rune"
+          }
+        ],
+        "typeLine": "符文坚城壁垒战靴",
+        "verified": false,
+        "w": 2,
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "talentTree": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "talent_tree": {
+      "hashes": [
+        326, 535, 722, 1420, 1739, 2113, 3336, 4157, 4346, 5163, 7054, 7294, 8246, 8569, 9185,
+        10364, 11598, 11604, 12253, 13407, 13419, 13724, 14262, 14267, 14958, 15775, 15975, 16705,
+        17088, 17548, 19370, 20024, 20236, 20677, 21336, 21945, 23040, 26572, 26726, 27513, 27910,
+        29408, 30615, 30808, 31765, 31888, 31950, 32183, 32763, 34081, 34168, 34300, 34621, 36085,
+        36231, 36643, 36931, 37026, 37250, 37548, 37604, 37691, 38342, 38493, 38537, 38541, 38676,
+        39307, 39369, 39595, 40760, 41017, 42750, 42857, 44223, 44516, 45012, 47009, 47177, 47514,
+        48103, 48198, 48773, 49220, 49996, 51546, 51741, 52295, 52695, 53938, 54983, 55088, 55621,
+        56045, 56453, 57204, 57230, 57821, 58329, 60107, 60138, 61196, 61601, 61718, 61834, 62984,
+        65204
+      ],
+      "jewel_data": {
+        "5": {
+          "type": "JewelDiamond"
+        }
+      },
+      "quest_stats": [
+        "+20 生命上限",
+        "生命上限提高 5%",
+        "魔力上限提高 5%",
+        "+100 [Spirit|精魂]",
+        "[Resistances|火焰抗性] +15%",
+        "[Resistances|冰霜抗性] +15%",
+        "[Resistances|闪电抗性] +15%",
+        "[Flask|药剂]的生命回复提高 30%",
+        "全局[Armour|护甲]，[Evasion|闪避]与[EnergyShield|能量护盾]提高 30%",
+        "[AilmentThreshold|元素异常状态阈值]提高 30%",
+        "42 个[BrokenFace|毁面首领]"
+      ],
+      "skill_overrides": {
+        "11604": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "12253": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "14262": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "14267": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "15775": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "16705": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "17088": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "30808": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "31765": {
+          "grantedDexterity": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusdexterity.png",
+          "id": "generic_attribute_dexterity",
+          "name": "敏捷",
+          "stats": ["+5 [Dexterity|敏捷]"]
+        },
+        "31950": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "32183": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "41017": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "47177": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "48773": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "49996": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "51741": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "56045": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "57821": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "58329": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "61196": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "722": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        },
+        "8569": {
+          "grantedStrength": 5,
+          "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
+          "id": "generic_attribute_strength",
+          "name": "力量",
+          "stats": ["+5 [Strength|力量]"]
+        }
+      },
+      "specialisations": {}
+    }
+  },
+  "jewels": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "jewel_data": "[{\"socket_id\": \"PassiveJewel_5\", \"socket_name\": \"珠宝插槽5\", \"jewel\": {\"id\": \"jewel_01\", \"display_name\": \"泉井之心\", \"name\": \"宝钻\", \"rarity\": 3, \"icon\": \"https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvSmV3ZWxzL1VuaXF1ZXMvQXBvc3RhdGVzSGVhcnQiLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/cc73484d32/ApostatesHeart.png\", \"level\": 81, \"mod_descriptions\": [{\"type\": 2, \"values\": [\"[Gain|获得]相当于伤害 10% 的额外[Fire|火焰]伤害\"]}, {\"type\": 2, \"values\": [\"[Critical|暴击]率提高 7%\"]}, {\"type\": 2, \"values\": [\"[Gain|获得]相当于伤害 11% 的额外[Chaos|混沌]伤害\"]}, {\"type\": 2, \"values\": [\"[CooldownRecovery|冷却回复速度]提高 3%\"]}]}}]"
+  },
+  "skills": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "skills": [
+      {
+        "baseType": "虚空魅影",
+        "descrText": "在技能面板中将一个或多个技能宝石放入非凡宝石的插槽中。镶嵌的技能将会整合到非凡宝石的效果中。",
+        "frameType": 4,
+        "frameTypeId": "Gem",
+        "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTWFydGlhbEFydGlzdE1hbnRyYW9mSWxsdXNpb25zU2tpbGwiLCJyZWFsbSI6InBvZTIifV0/985f50f2d5/MartialArtistMantraofIllusionsSkill.png",
+        "gemSockets": ["W", "W", "W", "W"],
+        "gemTabs": [
+          {
+            "name": null,
+            "pages": [
+              {
+                "skillName": "虚空魅影",
+                "stats": [
+                  "画像可以在你 6 米范围内创造",
+                  "创造画像花费 80% 的镶嵌技能消耗",
+                  "消耗一个[Charges|暴击能量球]创造 2 个额外影像"
+                ]
+              }
+            ]
+          },
+          {
+            "name": null,
+            "pages": [
+              {
+                "properties": [],
+                "skillName": "",
+                "stats": [
+                  "镶嵌技能无法消耗[Charges|能量球]",
+                  "镶嵌的技能[Attack|攻击]速度总降 30%",
+                  "镶嵌的技能造成的伤害总降 15%"
+                ]
+              }
+            ]
+          }
+        ],
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvQmxhbmtHZW0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/250ec3ed08/BlankGem.png",
+        "id": "skill_01",
+        "identified": true,
+        "ilvl": 0,
+        "inventoryId": "AscendancySkills",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Attack|攻击], [Melee|近战], [Sustained|持续性技能], [Channelling|吟唱], [Meta|非凡]",
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 5,
+            "values": [["18", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "攻击速度",
+            "values": [["70% 基础", 0]]
+          }
+        ],
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["78", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "suffix": "(宝石)",
+            "type": 62,
+            "values": [["58", 0]]
+          }
+        ],
+        "secDescrText": "[Channelling|持续吟唱]以在目标位置附近创造出你星界自我的短暂影像。影像会执行一次已镶嵌的[Melee|近战][Attack|攻击]技能，随后消失，若可能，会优先攻击距离最近的敌人。影像无法施放[Channelling|持续吟唱]技能或具有[Conditional|条件]的技能。消耗一个[Charges|暴击球]可创造额外的影像。",
+        "socketedItems": [
+          {
+            "baseType": "旋风击",
+            "descrText": "可在技能面板中管理技能。",
+            "frameType": 4,
+            "frameTypeId": "Gem",
+            "gemBackground": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9TbWFydEhvdmVyL0dlbUhvdmVySW1hZ2UvR2VtSG92ZXJJbWFnZVdoaXJsaW5nQXNzYXVsdCIsInJlYWxtIjoicG9lMiJ9XQ/19130ffe96/GemHoverImageWhirlingAssault.png",
+            "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTW9ua1doaXJsaW5nQXNzYXVsdCIsInJlYWxtIjoicG9lMiJ9XQ/6808d9821b/MonkWhirlingAssault.png",
+            "gemSockets": ["W", "W"],
+            "gemTabs": [
+              {
+                "name": "旋风击",
+                "pages": [
+                  {
+                    "skillName": "旋风击",
+                    "stats": [
+                      "[TotalPlus|总][Attack|攻击]时间 +1 秒",
+                      "+1.4 米[Melee|近战][Strike|打击]范围",
+                      "效果区域总增 14%"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvV2hpcmxpbmdBc3NhdWx0U2tpbGxHZW0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/d01afe4f99/WhirlingAssaultSkillGem.png",
+            "id": "skill_01_sup_01",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "[Attack|攻击], [AoESkill|效果区域], [Melee|近战], [Strike|打击]",
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "等级",
+                "type": 5,
+                "values": [["14", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "消耗",
+                "values": [["77 点魔力", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "攻击速度",
+                "values": [["85% 基础", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "攻击伤害",
+                "values": [["106%", 0]]
+              }
+            ],
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "等级",
+                "type": 62,
+                "values": [["58", 0]]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Dexterity|敏捷]",
+                "type": 64,
+                "values": [["57", 0]]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|智慧]",
+                "type": 65,
+                "values": [["57", 0]]
+              }
+            ],
+            "secDescrText": "向前推进并以回旋攻势[Strike|打击]周围的敌人。",
+            "socket": 0,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9JdGVtc0FjdGl2ZVNvY2tldGVkV2hpdGUiLCJyZWFsbSI6InBvZTIifV0/f9fe504050/ItemsActiveSocketedWhite.png",
+            "socketedItems": [],
+            "sockets": [
+              {
+                "group": 0,
+                "type": "gem"
+              },
+              {
+                "group": 1,
+                "type": "gem"
+              }
+            ],
+            "support": false,
+            "typeLine": "旋风击",
+            "verified": false,
+            "w": 1,
+            "weaponRequirements": [
+              {
+                "displayMode": 0,
+                "name": "",
+                "type": 96,
+                "values": [["[Quarterstaff|节杖]", 0]]
+              }
+            ]
+          },
+          {
+            "baseType": "沉重挥舞",
+            "descrText": "在技能面板中放入一个技能的辅助宝石插槽，使技能获得该效果。无法在一个技能中镶嵌多个相同类别的辅助宝石。",
+            "frameType": 4,
+            "frameTypeId": "Gem",
+            "gemTabs": [
+              {
+                "name": "辅助",
+                "pages": [
+                  {
+                    "skillName": "",
+                    "stats": [
+                      "被辅助技能的[Melee|近战][Physical|物理]伤害总增 35%",
+                      "被辅助技能的[Attack|攻击]速度总降 10%"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvTmV3U3VwcG9ydC9NZWxlZVBoeXNpY2FsRGFtYWdlU3VwcG9ydEdlbSIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/7e83346769/MeleePhysicalDamageSupportGem.png",
+            "id": "skill_01_sup_02",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "[SupportGem|辅助], [Attack|攻击], [Melee|近战], [Physical|物理]",
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[SupportGemCategory|类别]",
+                "values": [["沉重挥舞", 0]]
+              }
+            ],
+            "realm": "poe2",
+            "secDescrText": "辅助[Melee|近战][Attack|攻击]，以[Attack|攻击]速度为代价，提高[Physical|物理]伤害。",
+            "socket": 1,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9JdGVtc1N1cHBvcnRTb2NrZXRlZFdoaXRlIiwicmVhbG0iOiJwb2UyIn1d/7815336083/ItemsSupportSocketedWhite.png",
+            "support": true,
+            "supportGemRequirements": [
+              {
+                "displayMode": 0,
+                "name": "+5 [Strength|力量]",
+                "type": 63,
+                "values": [["(5)", 0]]
+              }
+            ],
+            "typeLine": "沉重挥舞",
+            "verified": false,
+            "w": 1
+          },
+          {
+            "baseType": "范围扩大 II",
+            "descrText": "在技能面板中放入一个技能的辅助宝石插槽，使技能获得该效果。无法在一个技能中镶嵌多个相同类别的辅助宝石。",
+            "frameType": 4,
+            "frameTypeId": "Gem",
+            "gemTabs": [
+              {
+                "name": "辅助",
+                "pages": [
+                  {
+                    "skillName": "",
+                    "stats": ["被辅助技能的效果范围提高 45%"]
+                  }
+                ]
+              }
+            ],
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvTmV3U3VwcG9ydC9JbmNyZWFzZWRBcmVhT2ZFZmZlY3RTdXBwb3J0R2VtIiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/a6082d5155/IncreasedAreaOfEffectSupportGem.png",
+            "iconTierText": "II",
+            "id": "skill_01_sup_03",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "[SupportGem|辅助], [AoESkill|效果区域]",
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[SupportGemCategory|类别]",
+                "values": [["效果区域扩大", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "消耗加成",
+                "values": [["130%", 0]]
+              }
+            ],
+            "realm": "poe2",
+            "secDescrText": "辅助任意有范围效果的技能，使范围扩大。",
+            "socket": 2,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9JdGVtc1N1cHBvcnRTb2NrZXRlZFdoaXRlIiwicmVhbG0iOiJwb2UyIn1d/7815336083/ItemsSupportSocketedWhite.png",
+            "support": true,
+            "supportGemRequirements": [
+              {
+                "displayMode": 0,
+                "name": "+5 [Intelligence|智慧]",
+                "type": 65,
+                "values": [["(5)", 0]]
+              }
+            ],
+            "typeLine": "范围扩大 II",
+            "verified": false,
+            "w": 1
+          },
+          {
+            "baseType": "流血 III",
+            "descrText": "在技能面板中放入一个技能的辅助宝石插槽，使技能获得该效果。无法在一个技能中镶嵌多个相同类别的辅助宝石。",
+            "frameType": 4,
+            "frameTypeId": "Gem",
+            "gemTabs": [
+              {
+                "name": "辅助",
+                "pages": [
+                  {
+                    "skillName": "",
+                    "stats": ["被辅助技能有 100% 的几率造成[Bleeding|流血]"]
+                  }
+                ]
+              }
+            ],
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvTmV3U3VwcG9ydC9DaGFuY2VUb0JsZWVkU3VwcG9ydEdlbSIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/ad7ca3304c/ChanceToBleedSupportGem.png",
+            "iconTierText": "III",
+            "id": "skill_01_sup_04",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "[SupportGem|辅助], [Physical|物理]",
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[SupportGemCategory|类别]",
+                "values": [["流血", 0]]
+              }
+            ],
+            "realm": "poe2",
+            "secDescrText": "辅助任意[Hit|击中]敌人的技能，使其施加[Bleeding|流血]。",
+            "socket": 3,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9JdGVtc1N1cHBvcnRTb2NrZXRlZFdoaXRlIiwicmVhbG0iOiJwb2UyIn1d/7815336083/ItemsSupportSocketedWhite.png",
+            "support": true,
+            "supportGemRequirements": [
+              {
+                "displayMode": 0,
+                "name": "+5 [Strength|力量]",
+                "type": 63,
+                "values": [["(5)", 0]]
+              }
+            ],
+            "typeLine": "流血 III",
+            "verified": false,
+            "w": 1
+          }
+        ],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "gem"
+          },
+          {
+            "group": 1,
+            "type": "gem"
+          },
+          {
+            "group": 2,
+            "type": "gem"
+          },
+          {
+            "group": 3,
+            "type": "gem"
+          }
+        ],
+        "support": false,
+        "typeLine": "虚空魅影",
+        "verified": false,
+        "w": 1,
+        "weaponRequirements": [
+          {
+            "displayMode": 0,
+            "name": "",
+            "type": 96,
+            "values": [["任何近战[MartialWeapon|战斗武器]", 0]]
+          }
+        ],
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "虚空钟灵",
+        "descrText": "可在技能面板中管理技能。",
+        "frameType": 4,
+        "frameTypeId": "Gem",
+        "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTWFydGlhbEFydGlzdFNwZWN0cmFsQmVsbFNraWxsIiwicmVhbG0iOiJwb2UyIn1d/f7cbe7917d/MartialArtistSpectralBellSkill.png",
+        "gemSockets": ["W", "W", "W", "W"],
+        "gemTabs": [
+          {
+            "name": "铃铛",
+            "pages": [
+              {
+                "skillName": "铃铛",
+                "stats": [
+                  "风雷钟在受到 1 次额外[Hit|击中]后被摧毁",
+                  "在你 3 米范围内生成钟",
+                  "每 2.15 秒出现一个钟",
+                  "钟的持续时间为 21 秒",
+                  "修正冷却回复速度的词缀也作用于\n钟出现的频率",
+                  "钟激活[Limit|上限] 3 个"
+                ]
+              },
+              {
+                "properties": [
+                  {
+                    "displayMode": 0,
+                    "name": "攻击伤害",
+                    "values": [["222%", 0]]
+                  }
+                ],
+                "skillName": "震波",
+                "stats": [
+                  "风雷钟在受到 1 次额外[Hit|击中]后被摧毁",
+                  "无法造成[Stun|晕眩]积蓄值",
+                  "震波范围为 2.3 米"
+                ]
+              }
+            ]
+          }
+        ],
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvQmxhbmtHZW0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/250ec3ed08/BlankGem.png",
+        "id": "skill_02",
+        "identified": true,
+        "ilvl": 0,
+        "inventoryId": "AscendancySkills",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Attack|攻击], [Buff|增益], [Persistent|永久性], [AoESkill|效果区域], [DurationSkill|持续时间]",
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 5,
+            "values": [["18", 0]]
+          }
+        ],
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["78", 0]]
+          }
+        ],
+        "secDescrText": "激活时，灵体铃铛会定期出现在你附近。你的[Hit|击中]会立即摧毁铃铛，产生一道冲击波，对附近敌人造成伤害，并对[PrimedStun|可被晕眩]的敌人造成[HeavyStun|重度晕眩]。铃铛本身始终处于[PrimedStun|可被晕眩]的状态，并且可被[CullingStrike|终结]，且对它们的[Hit|击中]总是[Critical|暴击]。",
+        "socketedItems": [
+          {
+            "baseType": "冷却回复 II",
+            "descrText": "在技能面板中放入一个技能的辅助宝石插槽，使技能获得该效果。无法在一个技能中镶嵌多个相同类别的辅助宝石。",
+            "frameType": 4,
+            "frameTypeId": "Gem",
+            "gemTabs": [
+              {
+                "name": "辅助",
+                "pages": [
+                  {
+                    "skillName": "",
+                    "stats": ["被辅助技能的冷却回复速度提高 30%"]
+                  }
+                ]
+              }
+            ],
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvTmV3U3VwcG9ydC9Db29sZG93blJlZHVjdGlvblN1cHBvcnRHZW0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/aeed090552/CooldownReductionSupportGem.png",
+            "id": "skill_02_sup_01",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "[SupportGem|辅助]",
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[SupportGemCategory|类别]",
+                "values": [["冷却回复", 0]]
+              },
+              {
+                "displayMode": 0,
+                "name": "消耗加成",
+                "values": [["130%", 0]]
+              }
+            ],
+            "realm": "poe2",
+            "secDescrText": "辅助有冷却时间的技能，加快[CooldownRecovery|冷却回复]速度。不能调整召唤生物技能。",
+            "socket": 0,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9JdGVtc1N1cHBvcnRTb2NrZXRlZFdoaXRlIiwicmVhbG0iOiJwb2UyIn1d/7815336083/ItemsSupportSocketedWhite.png",
+            "support": true,
+            "supportGemRequirements": [
+              {
+                "displayMode": 0,
+                "name": "+5 [Dexterity|敏捷]",
+                "type": 64,
+                "values": [["(5)", 0]]
+              }
+            ],
+            "typeLine": "冷却回复 II",
+            "verified": false,
+            "w": 1
+          },
+          {
+            "baseType": "护甲破损 III",
+            "descrText": "在技能面板中放入一个技能的辅助宝石插槽，使技能获得该效果。无法在一个技能中镶嵌多个相同类别的辅助宝石。",
+            "frameType": 4,
+            "frameTypeId": "Gem",
+            "gemTabs": [
+              {
+                "name": "辅助",
+                "pages": [
+                  {
+                    "skillName": "",
+                    "stats": [
+                      "被辅助技能[ArmourBreak|粉碎护甲]，相当于造成[Physical|物理伤害]的 20%",
+                      "被辅助技能使敌人的[Armour|护甲][ArmourBreak|完全破损]时有 20% 的几率获得一个[Charges|耐力球]"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "h": 1,
+            "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvTmV3U3VwcG9ydC9Bcm1vdXJCcmVha1N1cHBvcnRHZW0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ba4518c466/ArmourBreakSupportGem.png",
+            "iconTierText": "III",
+            "id": "skill_02_sup_02",
+            "identified": true,
+            "ilvl": 0,
+            "league": "奥杜尔秘符",
+            "name": "",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "[SupportGem|辅助], [Physical|物理]",
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[SupportGemCategory|类别]",
+                "values": [["护甲破损", 0]]
+              }
+            ],
+            "realm": "poe2",
+            "secDescrText": "辅助[Hit|击中]敌人的技能，使[Hit|击中]能够造成[ArmourBreak|护甲破损]，相当于造成[Physical|物理伤害]的一定比例。被辅助技能造成[ArmourBreak|护甲完全破损]时，你有几率获得一个[Charges|耐力球]。",
+            "socket": 1,
+            "socketedIcon": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9JdGVtc1N1cHBvcnRTb2NrZXRlZFdoaXRlIiwicmVhbG0iOiJwb2UyIn1d/7815336083/ItemsSupportSocketedWhite.png",
+            "support": true,
+            "supportGemRequirements": [
+              {
+                "displayMode": 0,
+                "name": "+5 [Strength|力量]",
+                "type": 63,
+                "values": [["(5)", 0]]
+              }
+            ],
+            "typeLine": "护甲破损 III",
+            "verified": false,
+            "w": 1
+          }
+        ],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "gem"
+          },
+          {
+            "group": 1,
+            "type": "gem"
+          },
+          {
+            "group": 2,
+            "type": "gem"
+          },
+          {
+            "group": 3,
+            "type": "gem"
+          }
+        ],
+        "support": false,
+        "typeLine": "虚空钟灵",
+        "verified": false,
+        "w": 1,
+        "weaponRequirements": [
+          {
+            "displayMode": 0,
+            "name": "",
+            "type": 96,
+            "values": [["任何近战[MartialWeapon|战斗武器]", 0]]
+          }
+        ],
+        "x": 1,
+        "y": 0
+      },
+      {
+        "baseType": "终结掌",
+        "descrText": "可在技能面板中管理技能。",
+        "frameType": 4,
+        "frameTypeId": "Gem",
+        "gemBackground": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9TbWFydEhvdmVyL0dlbUhvdmVySW1hZ2UvR2VtSG92ZXJJbWFnZUtpbGxpbmdQYWxtIiwicmVhbG0iOiJwb2UyIn1d/4634e5b356/GemHoverImageKillingPalm.png",
+        "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTW9ua0tpbGxpbmdQYWxtIiwicmVhbG0iOiJwb2UyIn1d/ceac7e6896/MonkKillingPalm.png",
+        "gemSockets": ["W", "W"],
+        "gemTabs": [
+          {
+            "name": "终结掌",
+            "pages": [
+              {
+                "skillName": "终结掌",
+                "stats": [
+                  "[CullingStrike|终结]",
+                  "无法被[Evasion|闪避]",
+                  "冲刺并[Strike|打击]额外有效目标",
+                  "[Rarity|普通和魔法]怪物提供 1 个[Charges|暴击球]\n[Rarity|稀有]怪物提供 2 个[Charges|暴击球]\n[Rarity|传奇]怪物提供 3 个[Charges|暴击球]"
+                ]
+              }
+            ]
+          }
+        ],
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvS2lsbGluZ1BhbG1Ta2lsbEdlbSIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/0b7b9a3ff8/KillingPalmSkillGem.png",
+        "id": "skill_03",
+        "identified": true,
+        "ilvl": 0,
+        "inventoryId": "SkillSlots",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Attack|攻击], [AoESkill|效果区域], [Melee|近战], [Strike|打击], [Physical|物理]",
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 5,
+            "values": [["13", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "消耗",
+            "values": [["23 点魔力", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "攻击速度",
+            "values": [["75% 基础", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "攻击伤害",
+            "values": [["199%", 0]]
+          }
+        ],
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["52", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Dexterity|敏捷]",
+            "type": 64,
+            "values": [["51", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Intelligence|智慧]",
+            "type": 65,
+            "values": [["51", 0]]
+          }
+        ],
+        "secDescrText": "冲向一名敌人并发起[Strike|打击]，[CullingStrike|终结]生命值足够低的敌人。若目标被[CullingStrike|终结]，将对范围内其他可[CullingStrike|终结]的目标发动额外的冲刺[Strike|打击]。每次以此技能终结敌人可获得一个[Charges|暴击球]，击败高[Rarity|稀有度]的怪物可以获得额外[Charges|能量球]。周围可以被[CullingStrike|终结]的敌人会被高亮显示。",
+        "socketedItems": [],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "gem"
+          },
+          {
+            "group": 1,
+            "type": "gem"
+          }
+        ],
+        "support": false,
+        "typeLine": "终结掌",
+        "verified": false,
+        "w": 1,
+        "weaponRequirements": [
+          {
+            "displayMode": 0,
+            "name": "",
+            "type": 96,
+            "values": [["[Quarterstaff|节杖]", 0]]
+          }
+        ],
+        "x": 0,
+        "y": 0
+      },
+      {
+        "baseType": "盛怒",
+        "descrText": "可在技能面板中管理技能。",
+        "frameType": 4,
+        "frameTypeId": "Gem",
+        "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvQmVzZXJrU2tpbGwiLCJyZWFsbSI6InBvZTIifV0/cc1b216a01/BeserkSkill.png",
+        "gemSockets": ["W", "W"],
+        "gemTabs": [
+          {
+            "name": "盛怒",
+            "pages": [
+              {
+                "skillName": "盛怒",
+                "stats": [
+                  "未失去[Rage|怒火]时，每点[Rage|怒火]每秒[LifeLoss|失去] 0.1% 生命",
+                  "使[Rage|怒火]效果提高 53%"
+                ]
+              }
+            ]
+          }
+        ],
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvQmVzZXJrU2tpbGxHZW0iLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/74869d6eac/BeserkSkillGem.png",
+        "id": "skill_04",
+        "identified": true,
+        "ilvl": 0,
+        "inventoryId": "SkillSlots",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Buff|增益], [Persistent|永久性]",
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 5,
+            "values": [["14", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "保留",
+            "type": 104,
+            "values": [["30 [Spirit|精魂]", 0]]
+          }
+        ],
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["58", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Strength|力量]",
+            "type": 63,
+            "values": [["103", 0]]
+          }
+        ],
+        "secDescrText": "激活时，强化你的[Rage|怒火]，但在未失去[Rage|怒火]时使你损失生命。",
+        "socketedItems": [],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "gem"
+          },
+          {
+            "group": 1,
+            "type": "gem"
+          }
+        ],
+        "support": false,
+        "typeLine": "盛怒",
+        "verified": false,
+        "w": 1,
+        "x": 1,
+        "y": 0
+      },
+      {
+        "baseType": "能量球调节",
+        "descrText": "可在技能面板中管理技能。",
+        "frameType": 4,
+        "frameTypeId": "Gem",
+        "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvQ2hhcmdlTWFzdGVyeURlYXRoIiwicmVhbG0iOiJwb2UyIn1d/7a22894a53/ChargeMasteryDeath.png",
+        "gemSockets": ["W", "W"],
+        "gemTabs": [
+          {
+            "name": "能量球调节",
+            "pages": [
+              {
+                "skillName": "能量球调节",
+                "stats": [
+                  "当你有[Charges|暴击球]时\n[Critical|暴击]几率总增 24%",
+                  "若你有一个[Charges|耐力球]，则[Armour|护甲]，[Evasion|闪避]与[EnergyShield|能量护盾]总增 19%",
+                  "当你有[Charges|狂怒球]时[SkillSpeed|技能速度]提高 24%",
+                  "每 10 秒消耗每种[Charges|能量球]各一个"
+                ]
+              }
+            ]
+          }
+        ],
+        "h": 1,
+        "icon": "https://poecdn.game.qq.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvQ2hhcmdlTWFzdGVyeVNraWxsR2VtIiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/ced4834236/ChargeMasterySkillGem.png",
+        "id": "skill_05",
+        "identified": true,
+        "ilvl": 0,
+        "inventoryId": "SkillSlots",
+        "league": "奥杜尔秘符",
+        "name": "",
+        "properties": [
+          {
+            "displayMode": 0,
+            "name": "[Buff|增益], [Persistent|永久性]",
+            "values": []
+          },
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 5,
+            "values": [["15", 0]]
+          },
+          {
+            "displayMode": 0,
+            "name": "保留",
+            "type": 104,
+            "values": [["30 [Spirit|精魂]", 0]]
+          }
+        ],
+        "realm": "poe2",
+        "requirements": [
+          {
+            "displayMode": 0,
+            "name": "等级",
+            "type": 62,
+            "values": [["64", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Dexterity|敏捷]",
+            "type": 64,
+            "values": [["62", 0]]
+          },
+          {
+            "displayMode": 1,
+            "name": "[Intelligence|智慧]",
+            "type": 65,
+            "values": [["62", 0]]
+          }
+        ],
+        "secDescrText": "激活时，你会根据激活的[Charges|能量球]而获得强大的[Buff|增益状态]。然而，维持[Buff|增益状态]时每隔几秒都会消耗[Charges|能量球]。",
+        "socketedItems": [],
+        "sockets": [
+          {
+            "group": 0,
+            "type": "gem"
+          },
+          {
+            "group": 1,
+            "type": "gem"
+          }
+        ],
+        "support": false,
+        "typeLine": "能量球调节",
+        "verified": false,
+        "w": 1,
+        "x": 2,
+        "y": 0
+      }
+    ]
+  },
+  "skillsDps": {
+    "result": {
+      "error_code": 0,
+      "error_message": "success"
+    },
+    "skills_dps": [
+      {
+        "id": "player_melee_quarterstaff",
+        "dps": "2115166"
+      },
+      {
+        "id": "killing_palm",
+        "dps": "762326"
+      },
+      {
+        "id": "whirling_assault",
+        "dps": "472978"
+      },
+      {
+        "id": "hollow_form",
+        "dps": "0"
+      }
+    ]
+  }
+}

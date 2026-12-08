@@ -1,4 +1,4 @@
-import type { TreeJewel, TreeSummary } from "@poe2-copilot/contracts";
+import type { TreeJewel, TreeSkillOverride, TreeSummary } from "@poe2-copilot/contracts";
 import { asArray, asRecord, readString } from "./raw-fields.js";
 import { cleanModText } from "./richtext.js";
 
@@ -38,23 +38,63 @@ export function parseJewelData(raw: unknown): TreeJewel[] {
   return jewels;
 }
 
+/** skill_overrides 以节点 hash 为 key，记录被技能点改写的属性节点。 */
+function parseSkillOverrides(raw: unknown): TreeSkillOverride[] {
+  const record = asRecord(raw);
+  if (record === null) return [];
+  const overrides: TreeSkillOverride[] = [];
+  for (const key of Object.keys(record)) {
+    const nodeId = Number(key);
+    if (!Number.isInteger(nodeId)) continue;
+    const entry = asRecord(record[key]);
+    if (entry === null) continue;
+    const stats: string[] = [];
+    for (const value of asArray(entry.stats)) {
+      const text = cleanModText(value);
+      if (text !== null && !stats.includes(text)) stats.push(text);
+    }
+    const name = readString(entry, "name");
+    if (name === null && stats.length === 0) continue;
+    overrides.push({ nodeId, name, stats });
+  }
+  return overrides.sort((a, b) => a.nodeId - b.nodeId);
+}
+
+function parseQuestStats(raw: unknown): string[] {
+  const list: string[] = [];
+  for (const value of asArray(raw)) {
+    const text = cleanModText(value);
+    if (text !== null && !list.includes(text)) list.push(text);
+  }
+  return list;
+}
+
 export function parseTree(snapshot: Record<string, unknown>): {
   tree: TreeSummary;
   specialisationCount: number;
 } {
   const treeNode = asRecord(asRecord(snapshot.talentTree)?.talent_tree);
-  const hashes = asArray(treeNode?.hashes).filter((value) => typeof value === "number");
+  const hashes = asArray(treeNode?.hashes).filter(
+    (value): value is number => typeof value === "number",
+  );
   const jewelRaw = asRecord(snapshot.jewels)?.jewel_data ?? treeNode?.jewel_data;
   const jewels = parseJewelData(jewelRaw);
+  const skillOverrides = parseSkillOverrides(treeNode?.skill_overrides);
+  const questStats = parseQuestStats(treeNode?.quest_stats);
   const specialisations = asRecord(treeNode?.specialisations);
+  const specialisationCount = specialisations === null ? 0 : Object.keys(specialisations).length;
   return {
     tree: {
       allocatedNodeCount: hashes.length,
       keystoneCount: null,
       masteryEffectCount: null,
+      hashes,
       jewelCount: jewels.length,
       ...(jewels.length > 0 ? { jewels } : {}),
+      ...(skillOverrides.length > 0 ? { skillOverrides } : {}),
+      ...(questStats.length > 0 ? { questStats } : {}),
+      specialisationCount,
     },
-    specialisationCount: specialisations === null ? 0 : Object.keys(specialisations).length,
+    specialisationCount,
   };
 }

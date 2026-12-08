@@ -66,3 +66,13 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 - 若工具返回 `TRADE_RATE_LIMITED`：尊重 `retryAfterMs` 提示并向用户说明正在合规退避，绝不连环强行重试。
 - 若工具返回 `CLIPBOARD_NOT_POE2_ITEM`：提示用户必须在游戏内鼠标悬停装备 / 换界石后按 `Ctrl+C`；也可让用户直接粘贴文本走 `clipboard_parse_text`。
 - 若 `meta.truncated === true`：明确告知用户结果已摘要裁剪，并按需用 `slot`、`topN` 或 `limit` 分页展开关键部分。
+
+---
+
+## 4. 本地战术副屏与守护服务（M2A）
+
+- **启动**：`pnpm dev` 同时启动 daemon（127.0.0.1:18888）与 Vite 前端；生产先 `pnpm build`，再 `pnpm --filter @poe2-copilot/daemon start`，浏览器访问 `http://127.0.0.1:18888/`。
+- **界面能力**：顶部角色切换 / 导入弹窗（WeGame JSON、PoB2 XML、内置脱敏样本）/ 一键复制 MCP 配置；三个视图：构筑面板与 T15 体检、全身装备与剪贴板鉴宝、天赋星图与珠宝。
+- **HTTP/WS 契约**：见 `docs/02-agent-interface-spec.md` 第 6 节；所有 REST 返回同一 `ToolResult<T>`，WS 推送 `build_imported` / `clipboard_parsed` / `daemon_heartbeat`。
+- **安全边界**：daemon 仅绑定 127.0.0.1；`clipboard/watch` 为只读轮询（≥800ms），不会读取游戏内存或执行任何游戏内操作；前端不接触文件系统与凭证。天赋星图为确定性星环布局（快照无官方坐标），不得向用户声称是游戏内真实位置。
+- **排查**：界面显示“守护服务未连接”时，先确认 daemon 已启动、端口未被占用；`GET /api/v1/system/status` 返回 `ok:true` 即服务正常。

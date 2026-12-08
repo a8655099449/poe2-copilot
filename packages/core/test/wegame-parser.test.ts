@@ -70,6 +70,14 @@ describe("parseWeGameSnapshot — 97 级血法师", () => {
     expect(first?.mods).toContain("暴击率提高 11%");
     expect(first?.mods?.some((mod) => mod.includes("[Critical|"))).toBe(false);
   });
+
+  it("hashes / skill_overrides / quest_stats 全部按真实样本透出", () => {
+    const parsed = bloodMage();
+    expect(parsed.tree.hashes).toHaveLength(129);
+    expect(parsed.tree.skillOverrides).toHaveLength(50);
+    expect(parsed.tree.questStats).toHaveLength(12);
+    expect(parsed.tree.specialisationCount).toBe(0);
+  });
 });
 
 describe("parseWeGameSnapshot — 79 级武僧", () => {
@@ -116,7 +124,18 @@ describe("parseWeGameSnapshot — 79 级武僧", () => {
     expect(parsed.officialPanel.movementSpeed).toBe(129);
     expect(parsed.tree.allocatedNodeCount).toBe(107);
     expect(parsed.tree.jewelCount).toBe(1);
+    expect(parsed.tree.hashes).toHaveLength(107);
+    expect(parsed.tree.skillOverrides).toHaveLength(22);
+    expect(parsed.tree.questStats).toHaveLength(11);
     expect(parsed.spirit).toEqual({ used: null, max: 146 });
+  });
+
+  it("skill_overrides 节点明细带合法 nodeId 与清洗后的 stats", () => {
+    const overrides = martialArtist().tree.skillOverrides ?? [];
+    const strength = overrides.find((entry) => entry.nodeId === 722);
+    expect(strength?.name).toBe("力量");
+    expect(strength?.stats).toEqual(["+5 力量"]);
+    expect(overrides.every((entry) => Number.isInteger(entry.nodeId))).toBe(true);
   });
 });
 

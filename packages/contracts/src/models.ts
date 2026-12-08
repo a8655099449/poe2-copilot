@@ -210,13 +210,25 @@ export const TreeJewelSchema = z.object({
 });
 export type TreeJewel = z.infer<typeof TreeJewelSchema>;
 
+/** WeGame skill_overrides：被技能点改写的属性节点（如 +5 力量）。 */
+export const TreeSkillOverrideSchema = z.object({
+  nodeId: z.number().int(),
+  name: z.string().nullable(),
+  stats: z.array(z.string()),
+});
+export type TreeSkillOverride = z.infer<typeof TreeSkillOverrideSchema>;
+
 export const TreeSummarySchema = z.object({
   allocatedNodeCount: z.number().int().nullable(),
   keystoneCount: z.number().int().nullable(),
   masteryEffectCount: z.number().int().nullable(),
-  /** WeGame 快照额外提供：已镶嵌珠宝数量与珠宝词缀。 */
+  /** WeGame 快照额外提供：已分配天赋 hash 列表、珠宝、专精与剧情奖励。 */
+  hashes: z.array(z.number().int()).optional(),
   jewelCount: z.number().int().nonnegative().nullable().optional(),
   jewels: z.array(TreeJewelSchema).optional(),
+  skillOverrides: z.array(TreeSkillOverrideSchema).optional(),
+  questStats: z.array(z.string()).optional(),
+  specialisationCount: z.number().int().nonnegative().nullable().optional(),
 });
 export type TreeSummary = z.infer<typeof TreeSummarySchema>;
 

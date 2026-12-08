@@ -160,3 +160,48 @@
 }
 ```
 同时 `packages/cli` 注册全局/本地命令 `poe2`，Codex CLI 可在终端中直接执行 `poe2 sim diagnose-defense --build <id> --json` 获取结构化结果。
+
+---
+
+## 6. 本地守护服务（`apps/daemon`）HTTP / WS 契约（M2A）
+
+`apps/daemon` 是 `packages/core` 的薄 HTTP/WS 适配层：不实现业务逻辑，全部复用同一 `Poe2CoreService`，返回与 MCP / CLI 完全一致的 `ToolResult<T>` 信封（非法入参映射为 `INVALID_INPUT`，不返回裸堆栈）。
+
+### 6.1 启动与安全边界
+- `pnpm dev:daemon`（开发热重载）或 `pnpm --filter @poe2-copilot/daemon start`（生产），默认监听 `127.0.0.1:18888`。
+- `--port <n>` 或环境变量 `POE2_DAEMON_PORT` 覆盖端口；**仅绑定本机回环地址，绝不监听 0.0.0.0 / 公网**。
+- 存在 `apps/web/dist` 时，非 `/api/*` 与 `/ws` 请求自动托管副屏静态资源（含 SPA fallback）；未构建时仅提供 API。
+- 剪贴板监听为**只读轮询**（间隔 ≥ 800ms），绝不注入游戏进程、不模拟任何游戏操作；默认关闭。
+
+### 6.2 REST 路由（全部返回 `ToolResult<T>`）
+
+| 方法 | 路径 | 入参（Zod，全部来自 `packages/contracts`） |
+| :--- | :--- | :--- |
+| GET | `/api/v1/system/status` | 无 |
+| GET | `/api/v1/system/doctor` | 无 |
+| GET | `/api/v1/system/mcp-config` | 无（返回可复制的 `mcpServers` JSON 片段，指向本机 `mcp-server/dist/index.js`） |
+| GET | `/api/v1/builds` | 无 |
+| POST | `/api/v1/builds/import` | `BuildImportInput`（`pob_code` / `xml_file` / `raw_xml` / `wegame_json` / `wegame_file`） |
+| GET | `/api/v1/builds/:buildId/inspect` | query `section`（默认 `summary`）、可选 `slot` |
+| POST | `/api/v1/clipboard/parse` | `ClipboardParseTextInput` |
+| POST | `/api/v1/clipboard/read` | `ClipboardReadLatestInput` |
+| POST | `/api/v1/clipboard/watch` | `ClipboardWatchInput`：`{enabled, intervalMs>=800}`（UI 专用，非 Agent 工具） |
+| GET | `/api/v1/clipboard/watch` | 无（返回当前监听状态） |
+| POST | `/api/v1/sim/calc-stats` | `SimCalcStatsInput` |
+| POST | `/api/v1/sim/diagnose-defense` | `SimDiagnoseDefenseInput` |
+| POST | `/api/v1/sim/stat-weights` | `SimStatWeightsInput` |
+| POST | `/api/v1/sim/diff-item` | `SimDiffItemInput` |
+
+未知 `/api/*` 路由返回 HTTP 404 + `INVALID_INPUT` 信封；请求体非法 JSON 返回 HTTP 400 + `INVALID_INPUT`。
+
+### 6.3 WebSocket `GET /ws`
+
+服务端推送统一事件结构 `{ "type": ..., "at": ISO-8601, "payload": ... }`：
+
+| 事件 | 触发时机 | payload |
+| :--- | :--- | :--- |
+| `build_imported` | 任意来源（REST / 剪贴板）成功导入构筑 | `{ build: BuildSummary }` |
+| `clipboard_parsed` | `clipboard/parse`、`clipboard/read` 或只读监听成功解析 | `{ item: ParsedItem, rawLength: number }` |
+| `daemon_heartbeat` | 建立连接立即发送一次，之后默认每 30 秒 | `{ uptimeMs: number }` |
+
+前端仅通过 HTTP/WS 消费 daemon（`apps/web` 禁止直接访问文件系统或写解析逻辑）。

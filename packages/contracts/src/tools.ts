@@ -140,3 +140,20 @@ export const ClipboardReadLatestOutputSchema = z.object({
   rawText: z.string().nullable(),
 });
 export type ClipboardReadLatestOutput = z.infer<typeof ClipboardReadLatestOutputSchema>;
+
+// ---------------------------------------------------------------------------
+// clipboard_watch（仅 apps/daemon 的本地 HTTP 接口使用，不是 MCP/CLI 工具）
+// ---------------------------------------------------------------------------
+export const CLIPBOARD_WATCH_MIN_INTERVAL_MS = 800;
+
+export const ClipboardWatchInputSchema = z.object({
+  enabled: z.boolean(),
+  intervalMs: z.number().int().min(CLIPBOARD_WATCH_MIN_INTERVAL_MS).max(60_000).default(1500),
+});
+export type ClipboardWatchInput = z.infer<typeof ClipboardWatchInputSchema>;
+
+export const ClipboardWatchOutputSchema = z.object({
+  watching: z.boolean(),
+  intervalMs: z.number().int().nullable(),
+});
+export type ClipboardWatchOutput = z.infer<typeof ClipboardWatchOutputSchema>;

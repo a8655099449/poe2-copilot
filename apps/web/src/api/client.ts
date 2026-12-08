@@ -1,0 +1,44 @@
+import type { ToolResult } from "@poe2-copilot/contracts";
+
+function offlineResult<T>(): ToolResult<T> {
+  return {
+    ok: false,
+    error: {
+      code: "INTERNAL_ERROR",
+      message: "无法连接本地守护服务（http://127.0.0.1:18888）",
+      retryable: true,
+      suggestedNextAction: "请先运行 pnpm dev:daemon（或 pnpm dev），确认 18888 端口未被占用。",
+    },
+    meta: { schemaVersion: "1.0", source: "local_store", durationMs: 0 },
+  };
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<ToolResult<T>> {
+  try {
+    const response = await fetch(path, init);
+    return (await response.json()) as ToolResult<T>;
+  } catch {
+    return offlineResult<T>();
+  }
+}
+
+export const api = {
+  get: <T>(path: string): Promise<ToolResult<T>> => request<T>(path),
+  post: <T>(path: string, body?: unknown): Promise<ToolResult<T>> =>
+    request<T>(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    }),
+};
+
+export function inspectPath(buildId: string, section: string, slot?: string): string {
+  const params = new URLSearchParams({ section });
+  if (slot !== undefined) params.set("slot", slot);
+  return `/api/v1/builds/${encodeURIComponent(buildId)}/inspect?${params.toString()}`;
+}
+
+export function errorText<T>(result: ToolResult<T>): string {
+  if (result.ok) return "";
+  return result.error?.message ?? "守护服务返回未知错误";
+}
