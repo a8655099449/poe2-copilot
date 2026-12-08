@@ -8,12 +8,10 @@ import { ImportDialog } from "./components/ImportDialog.js";
 import { TopBar } from "./components/TopBar.js";
 import type { ViewKey } from "./types.js";
 import { OverviewView } from "./views/OverviewView.js";
-import { SkillsView } from "./views/SkillsView.js";
 import { TalentView } from "./views/TalentView.js";
 
 const VIEWS: readonly { key: ViewKey; label: string }[] = [
   { key: "overview", label: "BD 构成与体检" },
-  { key: "skills", label: "技能与 DPS" },
   { key: "talent", label: "天赋星图与珠宝" },
 ];
 
@@ -187,12 +185,6 @@ export function App() {
                 data={viewData}
                 lastEvent={daemon.lastEvent}
                 pobEngineReady={daemon.status?.pobEngineReady ?? false}
-              />
-            ) : view === "skills" ? (
-              <SkillsView
-                build={selectedBuild}
-                skills={viewData.skills}
-                official={viewData.officialPanel}
               />
             ) : (
               <TalentView
