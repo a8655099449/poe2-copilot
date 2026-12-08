@@ -1,6 +1,6 @@
 import type { BuildSummary, SkillGem, SkillGroup } from "@poe2-copilot/contracts";
 import { useMemo } from "react";
-import { formatDps } from "../format.js";
+import { formatDps, skillDisplayName } from "../format.js";
 import type { OfficialPanel } from "../types.js";
 
 interface SkillsViewProps {
@@ -27,18 +27,20 @@ function GemSocket({ gem, main }: { gem: SkillGem; main?: boolean }) {
   return (
     <span
       title={gemTooltip(gem)}
-      className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-black/60 ${
-        main ? "border-gold/70 shadow-[0_0_10px_rgba(200,168,107,0.45)]" : "border-slate-500/50"
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border bg-black/55 ${
+        main ? "border-gold/75 shadow-[0_0_12px_rgba(200,168,107,0.45)]" : "border-slate-500/40"
       } ${gem.enabled ? "" : "opacity-40"}`}
     >
       {icon !== null ? (
-        <img src={icon} alt={gem.name} className="h-full w-full object-contain" loading="lazy" />
+        <img src={icon} alt={gem.name} className="h-[88%] w-[88%] object-contain" loading="lazy" />
       ) : (
         <span className={`text-sm ${main ? "text-gold" : "text-slate-500"}`}>◆</span>
       )}
     </span>
   );
 }
+
+const SUPPORT_CENTERS = ["49.05%", "58.90%", "68.75%", "78.60%", "88.49%"] as const;
 
 function SkillRow({ group }: { group: SkillGroup }) {
   const main = group.gems.find((gem) => !gem.support) ?? group.gems[0];
@@ -47,11 +49,15 @@ function SkillRow({ group }: { group: SkillGroup }) {
   const heroIcon = main.gemSkillIcon ?? main.icon ?? null;
   return (
     <div
-      className={`wegame-skill-row flex items-center gap-3 rounded border border-gold-dim/35 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(200,168,107,0.14)] ${
+      className={`wegame-skill-row relative aspect-[1360/148] w-full overflow-hidden rounded border border-gold-dim/35 ${
         group.enabled ? "" : "opacity-55"
       }`}
     >
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gold/50 bg-black/60">
+      {/* 左侧主技能方框 */}
+      <div
+        className="absolute left-[1.9%] top-[12.5%] flex aspect-square h-[75%] items-center justify-center overflow-hidden rounded border border-gold/45 bg-black/60"
+        title={gemTooltip(main)}
+      >
         {heroIcon !== null ? (
           <img
             src={heroIcon}
@@ -63,25 +69,39 @@ function SkillRow({ group }: { group: SkillGroup }) {
           <span className="text-lg text-gold-dim">◆</span>
         )}
       </div>
-      <div className="min-w-[130px]">
-        <div className="text-[13px] font-medium text-[#e8d9b5]">{main.name}</div>
-        <div className="text-[10px] text-slate-500">
+
+      {/* 技能名称与等级 */}
+      <div className="absolute left-[11.2%] top-1/2 w-[21%] -translate-y-1/2">
+        <div className="truncate text-[13px] font-medium text-[#e8d9b5]">{main.name}</div>
+        <div className="truncate text-[10px] text-slate-400">
           等级 {gemLevel(main)}
           {main.quality !== null && main.quality > 0 ? ` · 品质 ${main.quality}%` : ""}
         </div>
       </div>
-      <div className="flex items-center gap-1.5">
+
+      {/* 主技能圆孔（精准落入 skill-row-bg.png 主圆环） */}
+      <div
+        className="absolute top-1/2 aspect-square h-[62%] -translate-x-1/2 -translate-y-1/2"
+        style={{ left: "38.2%" }}
+      >
         <GemSocket gem={main} main />
-        <span className="text-gold-dim">—</span>
-        {supports.map((gem, index) => (
-          <GemSocket
+      </div>
+
+      {/* 5 个辅助宝石圆孔（精准落入 skill-row-bg.png 5 个凹槽圆环） */}
+      {supports.map((gem, index) => {
+        const left = SUPPORT_CENTERS[index];
+        if (left === undefined) return null;
+        return (
+          <div
             // biome-ignore lint/suspicious/noArrayIndexKey: 同名辅助宝石可重复出现
             key={`${gem.name}-${index}`}
-            gem={gem}
-          />
-        ))}
-        {supports.length === 0 && <span className="text-[10px] text-slate-600">无辅助宝石</span>}
-      </div>
+            className="absolute top-1/2 aspect-square h-[58%] -translate-x-1/2 -translate-y-1/2"
+            style={{ left }}
+          >
+            <GemSocket gem={gem} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -148,7 +168,8 @@ export function SkillsView({ build, skills, official }: SkillsViewProps) {
             </div>
           )}
           {dpsEntries.map((entry, index) => {
-            const icon = entry.skillName === null ? undefined : gemIconByName.get(entry.skillName);
+            const label = skillDisplayName(entry.skillId, entry.skillName, index === 0);
+            const icon = gemIconByName.get(label);
             return (
               <div
                 key={entry.skillId}
@@ -166,16 +187,8 @@ export function SkillsView({ build, skills, official }: SkillsViewProps) {
                     <span className="text-[10px] text-slate-600">◆</span>
                   )}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-slate-300">
-                  {entry.skillName ?? (index === 0 ? "主输出技能（未关联名称）" : "未关联技能")}
-                </span>
-                <span
-                  className={`font-mono text-[11px] ${
-                    entry.skillName === null ? "text-slate-500" : "text-gold"
-                  }`}
-                >
-                  {formatDps(entry.dps)}
-                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-slate-300">{label}</span>
+                <span className="font-mono text-[11px] text-gold">{formatDps(entry.dps)}</span>
               </div>
             );
           })}

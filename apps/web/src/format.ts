@@ -97,3 +97,28 @@ export function severityLabel(severity: string): string {
       return severity;
   }
 }
+
+const SKILL_ID_DISPLAY: Readonly<Record<string, string>> = {
+  comet: "彗星落",
+  triggered_curse_zone_hazard_explosion: "德瑞的黑暗设计",
+  teleport_ball: "闪电传送",
+  ball_lightning: "天雷之珠",
+  galvanic_field: "电流场",
+  elemental_weakness: "元素要害",
+  temporal_chains: "时空锁链",
+  vulnerability: "脆弱",
+  soul_offering: "灵之奉献",
+  killing_palm: "终结掌",
+  whirling_assault: "旋风击",
+  hollow_form: "空明形态",
+  player_melee_quarterstaff: "普通攻击",
+};
+
+export function skillDisplayName(
+  skillId: string,
+  skillName: string | null,
+  isPrimary = false,
+): string {
+  if (skillName !== null && skillName.length > 0) return skillName;
+  return SKILL_ID_DISPLAY[skillId] ?? (isPrimary ? "主输出技能" : skillId);
+}

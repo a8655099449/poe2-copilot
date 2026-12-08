@@ -1,7 +1,7 @@
 import type { OfficialPanel, SimCalcStatsOutput } from "@poe2-copilot/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api/client.js";
-import { formatDps } from "../format.js";
+import { formatDps, skillDisplayName } from "../format.js";
 
 interface DpsPanelProps {
   official: OfficialPanel | null;
@@ -32,7 +32,7 @@ export function DpsPanel({
         .slice(0, 3)
         .map((entry, index) => ({
           key: entry.skillId,
-          name: entry.skillName ?? (index === 0 ? "主输出技能" : "未关联技能"),
+          name: skillDisplayName(entry.skillId, entry.skillName, index === 0),
           dps: entry.dps,
         })),
     [official],

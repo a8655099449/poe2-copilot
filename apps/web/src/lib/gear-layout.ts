@@ -158,10 +158,10 @@ export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, Dol
     gear,
     (item) => item.slot === "Ring" || item.slot === "Ring2",
   );
-  const ring1 = ringEntries[0];
+  const ring1 = ringEntries.find((entry) => entry.item.slot === "Ring") ?? ringEntries[0];
   const ring2 =
-    ringEntries.find((entry) => entry.item.slot === "Ring2") ??
-    ringEntries.find((entry, index) => index > 0 && entry.item.slot === "Ring");
+    ringEntries.find((entry) => entry.item.slot === "Ring2" && entry !== ring1) ??
+    ringEntries.find((entry) => entry !== ring1);
   if (ring1 !== undefined) doll.set("ring1", { cell: "ring1", ...ring1 });
   if (ring2 !== undefined && ring2 !== ring1) {
     doll.set("ring2", { cell: "ring2", ...ring2 });

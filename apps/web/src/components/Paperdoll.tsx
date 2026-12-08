@@ -45,9 +45,9 @@ const CELL_LABELS: Readonly<Record<DollCell, string>> = {
 type SlotSize = "normal" | "small" | "tall";
 
 const SLOT_BOX: Readonly<Record<SlotSize, string>> = {
-  normal: "h-[70px] w-[70px]",
-  small: "h-[52px] w-[52px]",
-  tall: "h-[168px] w-[78px]",
+  normal: "h-full w-full",
+  small: "h-full w-full",
+  tall: "h-full w-full",
 };
 
 function detailKey(entry: DollItem): string {
@@ -222,10 +222,19 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
     },
   });
 
-  const slot = (cell: DollCell, size: SlotSize = "normal") => {
+  const slot = (
+    cell: DollCell,
+    boxStyle: { left: string; top: string; width: string; height: string },
+  ) => {
     const entry = doll.get(cell);
+    const size: SlotSize =
+      cell === "weapon" || cell === "offhand"
+        ? "tall"
+        : cell.startsWith("charm")
+          ? "small"
+          : "normal";
     return (
-      <div className="flex flex-col items-center gap-0.5">
+      <div className="absolute" style={boxStyle}>
         <SlotButton
           entry={entry}
           size={size}
@@ -236,7 +245,6 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
             ? handlers(entry)
             : { onEnter: () => undefined, onLeave: () => undefined, onClick: () => undefined })}
         />
-        <span className="text-[8px] text-slate-600">{CELL_LABELS[cell]}</span>
       </div>
     );
   };
@@ -245,45 +253,39 @@ export function Paperdoll({ buildId, gear }: PaperdollProps) {
     tooltipEntry === undefined ? null : (details[detailKey(tooltipEntry)] ?? tooltipEntry.item);
 
   return (
-    <div ref={wrapRef} className="relative mx-auto w-full max-w-[740px]">
-      <div className="wegame-equip-bg relative rounded-sm px-5 py-6">
-        <div className="relative flex items-stretch justify-center gap-4">
-          <div className="flex h-[392px] flex-col items-center justify-between gap-2">
-            <div className="flex flex-col items-center gap-1.5">
-              <SetToggle set={weaponSet} onChange={setWeaponSet} />
-              {slot("weapon", "tall")}
-            </div>
-            {slot("lifeFlask")}
-          </div>
-
-          <div className="flex h-[392px] flex-col items-center justify-between gap-2 pt-14">
-            {slot("ring1")}
-            {slot("gloves")}
-          </div>
-
-          <div className="flex h-[392px] flex-col items-center justify-between gap-2">
-            {slot("helm")}
-            {slot("body")}
-            {slot("belt")}
-            <div className="flex gap-1.5">
-              {slot("charm1", "small")}
-              {slot("charm2", "small")}
-              {slot("charm3", "small")}
-            </div>
-          </div>
-
-          <div className="flex h-[392px] flex-col items-center justify-between gap-2">
-            {slot("amulet")}
-            {slot("ring2")}
-            {slot("boots")}
-            {slot("manaFlask")}
-          </div>
-
-          <div className="flex h-[392px] flex-col items-center justify-start gap-1.5">
-            <SetToggle set={weaponSet} onChange={setWeaponSet} />
-            {slot("offhand", "tall")}
-          </div>
+    <div ref={wrapRef} className="relative mx-auto w-full max-w-[780px]">
+      {/* 1:1 对齐 WeGame equip-bg.png (1548x1200, 基准 800x600) 内置雕刻槽位 */}
+      <div className="wegame-equip-bg relative aspect-[4/3] w-full overflow-hidden rounded-sm">
+        {/* 武器 I / II 切换 */}
+        <div className="absolute left-[14.8%] top-[2.8%] z-10">
+          <SetToggle set={weaponSet} onChange={setWeaponSet} />
         </div>
+        <div className="absolute right-[12.2%] top-[2.8%] z-10">
+          <SetToggle set={weaponSet} onChange={setWeaponSet} />
+        </div>
+
+        {/* 左右双武器（对应 left-row / right-row） */}
+        {slot("weapon", { left: "11.5%", top: "8.8%", width: "13.2%", height: "37.8%" })}
+        {slot("offhand", { left: "75.3%", top: "8.8%", width: "13.2%", height: "37.8%" })}
+
+        {/* column-1：左戒 / 手套 / 左药剂（位于左侧国王雕像下方） */}
+        {slot("ring1", { left: "26.6%", top: "39.0%", width: "7.0%", height: "9.3%" })}
+        {slot("gloves", { left: "23.6%", top: "51.5%", width: "14.0%", height: "18.7%" })}
+        {slot("lifeFlask", { left: "27.1%", top: "73.4%", width: "7.0%", height: "18.7%" })}
+
+        {/* column-2：头盔 / 胸甲 / 腰带 / 3格咒符 */}
+        {slot("helm", { left: "43.0%", top: "6.8%", width: "14.0%", height: "18.7%" })}
+        {slot("body", { left: "43.0%", top: "29.3%", width: "14.0%", height: "28.0%" })}
+        {slot("belt", { left: "43.0%", top: "61.1%", width: "14.0%", height: "9.3%" })}
+        {slot("charm1", { left: "39.1%", top: "74.3%", width: "7.0%", height: "9.3%" })}
+        {slot("charm2", { left: "46.5%", top: "74.3%", width: "7.0%", height: "9.3%" })}
+        {slot("charm3", { left: "53.9%", top: "74.3%", width: "7.0%", height: "9.3%" })}
+
+        {/* column-3：项链 / 右戒 / 靴子 / 右药剂（位于右侧皇后雕像下方） */}
+        {slot("amulet", { left: "61.5%", top: "26.5%", width: "7.0%", height: "9.3%" })}
+        {slot("ring2", { left: "61.5%", top: "39.0%", width: "7.0%", height: "9.3%" })}
+        {slot("boots", { left: "61.5%", top: "51.5%", width: "14.0%", height: "18.7%" })}
+        {slot("manaFlask", { left: "65.4%", top: "73.4%", width: "7.0%", height: "18.7%" })}
       </div>
 
       {tooltip !== null && tooltipItem !== null && (
