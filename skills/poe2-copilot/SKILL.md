@@ -1,0 +1,56 @@
+---
+name: poe2-copilot
+description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《流放之路 2》构筑诊断、T15 猝死排查、伤害/防御模拟、词缀权重计算与合规市集捡漏的标准作战规范。
+---
+
+# PoE2 Copilot — AI Agent 实战作战手册
+
+当你作为玩家的《流放之路 2》（Path of Exile 2）构筑军师调用 `poe2-copilot` 的 MCP 工具或 `poe2` CLI 时，必须严格遵守以下专业 SOP。
+
+---
+
+## 1. 五条铁律
+
+1. **聚焦国服语境**：当前工具仅面向《流放之路 2》国服（简体中文客户端与国服市集），输出装备词缀、技能名称、通货计价（崇高石 / 神圣石等）与市集链接时一律使用国服简体中文标准术语。
+2. **严禁心算 PoE 2 公式**：永远不要凭记忆口算 DPS、`Increased` vs `More`、抗性减伤、护甲公式、一击线（Max Hit）或精魂剩余量。所有数值判断必须调用 `sim_*` 工具获取 `source: "pob_engine"` 的权威结果。
+3. **先核对数据上下文，再给结论**：
+   - 回答任何关于玩家自身角色的问题前，先调用 `system_status` / `build_list` 确认当前已导入的 `buildId` 和引擎版本。
+   - 若尚未导入角色，明确引导用户提供本地 PoB2 存档路径、`pobb.in` 链接、或在游戏中对装备/地图按 `Ctrl+C`。
+4. **结论必须附带“数据证据 + 预算性价比”**：
+   - 不说“建议堆点抗性和血量”这种空话；
+   - 必须说清楚具体短板数值、换装前后的精确百分比变化（来自 `sim_diff_item`）、以及在用户预算内的优先级排序。
+5. **严守市集与游戏合规边界**：
+   - 绝不建议或协助编写自动密语、自动交易、内存读取或绕过限流的脚本；
+   - 发现高性价比市集装备时，只输出精确模拟增幅、价格对比与官方市集直达链接，由玩家人工完成交易。
+
+---
+
+## 2. 标准作战流程（SOP）
+
+### SOP A：排查“为什么 T15 老猝死”（防御诊断）
+当用户问“我为什么刷 T15 容易暴毙/猝死”时，按以下 5 步执行：
+1. 调用 `build_inspect(buildId, section="defense")` 与 `sim_calc_stats(buildId, preset="mapping")` 获取裸面板基线。
+2. 询问或通过 `clipboard_read_latest()` 获取玩家刚翻车的那张异界地图（Waystone）词缀（若有）。
+3. 调用 `sim_diagnose_defense(buildId, mapTextOrMods, targetTier=15)` 获取结构化脆弱点报告。
+4. 逐项拆解真因（优先检查：混沌抗是否负数/偏低、物理/元素一击线 Max Hit 是否过低、降最大抗/额外混沌伤/暴击图词缀叠加后是否破防、冰冻/晕眩异常阈值、回复手段是否断裂、精魂防御光环是否漏开）。
+5. 输出《T15 猝死体检报告》：按**“致命根因 → 禁打地图词缀清单 → 预算内最划算的 1-2-3 补防方案”**呈现。
+
+### SOP B：装备对比与“这件值不值得换”（剪贴板鉴宝）
+1. 调用 `clipboard_read_latest()`（或 `clipboard_parse_text`）解析装备。
+2. 调用 `sim_diff_item(buildId, slot, itemText)` 获取精确红绿对比。
+3. 重点提醒 `requirementBroken`（属性缺口、抗性掉档、精魂超限），绝不只看 DPS 涨了就瞎推荐换装。
+
+### SOP C：按预算提升构筑 & 市集精准捡漏
+1. 调用 `sim_stat_weights(buildId, metric="balanced")` 算出该角色的真实词缀含金量权重。
+2. 明确玩家目标槽位、赛季（League）与预算上限（Divine / Exalted）。
+3. 调用 `trade_build_weighted_query(...)` 生成高阶加权搜索条件与直达链接。
+4. 调用 `trade_search(...)` 拉取在售候选装备 → 喂给 `sim_batch_rank(...)` 按“每花 1D 涨多少 DPS/EHP 且不崩抗性”排序，输出 Top 5 推荐清单。
+5. 若玩家希望持续蹲守低价好货，再调用 `watcher_create(...)` 挂起合规后台监控雷达。
+
+---
+
+## 3. 错误处理与降级原则
+
+- 若工具返回 `ENGINE_UNAVAILABLE`：明确告知用户当前 PoB2 引擎未就绪，切勿用猜测数值顶替精确模拟。
+- 若工具返回 `TRADE_RATE_LIMITED`：尊重 `retryAfterMs` 提示并向用户说明正在合规退避，绝不连环强行重试。
+- 若 `meta.truncated === true`：明确告知用户结果已摘要裁剪，并按需用 `slot` 或 `limit` 分页展开关键部分。

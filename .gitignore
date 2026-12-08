@@ -1,0 +1,30 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+.vite/
+*.tsbuildinfo
+
+# 本地运行态与私有配置（绝不提交个人 PoE Session / OAuth / 日志）
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+logs/
+*.log
+tmp/
+
+# 外部大体积工具缓存（如本地拉取的 PoB2 源码或 LuaJIT 运行时）
+vendor/pob2/
+vendor/luajit/
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

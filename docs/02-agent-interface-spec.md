@@ -1,0 +1,133 @@
+# 面向 AGY / Codex 的 Agent-First 接口与协议规范
+
+本文档定义 `poe2-copilot` 对外暴露的所有接口契约。任何新增或修改的工具能力，必须严格遵守本规范，确保 **AGY、Codex CLI、外部脚本与本地前端** 获得 100% 一致、低噪声、高可靠的结构化数据。
+
+- **区服默认约定（CN Only）**：当前所有接口默认且唯一实现 **`realm: "cn"`（《流放之路 2》国服）**——装备/地图剪贴板文本、赛季名称、词缀文案、市集查询与直达链接一律以国服简体中文为准；数据结构保留可选 `realm` 字段以便未来平滑扩展。
+
+---
+
+## 1. 核心设计原则（Agent-First）
+
+1. **三口同源（One Core, Three Surfaces）**
+   - 所有业务能力必须先在 `packages/core` 实现为纯 TypeScript Service，在 `packages/contracts` 定义唯一 Zod Schema，再薄封装导出为：
+     - **MCP Tool**（`packages/mcp-server`）：供 AGY / Codex 通过 MCP 协议原生调用。
+     - **CLI 子命令**（`packages/cli`，前缀 `poe2`）：所有命令**必须支持 `--json`**，供 Codex CLI、Shell 脚本或自动化测试零开销调用。
+     - **Local HTTP / WS API**（`apps/daemon`）：供本地战术副屏（`apps/web`）与后台实时告警消费。
+   - **严禁在 MCP / CLI / HTTP 层写独立业务逻辑**，三层只做入参解析、调用 Core 与结果序列化。
+
+2. **统一响应信封（Deterministic Envelope）**
+   所有 MCP Tool（JSON 内容）、CLI `--json` 输出、HTTP API 统一使用同一响应结构：
+   ```ts
+   export interface ToolResult<T> {
+     ok: boolean;
+     data?: T;
+     error?: {
+       code: string;                  // 稳定机器可读错误码，如 "POB_PARSE_FAILED"
+       message: string;               // 人类与 AI 可读的清晰错误原因
+       retryable: boolean;            // 是否建议重试
+       retryAfterMs?: number;         // 限流场景必须明确给出等待毫秒数
+       suggestedNextAction?: string;  // 给 AI Agent 的下一步自恢复建议
+     };
+     meta: {
+       schemaVersion: "1.0";
+       source: "pob_engine" | "static_parser" | "trade_api" | "local_store";
+       engineVersion?: string;        // 如 PoB2 版本号
+       durationMs: number;
+       truncated?: boolean;           // 若做了上下文裁剪，必须显式标记
+       totalCount?: number;           // 裁剪前的总条数
+     };
+     hints?: string[];                // 关键事实提示（例如 "未勾选 Boss 预设，以下为普通怪 DPS"）
+   }
+   ```
+
+3. **上下文防爆原则（Context Budget Discipline）**
+   - PoE 2 的完整角色 XML 或 100 件市集装备原始 JSON 极其庞大，直接吐给 Agent 会瞬间撑爆上下文窗口。
+   - **强制规范**：
+     - 列表与大对象接口默认返回**高信息密度摘要（`detail: "summary"`）**，并提供显式参数按需展开（如 `detail: "full"`、`slot: "Weapon 1"`、`limit: 10`）。
+     - 所有原始数据（如完整 PoB2 XML、原始市集 JSON）落盘/缓存后分配短 `id`（如 `build_01`、`item_a9f2`），Agent 后续按 `id` 引用，严禁反复在上下文里来回传递几十 KB 原始文本！
+
+4. **确定性与来源透明（No Silent Guessing）**
+   - 任何数值结果必须通过 `meta.source` 标明来源：
+     - `pob_engine`：由真实 PoB2 LuaJIT 内核算出（权威值）；
+     - `static_parser`：纯静态文本解析（如装备词缀拆解、未经过模拟的地图词缀）；
+   - **禁止用启发式估算假装成精确模拟值**；如果 PoB2 引擎未就绪，必须返回明确错误码 `ENGINE_UNAVAILABLE`，并在 `suggestedNextAction` 提示如何初始化引擎。
+
+---
+
+## 2. 命名规范（MCP Tool ↔ CLI ↔ HTTP 一一映射）
+
+| 领域前缀 | 职责 | MCP Tool 命名 | CLI 命令命名 | HTTP 路径 |
+| :--- | :--- | :--- | :--- | :--- |
+| `system_*` | 引擎健康、版本、限流配额 | `system_status` | `poe2 system status --json` | `GET /api/v1/system/status` |
+| `build_*` | 角色导入、管理、快照读取 | `build_import` | `poe2 build import --json` | `POST /api/v1/builds/import` |
+| `clipboard_*` | 剪贴板装备/地图解析与历史 | `clipboard_parse_item` | `poe2 clipboard parse --json` | `POST /api/v1/clipboard/parse` |
+| `sim_*` | 精确伤害/防御模拟、权重、Diff | `sim_diff_item` | `poe2 sim diff-item --json` | `POST /api/v1/sim/diff-item` |
+| `trade_*` | 权重检索构造、合规限流查询 | `trade_search` | `poe2 trade search --json` | `POST /api/v1/trade/search` |
+| `watcher_*` | 后台实时捡漏雷达管理与告警 | `watcher_create` | `poe2 watcher create --json` | `POST /api/v1/watchers` |
+
+---
+
+## 3. V1 全量开放接口清单
+
+### A. 系统与上下文管理（System）
+| MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| `system_status` | 无 | `pobEngineReady`, `pobVersion`, `activeBuildId`, `watcherCount`, `tradeRateLimitState` | Agent 开场自检底座是否就绪 |
+
+### B. 角色快照与数据输入（Build & Clipboard）
+| MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| `build_import` | `{ sourceType: "pob_code" \| "pobb_url" \| "xml_file", payload: string, alias?: string }` | `buildId`, `characterSummary`（职业/升华/等级/主技能/精魂） | 导入玩家角色，获得短 `buildId` |
+| `build_list` | 无 | 已加载角色列表与当前激活的 `activeBuildId` | 切换或查看已导入的角色 |
+| `build_inspect` | `{ buildId, section?: "summary" \| "gear" \| "skills" \| "defense" \| "spirit" \| "tree", slot?: string }` | 按需返回结构化角色详情（防上下文爆炸） | 查当前装备、抗性、精魂、技能连法 |
+| `clipboard_read_latest` | `{ autoParse?: boolean }` | 读取并解析当前 Windows 剪贴板中的装备/异界地图 | 玩家游戏里按 `Ctrl+C` 后直接让 AI 鉴宝 |
+| `clipboard_parse_text` | `{ rawText: string }` | `kind: "equipment" \| "waystone" \| "gem" \| "currency"`, 结构化词缀、底材、物等、槽位 | 解析任意文本来源的装备或 T15 地图词缀 |
+
+### C. 确定性模拟与诊断引擎（Simulator — 核心大脑接口）
+| MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| `sim_calc_stats` | `{ buildId, preset?: "mapping" \| "pinnacle_boss", mapMods?: string[] }` | `fullDps`, `ehp`, `maxHit: { phys, fire, cold, lightning, chaos }`, `resists`, `spiritUsed/Max`, `recovery` | 精确计算当前角色在刷图或 Boss 预设下的真实面板 |
+| `sim_diagnose_defense` | `{ buildId, mapTextOrMods?: string[], targetTier?: number }` | `riskLevel`, `vulnerabilities[]`（如混沌抗缺口、物理一击线偏低、异常阈值不足、地图致命词缀冲突）, `baselineVsMapDelta` | **专治“为什么 T15 老猝死”**的结构化诊断证据包 |
+| `sim_stat_weights` | `{ buildId, metric?: "dps" \| "ehp" \| "balanced", topN?: number }` | 每条词缀单位增量带来的精确百分比收益（如 `+1 Projectile Skill: +9.4% DPS`, `+10% Attack Speed: +4.1% DPS`） | 告诉 AI 和市集搜索“哪条词缀最值钱” |
+| `sim_diff_item` | `{ buildId, slot: string, itemTextOrId: string, preset?: string }` | `dpsDeltaPct`, `ehpDeltaPct`, `maxHitDelta`, `resistDelta`, `attributeShortfalls[]`, `spiritDelta`, `requirementBroken: boolean` | 模拟单件新装备穿到当前槽位的精确红绿对比 |
+| `sim_batch_rank` | `{ buildId, slot: string, candidates: Array<{ id, itemText, priceChaosOrDiv? }>, constraints?: { keepResCapped?, maxBudgetDiv? } }` | 按“每花 1D 提升率”或“总提升率”排序的 Top-N 榜单 + 淘汰原因 | 把市集搜回来的 30~50 件装备瞬间全算一遍挑出神装 |
+
+### D. 市集查询与合规捡漏雷达（Trade & Watcher — Phase 2）
+| MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| `trade_build_weighted_query` | `{ buildId, slot, league, maxPriceDiv?, minScore?, extraMustHaveMods? }` | 官方市集标准 JSON Query + **可点击的网页市集直达 URL** + 使用的词缀权重明细 | 根据 `sim_stat_weights` 一键生成高阶加权搜索链接 |
+| `trade_search` | `{ league, query, limit?: number }` | 合规限流拉取的候选装备列表（含 `itemId`、标价、卖家在线状态、解析后词缀、直达链接） | 拉取在售装备直接喂给 `sim_batch_rank` |
+| `watcher_create` | `{ name, buildId, slot, league, query, alertRule: { minDpsGainPct?, minEhpGainPct?, maxPriceDiv, requireNoBrokenCaps? } }` | `watcherId`, 限流预算状态 | 挂起后台合规实时捡漏雷达 |
+| `watcher_list` / `watcher_pause` / `watcher_delete` | `{ watcherId? }` | 监控任务列表与状态 | 让 AI 随时启停或调整监控策略 |
+| `watcher_get_alerts` | `{ watcherId?, since?, limit?: number }` | 命中的高性价比装备告警列表（含精确模拟增幅与直达链接） | AI 复盘刚刚扫到了哪些捡漏好货 |
+
+---
+
+## 4. 标准化错误码约定
+
+| 错误码 | 含义 | `retryable` | `suggestedNextAction` 示例 |
+| :--- | :--- | :---: | :--- |
+| `BUILD_NOT_FOUND` | 指定的 `buildId` 不存在 | `false` | 调用 `build_list` 查看可用 ID，或调用 `build_import` 重新导入 |
+| `POB_PARSE_FAILED` | PoB2 分享码或 XML 格式异常 | `false` | 请确认是否为 PoE 2 版本 PoB 分享码，而非 PoE 1 |
+| `CLIPBOARD_NOT_POE2_ITEM` | 剪贴板内容不是 PoE 2 物品/地图文本 | `false` | 提示用户在游戏内鼠标悬停装备后按 `Ctrl+C` |
+| `ENGINE_UNAVAILABLE` | Headless PoB2 (LuaJIT) 进程未就绪 | `true` | 运行 `poe2 system doctor` 检查 LuaJIT 与 PoB2 数据目录 |
+| `TRADE_RATE_LIMITED` | 触发 GGG API 限流保护（本地主动退避） | `true` | 等待 `retryAfterMs` 后重试，或缩小查询并发 |
+| `COMPLIANCE_BLOCKED` | 请求试图执行被禁止的操作（如绕过限流或自动化交易） | `false` | 本工具严禁自动化交易操作，请改为生成跳转链接由用户人工确认 |
+
+---
+
+## 5. 双端集成配置规范（开箱即用）
+
+### AGY / Codex MCP 接入方式
+完成 `packages/mcp-server` 后，项目提供一条零配置启动命令：
+```json
+{
+  "mcpServers": {
+    "poe2-copilot": {
+      "command": "node",
+      "args": ["D:/projects/poe2-copilot/packages/mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+同时 `packages/cli` 注册全局/本地命令 `poe2`，Codex CLI 可在终端中直接执行 `poe2 sim diagnose-defense --build <id> --json` 获取结构化结果。

@@ -1,0 +1,17 @@
+{
+  "name": "poe2-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Path of Exile 2 确定性计算、构筑分析与合规市集雷达底座（Agent-First：开放 MCP / CLI / HTTP 接口给 AGY & Codex，不内置大模型）",
+  "packageManager": "pnpm@10.33.3",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "lint": "pnpm -r --if-present lint",
+    "build": "pnpm -r --if-present build",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test"
+  }
+}

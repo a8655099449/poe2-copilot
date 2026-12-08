@@ -1,0 +1,44 @@
+# PoE2 Copilot
+
+> **面向 AI Agent（AGY / Codex）的《流放之路 2》国服确定性能力底座 + 本地战术副屏**
+
+本项目**不内置大模型**，当前阶段**聚焦支持《流放之路 2》国服（简体中文客户端、国服市集与数据）**，把最核心的确定性能力封装为高可靠本地引擎，并通过 **MCP Server + CLI (`--json`) + Local HTTP/WS API** 三口同源的方式开放给 **AGY、Codex** 等外部 AI Agent 直接编排与调用。
+
+## 核心定位
+
+- **确定性伤害与生存模拟**：桥接开源 Path of Building 2 (PoB2 / LuaJIT) 内核，拒绝 AI 凭空心算公式。
+- **数据采集零风险闭环**：只读本地 PoB2 存档 / 分享码、游戏内 `Ctrl+C` 剪贴板文本、`Client.txt` 日志（后期支持 GGG 官方 OAuth 2.1）。严禁内存读写与违规自动化。
+- **构筑体检与词缀权重**：为 AI 提供精准的一击线（Max Hit）、有效血量（EHP）、精魂分配、抗性缺口与全词缀边际收益（Stat Weights）。
+- **合规市集雷达与捡漏辅助**：严格遵守 GGG Rate Limit 响应头的实时行情监听 + 装入当前角色自动算提升量 + 桌面提醒 + 人工点击跳转交易。
+
+## 仓库架构
+
+```text
+poe2-copilot/
+├── AGENTS.md                        # Codex & 通用 AI Agent 根目录强制研发规范
+├── CLAUDE.md                        # 统一指向 AI 研发规范
+├── .agent/rules/                    # AGY 工作区自动加载规则
+├── docs/
+│   ├── 01-project-charter.md        # 立项书、架构总纲与里程碑
+│   ├── 02-agent-interface-spec.md   # MCP / CLI / HTTP 三口同源接口契约
+│   └── 03-ai-engineering-guidelines.md # AI 工程开发细则与质量门禁
+├── skills/
+│   └── poe2-copilot/SKILL.md        # 面向使用侧 Agent（AGY/Codex）的实战作战手册
+├── packages/
+│   ├── contracts/                   # 单一事实来源：Zod Schema、错误码、ToolResult 信封
+│   ├── core/                        # 核心业务逻辑（解析器、诊断器、市集限流器、SQLite）
+│   ├── pob-bridge/                  # Headless PoB2 (LuaJIT) 进程桥接层
+│   ├── mcp-server/                  # 标准 MCP Server（stdio / Streamable HTTP）
+│   └── cli/                         # Agent-First CLI（所有命令支持 --json）
+├── apps/
+│   ├── daemon/                      # 本地守护服务（HTTP/WS + 实时市集雷达 + 剪贴板/文件监听）
+│   └── web/                         # 本地暗黑风战术副屏（React + Tailwind，V2 可无缝套壳悬浮窗）
+└── fixtures/                        # 脱敏真实样本（PoB2 XML、游戏内 Ctrl+C 装备/地图文本）
+```
+
+## 快速阅读顺序
+
+1. 先看 [立项书与架构总纲](docs/01-project-charter.md)
+2. 查看 [Agent 接口与协议契约](docs/02-agent-interface-spec.md)
+3. 参与开发前必读 [AGENTS.md](AGENTS.md) 与 [AI 工程开发规范](docs/03-ai-engineering-guidelines.md)
+4. 让 AGY / Codex 使用本工具时加载 [poe2-copilot Skill](skills/poe2-copilot/SKILL.md)
