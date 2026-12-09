@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DpsPanel } from "../components/DpsPanel.js";
 import { TalentCanvas } from "../components/TalentCanvas.js";
 import { estimateModTier } from "../lib/mod-tier.js";
+import { lookupItemIcon, translateItemName, translateModLine } from "../lib/poe2-cn-dict.js";
 import { computeTreeStats, type TreeStatsSummary } from "../lib/tree-stats.js";
 import { loadTreeAssets, type TreeAssets } from "../lib/use-tree-data.js";
 
@@ -50,17 +51,19 @@ function JewelBar({ jewels }: { jewels: TreeJewel[] }) {
                   JEWEL_RARITY_TEXT[active.rarity ?? 0] ?? "text-slate-300"
                 }`}
               >
-                {active.jewelName}
+                {translateItemName(active.jewelName, active.rarity === 3 ? "unique" : undefined)}
               </span>
               <span className="text-slate-500">{active.socketName}</span>
             </div>
             <ul className="mt-1 space-y-0.5 text-[#8888FF]">
               {active.mods.length === 0 && <li className="text-slate-400">该珠宝未记录词缀。</li>}
               {active.mods.map((mod) => {
-                const badge = (active.rarity ?? 0) !== 3 ? estimateModTier(mod, "jewel") : null;
+                const displayMod = translateModLine(mod);
+                const badge =
+                  (active.rarity ?? 0) !== 3 ? estimateModTier(displayMod, "jewel") : null;
                 return (
                   <li key={mod} className="flex items-baseline justify-between gap-2">
-                    <span>{mod}</span>
+                    <span>{displayMod}</span>
                     {badge !== null && (
                       <span
                         title="按国服常见珠宝数值区间静态参考"
@@ -79,6 +82,14 @@ function JewelBar({ jewels }: { jewels: TreeJewel[] }) {
           <span className="mr-1 text-[9px] tracking-widest text-gold-dim">珠宝</span>
           {jewels.map((jewel) => {
             const rarity = jewel.rarity ?? 0;
+            const jewelTitle = translateItemName(
+              jewel.jewelName,
+              rarity === 3 ? "unique" : undefined,
+            );
+            const resolvedIcon =
+              jewel.icon !== null && jewel.icon !== undefined
+                ? jewel.icon
+                : lookupItemIcon(jewel.jewelName, null, rarity === 3 ? "unique" : undefined);
             return (
               <button
                 key={jewel.socketName}
@@ -86,15 +97,14 @@ function JewelBar({ jewels }: { jewels: TreeJewel[] }) {
                 className={`h-8 w-8 overflow-hidden rounded border bg-black/60 transition-transform hover:scale-110 ${
                   JEWEL_RARITY_BORDER[rarity] ?? JEWEL_RARITY_BORDER[0]
                 } ${active?.socketName === jewel.socketName ? "ring-2 ring-gold/80" : ""}`}
-                title={`${jewel.jewelName} · ${jewel.socketName}`}
                 onMouseEnter={() => setHovered(jewel)}
                 onMouseLeave={() => setHovered(null)}
                 onClick={() => setPinned((current) => (current === jewel ? null : jewel))}
               >
-                {jewel.icon !== null && jewel.icon !== undefined ? (
+                {resolvedIcon !== null ? (
                   <img
-                    src={jewel.icon}
-                    alt={jewel.jewelName}
+                    src={resolvedIcon}
+                    alt={jewelTitle}
                     className="h-full w-full object-contain"
                     loading="lazy"
                   />

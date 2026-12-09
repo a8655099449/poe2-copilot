@@ -141,7 +141,7 @@ function toDetail(
     tree: parsed.tree,
     spirit: parsed.spirit,
     config: parsed.config,
-    ...("officialPanel" in parsed ? { officialPanel: parsed.officialPanel } : {}),
+    ...(parsed.officialPanel !== undefined ? { officialPanel: parsed.officialPanel } : {}),
   };
 }
 
@@ -152,12 +152,13 @@ async function maybeRefreshPobDetail(store: BuildStore, detail: BuildDetail): Pr
     detail.sourceType.startsWith("poe_ninja_");
   if (!isPobBacked) return detail;
   const needsTreeRefresh = detail.tree.hashes === undefined;
+  const needsPanelRefresh = detail.officialPanel === undefined;
   const needsGearRefresh = detail.gear.some(
     (g) =>
       (g.baseType !== null && /^Unique ID:/i.test(g.baseType)) ||
       (g.mods ?? []).some((m) => /^LevelReq:/i.test(m) || m.includes("{enchant}")),
   );
-  if (!needsTreeRefresh && !needsGearRefresh) return detail;
+  if (!needsTreeRefresh && !needsGearRefresh && !needsPanelRefresh) return detail;
   const rawXml = await store.readRawXml(detail.buildId);
   if (rawXml === null || !rawXml.includes("<PathOfBuilding")) return detail;
   try {
@@ -165,11 +166,13 @@ async function maybeRefreshPobDetail(store: BuildStore, detail: BuildDetail): Pr
     const hasBetterTree = needsTreeRefresh && (parsed.tree.hashes?.length ?? 0) > 0;
     const hasBetterGear =
       needsGearRefresh && parsed.gear.length >= detail.gear.length && parsed.gear.length > 0;
-    if (!hasBetterTree && !hasBetterGear) return detail;
+    const hasBetterPanel = needsPanelRefresh && parsed.officialPanel !== undefined;
+    if (!hasBetterTree && !hasBetterGear && !hasBetterPanel) return detail;
     const updated: BuildDetail = {
       ...detail,
       ...(hasBetterGear ? { gear: parsed.gear } : {}),
       ...(hasBetterTree ? { tree: parsed.tree } : {}),
+      ...(hasBetterPanel ? { officialPanel: parsed.officialPanel, spirit: parsed.spirit } : {}),
     };
     await store.updateDetail(updated);
     return updated;

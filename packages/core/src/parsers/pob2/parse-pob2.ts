@@ -1,6 +1,8 @@
 import type {
   GearSlot,
   ItemRarity,
+  OfficialPanel,
+  OfficialSkillDps,
   SkillGem,
   SkillGroup,
   SpiritSummary,
@@ -22,6 +24,7 @@ export interface ParsedPobBuild {
   tree: TreeSummary;
   spirit: SpiritSummary;
   config: Record<string, string>;
+  officialPanel?: OfficialPanel;
 }
 
 type XmlNode = Record<string, unknown>;
@@ -348,6 +351,74 @@ function pickMainSkill(root: XmlNode, groups: readonly SkillGroup[]): string | n
   return firstEnabled?.mainSkill ?? firstEnabled?.gems[0]?.name ?? null;
 }
 
+function parsePlayerStats(
+  buildNode: XmlNode,
+  mainSkill: string | null,
+): { officialPanel?: OfficialPanel; spirit: SpiritSummary } {
+  const stats = new Map<string, number>();
+  for (const candidate of asArray(buildNode.PlayerStat)) {
+    const node = asNode(candidate);
+    const key = attr(node, "stat");
+    const rawVal = attr(node, "value");
+    if (key === null || rawVal === null) continue;
+    const num = Number.parseFloat(rawVal);
+    if (Number.isFinite(num)) stats.set(key, num);
+  }
+  const intStat = (key: string): number | null => {
+    const v = stats.get(key);
+    return v !== undefined ? Math.round(v) : null;
+  };
+  const spiritMax = intStat("Spirit");
+  const spiritUnreserved = intStat("SpiritUnreserved");
+  const spiritUsed =
+    spiritMax !== null && spiritUnreserved !== null
+      ? Math.max(0, spiritMax - spiritUnreserved)
+      : null;
+  const spirit: SpiritSummary = { used: spiritUsed, max: spiritMax };
+  if (stats.size === 0) return { spirit };
+
+  const moveMod = stats.get("EffectiveMovementSpeedMod");
+  const movementSpeed = moveMod !== undefined ? Math.round(moveMod * 1000) / 10 : null;
+  const dpsRaw = stats.get("CombinedDPS") ?? stats.get("TotalDPS") ?? stats.get("FullDPS");
+  const skillsDps: OfficialSkillDps[] =
+    dpsRaw !== undefined && dpsRaw > 0
+      ? [
+          {
+            skillId: mainSkill ?? "main_skill",
+            skillName: mainSkill,
+            dps: Math.round(dpsRaw),
+          },
+        ]
+      : [];
+
+  return {
+    spirit,
+    officialPanel: {
+      life: intStat("Life"),
+      energyShield: intStat("EnergyShield"),
+      mana: intStat("Mana"),
+      spirit: spiritMax,
+      armour: intStat("Armour"),
+      physicalDamageReduction: intStat("PhysicalDamageReduction"),
+      evasionRating: intStat("Evasion"),
+      evasionChance: intStat("EvadeChance"),
+      blockChance: intStat("EffectiveBlockChance"),
+      fireResist: intStat("FireResist"),
+      coldResist: intStat("ColdResist"),
+      lightningResist: intStat("LightningResist"),
+      chaosResist: intStat("ChaosResist"),
+      movementSpeed,
+      strength: intStat("Str"),
+      dexterity: intStat("Dex"),
+      intelligence: intStat("Int"),
+      maxPowerCharges: intStat("PowerChargesMax"),
+      maxFrenzyCharges: intStat("FrenzyChargesMax"),
+      maxEnduranceCharges: intStat("EnduranceChargesMax"),
+      skillsDps,
+    },
+  };
+}
+
 /** 解析 PoB2 XML 字符串为结构化构筑数据（不含 buildId 等仓储元信息）。 */
 export function parsePobXml(xml: string): ParsedPobBuild {
   const root = parseXml(xml);
@@ -357,16 +428,19 @@ export function parsePobXml(xml: string): ParsedPobBuild {
   }
   const skills = parseSkills(root);
   const { gear, itemTextById } = parseItemsWithTexts(root);
+  const mainSkill = pickMainSkill(root, skills);
+  const { officialPanel, spirit } = parsePlayerStats(buildNode, mainSkill);
   return {
     characterName: attr(buildNode, "characterName"),
     className: attr(buildNode, "className"),
     ascendancy: attr(buildNode, "ascendClassName"),
     level: intAttr(buildNode, "level"),
-    mainSkill: pickMainSkill(root, skills),
+    mainSkill,
     gear,
     skills,
     tree: parseTree(root, itemTextById),
-    spirit: { used: null, max: null },
+    spirit,
     config: parseConfig(root),
+    ...(officialPanel !== undefined ? { officialPanel } : {}),
   };
 }

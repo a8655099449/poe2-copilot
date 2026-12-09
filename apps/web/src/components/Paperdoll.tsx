@@ -3,6 +3,7 @@ import { type MouseEvent, useRef, useState } from "react";
 import { api } from "../api/client.js";
 import { rarityLabel, slotLabel } from "../format.js";
 import { buildDoll, type DollCell, type DollItem } from "../lib/gear-layout.js";
+import { lookupItemIcon, translateBaseType, translateItemName } from "../lib/poe2-cn-dict.js";
 import { ItemTooltip } from "./ItemTooltip.js";
 
 interface PaperdollProps {
@@ -108,27 +109,35 @@ function SlotButton({
         : (RARITY_BORDER[item.rarity] ?? RARITY_BORDER.unknown);
   const beads = item.socketedRunes ?? [];
   const beadSize = size === "small" ? 12 : 14;
+  const resolvedIcon =
+    item.icon !== null && item.icon !== undefined
+      ? item.icon
+      : lookupItemIcon(item.name, item.baseType, item.rarity);
+  const displayTitle = translateItemName(item.name, item.rarity);
   return (
     <button
       type="button"
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       onClick={onClick}
-      title={`${item.name} · ${slotLabel(item.slot)}`}
+      aria-label={`${displayTitle} · ${slotLabel(item.slot)}`}
       className={`group relative ${box} overflow-hidden rounded border bg-black/40 transition-transform hover:scale-[1.04] ${border} ${
         active ? "ring-2 ring-gold/80" : ""
       }`}
     >
-      {item.icon !== null && item.icon !== undefined ? (
+      {resolvedIcon !== null ? (
         <img
-          src={item.icon}
-          alt={item.name}
+          src={resolvedIcon}
+          alt={displayTitle}
           className="h-full w-full object-contain p-0.5"
           loading="lazy"
         />
       ) : (
-        <span className="flex h-full w-full items-center justify-center text-lg text-gold-dim">
-          ◆
+        <span className="flex h-full w-full flex-col items-center justify-center px-1 text-center">
+          <span className="text-[10px] text-gold-dim opacity-75">{slotLabel(item.slot)}</span>
+          <span className="line-clamp-2 text-[9px] leading-tight text-slate-300">
+            {translateBaseType(item.baseType) ?? displayTitle}
+          </span>
         </span>
       )}
       {beads.length > 0 && (
