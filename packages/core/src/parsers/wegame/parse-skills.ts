@@ -67,7 +67,8 @@ function gemFromNode(node: Record<string, unknown>, support: boolean): SkillGem 
     level: propertyNumber(node.properties, "等级"),
     quality: propertyNumber(node.properties, "品质"),
     support,
-    enabled: node.corrupted !== true,
+    enabled: node.enabled !== false && node.disabled !== true && node.isEnabled !== false,
+    ...(typeof node.corrupted === "boolean" ? { corrupted: node.corrupted } : {}),
     ...(icon !== null ? { icon } : {}),
     ...(gemSkillIcon !== null ? { gemSkillIcon } : {}),
     ...(levelText !== null ? { levelText } : {}),
@@ -101,7 +102,7 @@ function parseSkillGroup(raw: unknown): { group: SkillGroup; names: string[] } |
   return {
     group: {
       label: label !== null && label.length > 0 ? label : null,
-      enabled: node.unmodifiable !== true,
+      enabled: node.enabled !== false && node.disabled !== true && node.isEnabled !== false,
       mainSkill: main.name,
       gems,
     },

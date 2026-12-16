@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build targetVersion="0_1" className="Warrior" level="50" mainSocketGroup="1" viewMode="TREE"/>
+  <Items activeItemSet="1" useSecondWeaponSet="false">
+    <Item id="1">
+Rarity: RARE
+Training Mace
+Leaden Greathammer
+Implicits: 0
+100% increased Physical Damage
+    </Item>
+    <ItemSet id="1" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="1"/>
+    </ItemSet>
+  </Items>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" mainActiveSkill="1" includeInFullDPS="true">
+        <Gem nameSpec="Rolling Slam" enabled="true" level="15" quality="0"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Tree activeSpec="1">
+    <Spec treeVersion="0_5" classId="6" classInternalId="6" ascendClassId="0" nodes=""/>
+  </Tree>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1" title="Default">
+      <CustomModifierBlock title="Training modifiers" enabled="true">+150% to Fire Resistance
++5% to maximum Fire Resistance
+100% chance to inflict Bleeding on Hit</CustomModifierBlock>
+    </ConfigSet>
+  </Config>
+</PathOfBuilding2>

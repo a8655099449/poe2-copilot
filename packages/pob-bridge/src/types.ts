@@ -1,8 +1,11 @@
 import type {
   AttributeShortfall,
+  CharacterStats,
+  CombatDetails,
   DefensePanel,
   SimMetric,
   SimPreset,
+  WeaponSet,
 } from "@poe2-copilot/contracts";
 
 export interface PobEngineStatus {
@@ -19,6 +22,10 @@ export interface CalcStatsRequest {
 
 export interface CalcStatsResult extends DefensePanel {
   readonly fullDps: number | null;
+  readonly characterStats?: CharacterStats | undefined;
+  readonly combatDetails?: CombatDetails | undefined;
+  readonly weaponSetUsed?: WeaponSet | undefined;
+  readonly engineWarnings?: string[] | undefined;
 }
 
 export interface DiffItemRequest {
@@ -48,6 +55,7 @@ export interface StatWeightEntry {
 }
 
 export interface StatWeightsResult {
+  readonly engineWarnings?: string[] | undefined;
   readonly baseline: { readonly fullDps: number | null; readonly ehp: number | null };
   readonly weights: StatWeightEntry[];
 }

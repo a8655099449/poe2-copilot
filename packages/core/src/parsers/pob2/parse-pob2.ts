@@ -1,4 +1,6 @@
 import type {
+  GearProperty,
+  GearRequirement,
   GearSlot,
   ItemRarity,
   OfficialPanel,
@@ -8,9 +10,11 @@ import type {
   SpiritSummary,
   TreeJewel,
   TreeSummary,
+  WeaponSet,
 } from "@poe2-copilot/contracts";
 import { XMLParser } from "fast-xml-parser";
 import { PobParseError } from "../../errors.js";
+import { loadPobBases } from "../../service/wegame-dict.js";
 import { looksLikeModLine } from "../../util/text.js";
 
 export interface ParsedPobBuild {
@@ -20,6 +24,7 @@ export interface ParsedPobBuild {
   level: number | null;
   mainSkill: string | null;
   gear: GearSlot[];
+  activeWeaponSet: WeaponSet;
   skills: SkillGroup[];
   tree: TreeSummary;
   spirit: SpiritSummary;
@@ -73,16 +78,123 @@ const RARITY_MAP: Readonly<Record<string, ItemRarity>> = {
 };
 
 const POB_PROPERTY =
-  /^(物品等级|Quality|Sockets|Level|LevelReq|Requires|需求|质量|插槽|等级|品质|Armour|Evasion|Energy Shield|Spirit|Physical Damage|Elemental Damage|Chaos Damage|Critical Hit Chance|Attacks per Second|Weapon Range|Reload Time|Block Chance|Charm Slots|Limited to)\s*[:：]/i;
+  /^(物品等级|Quality|Sockets|Level|LevelReq|Requires|需求|质量|插槽|等级|品质|Armour|Evasion|Energy Shield|Ward|Spirit|Physical Damage|Elemental Damage|Chaos Damage|Critical Hit Chance|Attacks per Second|Weapon Range|Reload Time|Block Chance|Charm Slots|Limited to)\s*[:：]/i;
 
 const POB_META =
-  /^(Unique ID|Implicits?|Explicit Mods|Enchant Mods|Rune Mods|Prefix|Suffix|Selected Variant|Variant|Crafted|League|Radius|Item Level|Stack Size|Class|Item Class|Catalyst)\s*[:：]/i;
+  /^(Unique ID|Implicits?|Explicit Mods|Enchant Mods|Rune Mods|Prefix|Suffix|(?:Has|Selected) (?:Alt )?Variant(?: Two| Three| Four| Five)?|Allow Duplicate Variants|Variant|Crafted|League|Radius|Item Level|Stack Size|Class|Item Class|Catalyst)\s*[:：]/i;
+
+const POB_DISPLAY_PROPERTY_MAP: Readonly<Record<string, string>> = {
+  quality: "品质",
+  品质: "品质",
+  质量: "品质",
+  spirit: "精魂",
+  armour: "护甲",
+  evasion: "闪避值",
+  "energy shield": "能量护盾",
+  ward: "符文结界",
+  "block chance": "格挡率",
+  "physical damage": "物理伤害",
+  "elemental damage": "元素伤害",
+  "chaos damage": "混沌伤害",
+  "critical hit chance": "暴击率",
+  "attacks per second": "每秒攻击次数",
+  "charm slots": "咒符栏位",
+};
+
+const GRANTS_SKILL_RE = /^(?:Grants Skill|赋予技能|获得技能)\s*[:：]\s*(.+)$/i;
+
+export const POB_RING_REFLECTION_MOD_RE =
+  /^[ \t]*(?:Reflects opposite Ring|映射另一枚戒指)[ \t]*$/im;
+
+const POB_TEXT_MOD_RE =
+  /^(?:Legacy of |Used when |Grants? |(?:You (?:are )?)?Immune to |Cannot be )/i;
+const CHARM_SLOT_RE = /^Charm(?: \d+)?$/i;
+
+function addPobCharmProperties(baseType: string | null, name: string, properties: GearProperty[]) {
+  const bases = loadPobBases();
+  const base =
+    baseType ?? Object.keys(bases).find((key) => bases[key]?.charm && name.includes(key));
+  const charm = base ? bases[base]?.charm : undefined;
+  if (!charm) return;
+  properties.push(
+    { name: "基础持续时间", values: [String(charm.duration)] },
+    { name: "基础充能消耗", values: [String(charm.chargesUsed)] },
+    { name: "基础充能上限", values: [String(charm.chargesMax)] },
+  );
+  if (charm.buff) properties.push({ name: "基础效果", values: [charm.buff] });
+}
+
+function pushRequirement(requirements: GearRequirement[], name: string, value: string): void {
+  const existing = requirements.find((entry) => entry.name === name);
+  if (existing !== undefined) {
+    existing.value = value;
+    return;
+  }
+  requirements.push({ name, value });
+}
+
+function parsePobPropertyLine(
+  line: string,
+  properties: GearProperty[],
+  requirements: GearRequirement[],
+): boolean {
+  const colonMatch = /^([^:：]+)\s*[:：]\s*(.+)$/.exec(line);
+  if (colonMatch?.[1] === undefined || colonMatch[2] === undefined) return false;
+  const rawKey = colonMatch[1].trim();
+  const keyLower = rawKey.toLowerCase();
+  const rawVal = colonMatch[2].trim();
+
+  if (keyLower === "levelreq") {
+    const lvl = Number.parseInt(rawVal, 10);
+    if (Number.isFinite(lvl) && lvl > 0) {
+      pushRequirement(requirements, "等级", String(lvl));
+    }
+    return true;
+  }
+
+  if (keyLower === "requires" || rawKey === "需求") {
+    const levelMatch = /(?:Level|等级)\s*[:：]?\s*(\d+)/i.exec(rawVal);
+    if (levelMatch?.[1] !== undefined && Number.parseInt(levelMatch[1], 10) > 0) {
+      pushRequirement(requirements, "等级", levelMatch[1]);
+    }
+    const statPairs: ReadonlyArray<readonly [RegExp, string]> = [
+      [/(\d+)\s*(?:Str|Strength|力量)|力量\s*[:：]?\s*(\d+)/i, "力量"],
+      [/(\d+)\s*(?:Dex|Dexterity|敏捷)|敏捷\s*[:：]?\s*(\d+)/i, "敏捷"],
+      [/(\d+)\s*(?:Int|Intelligence|智慧)|智慧\s*[:：]?\s*(\d+)/i, "智慧"],
+    ];
+    for (const [pattern, label] of statPairs) {
+      const m = pattern.exec(rawVal);
+      const val = m?.[1] ?? m?.[2];
+      if (val !== undefined && Number.parseInt(val, 10) > 0) {
+        pushRequirement(requirements, label, val);
+      }
+    }
+    return true;
+  }
+
+  const cnLabel = POB_DISPLAY_PROPERTY_MAP[keyLower];
+  if (cnLabel !== undefined && rawVal.length > 0) {
+    let displayVal = rawVal;
+    if (cnLabel === "品质") {
+      const normalized = rawVal.replace(/%/g, "").replace(/^\+/, "");
+      displayVal = `+${normalized}%`;
+    }
+    const existing = properties.find((entry) => entry.name === cnLabel);
+    if (existing !== undefined) {
+      existing.values = [displayVal];
+    } else {
+      properties.push({ name: cnLabel, values: [displayVal] });
+    }
+    return true;
+  }
+  return false;
+}
 
 function cleanPobModTags(line: string): string {
   return line.replace(/\{[^}]*\}/g, "").trim();
 }
 
-function parsePobItemText(text: string, slot: string): GearSlot {
+export function parsePobItemText(text: string, slot: string): GearSlot {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -93,6 +205,13 @@ function parsePobItemText(text: string, slot: string): GearSlot {
   let baseType: string | null = null;
   let itemLevel: number | null = null;
   let corrupted = false;
+  let implicitRemaining = 0;
+  const properties: GearProperty[] = [];
+  const requirements: GearRequirement[] = [];
+  const implicitMods: string[] = [];
+  const enchantMods: string[] = [];
+  const runeMods: string[] = [];
+  const explicitMods: string[] = [];
   const mods: string[] = [];
   let headerStage = 0;
 
@@ -130,20 +249,94 @@ function parsePobItemText(text: string, slot: string): GearSlot {
       itemLevel = Number.parseInt(levelMatch[1], 10);
       continue;
     }
-    if (POB_PROPERTY.test(line) || POB_META.test(line)) continue;
+    const implicitsMatch = /^Implicits\s*[:：]\s*(\d+)/i.exec(line);
+    if (implicitsMatch?.[1] !== undefined) {
+      implicitRemaining = Number.parseInt(implicitsMatch[1], 10);
+      continue;
+    }
+    if (POB_PROPERTY.test(line)) {
+      parsePobPropertyLine(line, properties, requirements);
+      continue;
+    }
+    if (POB_META.test(line)) continue;
+
+    const hasRuneTag = /\{rune\}/i.test(line);
+    const hasEnchantTag = /\{enchant\}/i.test(line);
     const cleaned = cleanPobModTags(line);
-    if (cleaned.length > 0 && looksLikeModLine(cleaned)) mods.push(cleaned);
+    if (cleaned.length === 0) continue;
+    const isGrantSkill = GRANTS_SKILL_RE.test(cleaned);
+    if (
+      implicitRemaining === 0 &&
+      !isGrantSkill &&
+      !hasRuneTag &&
+      !hasEnchantTag &&
+      !POB_RING_REFLECTION_MOD_RE.test(cleaned) &&
+      !POB_TEXT_MOD_RE.test(cleaned) &&
+      !looksLikeModLine(cleaned)
+    ) {
+      continue;
+    }
+
+    if (implicitRemaining > 0) {
+      implicitRemaining -= 1;
+      if (hasRuneTag) {
+        runeMods.push(cleaned);
+      } else if (hasEnchantTag) {
+        enchantMods.push(cleaned);
+      } else {
+        implicitMods.push(cleaned);
+      }
+    } else if (hasRuneTag) {
+      runeMods.push(cleaned);
+    } else if (hasEnchantTag) {
+      enchantMods.push(cleaned);
+    } else {
+      explicitMods.push(cleaned);
+    }
+    mods.push(cleaned);
   }
+
+  if (CHARM_SLOT_RE.test(slot)) addPobCharmProperties(baseType, name, properties);
 
   return {
     slot,
+    rawText: text,
     name: name.length > 0 ? name : slot,
     baseType,
     rarity,
     itemLevel,
     corrupted,
     mods,
+    ...(properties.length > 0 ? { properties } : {}),
+    ...(requirements.length > 0 ? { requirements } : {}),
+    ...(implicitMods.length > 0 ? { implicitMods } : {}),
+    ...(enchantMods.length > 0 ? { enchantMods } : {}),
+    ...(explicitMods.length > 0 ? { explicitMods } : {}),
+    ...(runeMods.length > 0 ? { runeMods } : {}),
   };
+}
+
+/** 补齐旧版存档漏掉的腰带和护符词缀，保留图标和导入来源的其他信息。 */
+export function refreshPobGearDisplay(gear: GearSlot[]): GearSlot[] {
+  return gear.map((item) => {
+    if (
+      (item.slot !== "Belt" && !CHARM_SLOT_RE.test(item.slot)) ||
+      !item.rawText ||
+      !/^\s*Rarity:/i.test(item.rawText)
+    )
+      return item;
+    const { mods, implicitMods, explicitMods, enchantMods, runeMods, properties } =
+      parsePobItemText(item.rawText, item.slot);
+    const known = new Set((item.properties ?? []).map((property) => property.name));
+    const missing = (properties ?? []).filter((property) => !known.has(property.name));
+    const previous = item.mods ?? [...(item.implicitMods ?? []), ...(item.explicitMods ?? [])];
+    const modsChanged = mods?.some((mod, index) => mod !== previous[index]);
+    return {
+      ...item,
+      ...(modsChanged ? { mods, implicitMods, explicitMods, enchantMods, runeMods } : {}),
+      ...(missing.length > 0 ? { properties: [...(item.properties ?? []), ...missing] } : {}),
+    };
+  });
 }
 
 function parseGems(skillNode: XmlNode): SkillGem[] {
@@ -158,10 +351,12 @@ function parseGems(skillNode: XmlNode): SkillGem[] {
     const gemId = attr(node, "gemId") ?? "";
     gems.push({
       name,
+      ...(gemId ? { gemId } : {}),
       level: intAttr(node, "level"),
       quality: intAttr(node, "quality"),
       support: attr(node, "support") === "true" || gemId.includes("/Support"),
       enabled: attr(node, "enabled") !== "false",
+      ...(attr(node, "corrupted") === "true" ? { corrupted: true } : {}),
     });
   }
   return gems;
@@ -184,23 +379,32 @@ function parseSkills(root: XmlNode): SkillGroup[] {
   if (skillsNode === null) return [];
   const activeId = intAttr(skillsNode, "activeSkillSet");
   const set = pickActive(asArray(skillsNode.SkillSet), activeId);
-  const candidates = [...asArray(set?.Skill), ...asArray(skillsNode.Skill)];
+  const candidates = set ? asArray(set.Skill) : asArray(skillsNode.Skill);
 
   const groups: SkillGroup[] = [];
-  for (const candidate of candidates) {
+  for (const [index, candidate] of candidates.entries()) {
     const node = asNode(candidate);
     if (node === null) continue;
     const gems = parseGems(node);
     if (gems.length === 0) continue;
-    const enabled = attr(node, "enabled") !== "false";
-    const mainGem = gems.find((gem) => gem.enabled && !gem.support);
+    const enabled = (attr(node, "enabled") ?? attr(node, "active")) !== "false";
+    const activeGems = gems.filter((gem) => gem.enabled && !gem.support);
+    const activeIndex = (intAttr(node, "mainActiveSkill") ?? 1) - 1;
+    const mainGem = activeGems[activeIndex] ?? activeGems[0];
+    const source = attr(node, "source");
+    const slot = attr(node, "slot");
     groups.push({
       label: attr(node, "label") ?? attr(node, "name"),
       enabled,
       mainSkill: mainGem?.name ?? null,
       gems,
+      pobIndex: index + 1,
+      ...(source ? { source } : {}),
+      ...(slot ? { slot } : {}),
     });
   }
+  const main = pickMainGroup(root, groups);
+  if (main) main.isMain = true;
   return groups;
 }
 
@@ -232,11 +436,20 @@ function parseJewels(spec: XmlNode, itemTextById: ReadonlyMap<string, string>): 
     jewels.push({
       socketName: `插槽 ${nodeId}`,
       jewelName,
+      item: parsed,
       mods: parsed.mods ?? [],
       rarity: RARITY_INT_MAP[parsed.rarity] ?? 0,
     });
   }
   return jewels;
+}
+
+function parseNodeIdList(raw: string | null): number[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((token) => Number.parseInt(token.trim(), 10))
+    .filter((id) => Number.isFinite(id) && id > 0);
 }
 
 function parseTree(root: XmlNode, itemTextById: ReadonlyMap<string, string>): TreeSummary {
@@ -245,17 +458,19 @@ function parseTree(root: XmlNode, itemTextById: ReadonlyMap<string, string>): Tr
   if (spec === null) {
     return { allocatedNodeCount: null, keystoneCount: null, masteryEffectCount: null };
   }
-  const nodesRaw = attr(spec, "nodes") ?? "";
-  const hashes = nodesRaw
-    .split(",")
-    .map((token) => Number.parseInt(token.trim(), 10))
-    .filter((id) => Number.isFinite(id) && id > 0);
+  const hashes = parseNodeIdList(attr(spec, "nodes"));
+  const weaponSet1Hashes = parseNodeIdList(attr(asNode(spec.WeaponSet1), "nodes"));
+  const weaponSet2Hashes = parseNodeIdList(attr(asNode(spec.WeaponSet2), "nodes"));
+  const specialisationCount = Math.max(weaponSet1Hashes.length, weaponSet2Hashes.length);
   const jewels = parseJewels(spec, itemTextById);
   return {
     allocatedNodeCount: hashes.length,
     keystoneCount: null,
     masteryEffectCount: null,
     ...(hashes.length > 0 ? { hashes } : {}),
+    ...(weaponSet1Hashes.length > 0 ? { weaponSet1Hashes } : {}),
+    ...(weaponSet2Hashes.length > 0 ? { weaponSet2Hashes } : {}),
+    ...(specialisationCount > 0 ? { specialisationCount } : {}),
     ...(jewels.length > 0 ? { jewelCount: jewels.length, jewels } : {}),
   };
 }
@@ -278,15 +493,21 @@ function collectItemTexts(itemsNode: XmlNode, itemSet: XmlNode | null): Map<stri
 function parseItemsWithTexts(root: XmlNode): {
   gear: GearSlot[];
   itemTextById: Map<string, string>;
+  activeWeaponSet: WeaponSet;
 } {
   const itemsNode = asNode(root.Items);
-  if (itemsNode === null) return { gear: [], itemTextById: new Map() };
-  const itemSet = pickActive(asArray(itemsNode.ItemSet), intAttr(itemsNode, "activeItemSet"));
+  if (itemsNode === null) return { gear: [], itemTextById: new Map(), activeWeaponSet: 1 };
+  const itemSets = asArray(itemsNode.ItemSet)
+    .map(asNode)
+    .filter((node) => node !== null);
+  const activeId = intAttr(itemsNode, "activeItemSet") ?? 1;
+  const itemSet = itemSets.find((node) => intAttr(node, "id") === activeId) ?? itemSets[0] ?? null;
+  const activeWeaponSet = attr(itemSet ?? itemsNode, "useSecondWeaponSet") === "true" ? 2 : 1;
 
   const itemTextById = collectItemTexts(itemsNode, itemSet);
 
   const gear: GearSlot[] = [];
-  for (const candidate of asArray(itemSet?.Slot)) {
+  for (const candidate of asArray((itemSet ?? itemsNode).Slot)) {
     const slot = asNode(candidate);
     if (slot === null) continue;
     const slotName = attr(slot, "name");
@@ -296,22 +517,55 @@ function parseItemsWithTexts(root: XmlNode): {
     if (text === undefined) continue;
     gear.push(parsePobItemText(text, slotName));
   }
-  return { gear, itemTextById };
+  return { gear, itemTextById, activeWeaponSet };
 }
 
 function parseConfig(root: XmlNode): Record<string, string> {
   const configNode = asNode(root.Config);
-  const inputs = asArray(configNode?.Input);
-  const config: Record<string, string> = {};
+  const activeId = intAttr(configNode, "activeConfigSet") ?? 1;
+  const activeSet = pickActive(asArray(configNode?.ConfigSet), activeId);
+  const inputs = asArray((activeSet ?? configNode)?.Input);
+  const config: [string, string][] = [];
   for (const candidate of inputs) {
     const node = asNode(candidate);
     if (node === null) continue;
     const name = attr(node, "name");
     if (name === null) continue;
     const value = attr(node, "string") ?? attr(node, "number") ?? attr(node, "boolean");
-    if (value !== null) config[name] = value;
+    if (value !== null) config.push([name, value]);
   }
-  return config;
+  return Object.fromEntries(config);
+}
+
+// PoB2 saves the selected text for multiple-choice rewards, but only a flag for fixed rewards.
+// Fixed values follow vendor/pob2/src/Data/QuestRewards.lua.
+const FIXED_QUEST_REWARDS: ReadonlyMap<string, string> = new Map([
+  ["questAct 1ClearfellBeira", "+10% to Cold Resistance"],
+  ["questAct 1FreythornKing In The Mists", "+30 to Spirit"],
+  ["questAct 1Ogham ManorCandlemass", "+20 to maximum Life"],
+  ["questAct 2Spires of DesharSisters of Garukhan Shrine", "+10% to Lightning Resistance"],
+  ["questAct 3Azak BogIgnagduk", "+30 to Spirit"],
+  ["questAct 3Jiquani's MachinariumBlackjaw", "+10% to Fire Resistance"],
+  ["questAct 4Eye of HinekoraSilent Hall", "5% increased Maximum Mana"],
+  ["questInterlude 2Khari CrossingMolten Shrine", "5% increased maximum Life"],
+  ["questInterlude 3Kriar VillageLythara", "+40 to Spirit"],
+]);
+
+function parseQuestStats(config: Record<string, string>): string[] {
+  const stats: string[] = [];
+  for (const [name, value] of Object.entries(config)) {
+    if (!/^quest(?:Act|Interlude) \d/.test(name) || /^(?:false|none)?$/i.test(value)) continue;
+    if (value === "true") {
+      const stat = FIXED_QUEST_REWARDS.get(name);
+      if (stat !== undefined) stats.push(stat);
+      continue;
+    }
+    for (const line of value.replace(/&#(?:10|13|x0?[ad]);/gi, "\n").split(/[\r\n]+/)) {
+      const stat = line.replace(/&#(?:9|x0?9);/gi, "\t").trim();
+      if (stat) stats.push(stat);
+    }
+  }
+  return stats;
 }
 
 function parseXml(xml: string): XmlNode {
@@ -340,15 +594,10 @@ function parseXml(xml: string): XmlNode {
   return root;
 }
 
-function pickMainSkill(root: XmlNode, groups: readonly SkillGroup[]): string | null {
-  const buildNode = asNode(root.Build);
-  const preferred = intAttr(buildNode, "mainSocketGroup");
-  if (preferred !== null) {
-    const group = groups[preferred - 1];
-    if (group !== undefined) return group.mainSkill ?? group.gems[0]?.name ?? null;
-  }
-  const firstEnabled = groups.find((group) => group.enabled);
-  return firstEnabled?.mainSkill ?? firstEnabled?.gems[0]?.name ?? null;
+function pickMainGroup(root: XmlNode, groups: readonly SkillGroup[]): SkillGroup | undefined {
+  const preferred = intAttr(asNode(root.Build), "mainSocketGroup");
+  const eligible = groups.filter((group) => group.enabled && group.mainSkill !== null);
+  return eligible.find((group) => group.pobIndex === preferred) ?? eligible[0];
 }
 
 function parsePlayerStats(
@@ -427,20 +676,22 @@ export function parsePobXml(xml: string): ParsedPobBuild {
     throw new PobParseError("XML 缺少 Build 节点，无法读取角色基础信息");
   }
   const skills = parseSkills(root);
-  const { gear, itemTextById } = parseItemsWithTexts(root);
-  const mainSkill = pickMainSkill(root, skills);
+  const { gear, itemTextById, activeWeaponSet } = parseItemsWithTexts(root);
+  const mainSkill = skills.find((group) => group.isMain)?.mainSkill ?? null;
   const { officialPanel, spirit } = parsePlayerStats(buildNode, mainSkill);
+  const config = parseConfig(root);
   return {
-    characterName: attr(buildNode, "characterName"),
+    characterName: attr(buildNode, "characterName")?.trim() || null,
     className: attr(buildNode, "className"),
     ascendancy: attr(buildNode, "ascendClassName"),
     level: intAttr(buildNode, "level"),
     mainSkill,
     gear,
+    activeWeaponSet,
     skills,
-    tree: parseTree(root, itemTextById),
+    tree: { ...parseTree(root, itemTextById), questStats: parseQuestStats(config) },
     spirit,
-    config: parseConfig(root),
+    config,
     ...(officialPanel !== undefined ? { officialPanel } : {}),
   };
 }

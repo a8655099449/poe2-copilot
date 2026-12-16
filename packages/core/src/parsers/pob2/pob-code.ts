@@ -17,10 +17,10 @@ export function decodePobCode(code: string): string {
 
   let xmlBuffer: Buffer;
   try {
-    xmlBuffer = inflateSync(compressed);
+    xmlBuffer = inflateSync(compressed, { maxOutputLength: 32 * 1024 * 1024 });
   } catch {
     try {
-      xmlBuffer = inflateRawSync(compressed);
+      xmlBuffer = inflateRawSync(compressed, { maxOutputLength: 32 * 1024 * 1024 });
     } catch {
       throw new PobParseError("PoB2 分享码 zlib 解压失败，可能不是 PoE 2 的 PoB 分享码");
     }

@@ -1,11 +1,18 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { BuildDetail, BuildSourceType, BuildSummary } from "@poe2-copilot/contracts";
+import type {
+  BuildDeleteOutput,
+  BuildDetail,
+  BuildSourceType,
+  BuildSummary,
+} from "@poe2-copilot/contracts";
 import { StoreIoError } from "../errors.js";
 
 interface StoredIndex {
   activeBuildId: string | null;
+  playerBuildId: string | null;
   builds: BuildSummary[];
+  lastBuildNumber?: number;
 }
 
 export interface SaveBuildInput {
@@ -33,6 +40,13 @@ function isErrno(error: unknown, code: string): boolean {
  */
 export class BuildStore {
   private readonly dir: string;
+  private writes: Promise<unknown> = Promise.resolve();
+
+  private serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.writes.then(operation);
+    this.writes = result.catch(() => undefined);
+    return result;
+  }
 
   constructor(dataDir: string) {
     this.dir = resolve(dataDir);
@@ -76,42 +90,87 @@ export class BuildStore {
         const index = parsed as StoredIndex;
         return {
           activeBuildId: typeof index.activeBuildId === "string" ? index.activeBuildId : null,
+          playerBuildId: typeof index.playerBuildId === "string" ? index.playerBuildId : null,
           builds: index.builds,
+          ...(typeof index.lastBuildNumber === "number" &&
+          Number.isSafeInteger(index.lastBuildNumber)
+            ? { lastBuildNumber: index.lastBuildNumber }
+            : {}),
         };
       }
       throw new StoreIoError("index.json 结构损坏");
     } catch (error) {
-      if (isErrno(error, "ENOENT")) return { activeBuildId: null, builds: [] };
+      if (isErrno(error, "ENOENT")) return { activeBuildId: null, playerBuildId: null, builds: [] };
       if (error instanceof StoreIoError) throw error;
       throw new StoreIoError(`读取 index.json 失败：${describe(error)}`);
     }
   }
 
   private async writeJsonAtomic(path: string, value: unknown): Promise<void> {
+    await this.writeTextAtomic(path, JSON.stringify(value, null, 2));
+  }
+
+  private async writeTextAtomic(path: string, value: string): Promise<void> {
     const tempPath = `${path}.tmp`;
     try {
-      await writeFile(tempPath, JSON.stringify(value, null, 2), "utf8");
+      await writeFile(tempPath, value, "utf8");
       await rename(tempPath, path);
     } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => undefined);
       throw new StoreIoError(`写入 ${path} 失败：${describe(error)}`);
     }
   }
 
-  private nextBuildId(builds: readonly BuildSummary[]): string {
-    let max = 0;
-    for (const build of builds) {
+  private lastBuildNumber(index: StoredIndex): number {
+    let max = index.lastBuildNumber ?? 0;
+    for (const build of index.builds) {
       const match = /^build_(\d+)$/.exec(build.buildId);
       if (match?.[1] !== undefined) {
         const value = Number.parseInt(match[1], 10);
         if (Number.isFinite(value) && value > max) max = value;
       }
     }
-    return `build_${String(max + 1).padStart(3, "0")}`;
+    return max;
   }
 
   async list(): Promise<BuildSummary[]> {
-    const index = await this.readIndex();
-    return [...index.builds];
+    return (await this.readIndex()).builds;
+  }
+
+  async getRoster(): Promise<StoredIndex> {
+    return this.readIndex();
+  }
+
+  async selectBuild(
+    selection: "activeBuildId" | "playerBuildId",
+    buildId: string | null,
+  ): Promise<boolean> {
+    return this.serialize(async () => {
+      const index = await this.readIndex();
+      if (buildId !== null && !index.builds.some((build) => build.buildId === buildId))
+        return false;
+      if (index[selection] !== buildId) {
+        await this.writeJsonAtomic(this.indexPath(), { ...index, [selection]: buildId });
+      }
+      return true;
+    });
+  }
+
+  async readSnapshot(
+    buildId: string,
+    includeRaw: boolean,
+  ): Promise<{ build: BuildSummary; detail: BuildDetail | null; raw: string | null } | null> {
+    return this.serialize(async () => {
+      const index = await this.readIndex();
+      const build = index.builds.find((entry) => entry.buildId === buildId);
+      if (!build) return null;
+      if (!includeRaw) return { build, detail: null, raw: null };
+      const detail = await this.getDetail(buildId);
+      if (detail === null) throw new StoreIoError(`构筑 ${buildId} 的详情文件缺失`);
+      const raw = await this.readRawXml(buildId);
+      if (raw === null) throw new StoreIoError(`构筑 ${buildId} 的原始文件缺失`);
+      return { build, detail, raw };
+    });
   }
 
   async getActiveBuildId(): Promise<string | null> {
@@ -119,8 +178,18 @@ export class BuildStore {
     return index.activeBuildId;
   }
 
+  async readBuildFiles(
+    buildId: string,
+  ): Promise<{ detail: BuildDetail; raw: string | null } | null> {
+    return this.serialize(async () => {
+      const detail = await this.getDetail(buildId);
+      return detail === null ? null : { detail, raw: await this.readRawXml(buildId) };
+    });
+  }
+
   async getDetail(buildId: string): Promise<BuildDetail | null> {
-    await this.ensureReady();
+    if (!/^build_\d+$/.test(buildId)) return null;
+    if (!(await this.readIndex()).builds.some((build) => build.buildId === buildId)) return null;
     try {
       const raw = await readFile(this.detailPath(buildId), "utf8");
       return JSON.parse(raw) as BuildDetail;
@@ -131,8 +200,13 @@ export class BuildStore {
   }
 
   async save(input: SaveBuildInput): Promise<BuildSummary> {
+    return this.serialize(() => this.saveNew(input));
+  }
+
+  private async saveNew(input: SaveBuildInput): Promise<BuildSummary> {
     const index = await this.readIndex();
-    const buildId = this.nextBuildId(index.builds);
+    const lastBuildNumber = this.lastBuildNumber(index) + 1;
+    const buildId = `build_${String(lastBuildNumber).padStart(3, "0")}`;
     const summary: BuildSummary = {
       buildId,
       alias: input.alias,
@@ -151,17 +225,22 @@ export class BuildStore {
       sourceType: input.sourceType,
       importedAt: input.importedAt,
     };
-    await this.writeJsonAtomic(this.detailPath(buildId), detail);
     try {
-      await writeFile(this.rawXmlPath(buildId), input.rawXml, "utf8");
+      await this.writeJsonAtomic(this.detailPath(buildId), detail);
+      await this.writeTextAtomic(this.rawXmlPath(buildId), input.rawXml);
+      await this.writeJsonAtomic(this.indexPath(), {
+        ...index,
+        lastBuildNumber,
+        activeBuildId: buildId,
+        builds: [...index.builds, summary],
+      });
     } catch (error) {
-      throw new StoreIoError(`写入 ${buildId} 原始 XML 失败：${describe(error)}`);
+      await Promise.allSettled([
+        rm(this.detailPath(buildId), { force: true }),
+        rm(this.rawXmlPath(buildId), { force: true }),
+      ]);
+      throw error;
     }
-    const nextIndex: StoredIndex = {
-      activeBuildId: buildId,
-      builds: [...index.builds, summary],
-    };
-    await this.writeJsonAtomic(this.indexPath(), nextIndex);
     return summary;
   }
 
@@ -174,9 +253,76 @@ export class BuildStore {
     }
   }
 
+  async overwrite(detail: BuildDetail, xml: string): Promise<BuildSummary> {
+    return this.serialize(() => this.replace(detail, xml));
+  }
+
+  async deleteBuild(
+    buildId: string,
+  ): Promise<{ deleted: BuildDeleteOutput; filesRemoved: boolean } | null> {
+    return this.serialize(async () => {
+      const index = await this.readIndex();
+      if (!/^build_\d+$/.test(buildId) || !index.builds.some((build) => build.buildId === buildId))
+        return null;
+      const builds = index.builds.filter((build) => build.buildId !== buildId);
+      const playerBuildId = index.playerBuildId === buildId ? null : index.playerBuildId;
+      const activeBuildId =
+        index.activeBuildId === buildId
+          ? (playerBuildId ?? builds.at(-1)?.buildId ?? null)
+          : index.activeBuildId;
+      await this.writeJsonAtomic(this.indexPath(), {
+        builds,
+        playerBuildId,
+        activeBuildId,
+        lastBuildNumber: this.lastBuildNumber(index),
+      });
+      const cleanup = await Promise.allSettled([
+        rm(this.detailPath(buildId), { force: true }),
+        rm(this.rawXmlPath(buildId), { force: true }),
+      ]);
+      return {
+        deleted: { buildId, playerBuildId, activeBuildId },
+        filesRemoved: cleanup.every((result) => result.status === "fulfilled"),
+      };
+    });
+  }
+
+  private async replace(detail: BuildDetail, xml: string): Promise<BuildSummary> {
+    const index = await this.readIndex();
+    const existing = index.builds.find((build) => build.buildId === detail.buildId);
+    if (!existing) throw new StoreIoError("构筑不在索引中");
+    const summary: BuildSummary = {
+      ...existing,
+      alias: detail.alias,
+      level: detail.level,
+      mainSkill: detail.mainSkill,
+    };
+    const previous = await this.getDetail(detail.buildId);
+    const previousXml = await this.readRawXml(detail.buildId);
+    if (!previous || previousXml === null) throw new StoreIoError("构筑文件缺失");
+    try {
+      await this.writeTextAtomic(this.rawXmlPath(detail.buildId), xml);
+      await this.writeJsonAtomic(this.detailPath(detail.buildId), detail);
+      await this.writeJsonAtomic(this.indexPath(), {
+        ...index,
+        activeBuildId: detail.buildId,
+        builds: index.builds.map((build) => (build.buildId === detail.buildId ? summary : build)),
+      });
+    } catch (error) {
+      await this.writeTextAtomic(this.rawXmlPath(detail.buildId), previousXml);
+      await this.writeJsonAtomic(this.detailPath(detail.buildId), previous);
+      throw error;
+    }
+    return summary;
+  }
+
   async updateDetail(detail: BuildDetail): Promise<void> {
-    await this.ensureReady();
-    await this.writeJsonAtomic(this.detailPath(detail.buildId), detail);
+    await this.serialize(async () => {
+      await this.ensureReady();
+      const current = await this.getDetail(detail.buildId);
+      if (!current || (current.userSaved && !detail.userSaved)) return;
+      await this.writeJsonAtomic(this.detailPath(detail.buildId), detail);
+    });
   }
 }
 

@@ -1,13 +1,27 @@
-import type { GearSlot } from "@poe2-copilot/contracts";
+import type { GearRequirement, GearSlot } from "@poe2-copilot/contracts";
 import type { ReactNode } from "react";
-import { rarityLabel, slotLabel } from "../format.js";
+import { useLanguage } from "../lib/i18n.js";
+import {
+  extractGrantedSkill,
+  isKalandrasTouch,
+  RING_REFLECTION_TEXT,
+  reflectedRingMods,
+} from "../lib/item-tooltip-mods.js";
+import type { UiTranslate } from "../lib/locale.js";
+import { findMageLegacy } from "../lib/mages-legacy.js";
 import { estimateModTier } from "../lib/mod-tier.js";
+import {
+  englishItemName,
+  lookupGemIcon,
+  lookupItemIcon,
+  translateModLine,
+} from "../lib/poe2-cn-dict.js";
+import { GameIcon } from "./GameIcon.js";
 
 interface ItemTooltipProps {
   item: GearSlot;
+  oppositeRing?: GearSlot | null;
   loading: boolean;
-  pinned: boolean;
-  onClose(): void;
 }
 
 /** 原版词缀分色：普通白 / 魔法蓝 / 稀有金 / 暗金橙。 */
@@ -19,51 +33,93 @@ const RARITY_TITLE: Readonly<Record<string, string>> = {
 };
 
 const RARITY_FRAME: Readonly<Record<string, string>> = {
-  normal: "border-[#3f3f44]",
-  magic: "border-[#3b4f8f]",
-  rare: "border-[#6b5d22]",
-  unique: "border-[#6b3b1c]",
+  normal: "border-[#4b4b52]",
+  magic: "border-[#475ca8]",
+  rare: "border-[#847228]",
+  unique: "border-[#7d441f]",
 };
 
 const IMPLICIT_TONE = "text-[#8888FF]";
 const EXPLICIT_TONE = "text-[#8888FF]";
-const ENCHANT_TONE = "text-[#56B4E9]";
+const ENCHANT_TONE = "text-[#b4e6ff]";
+const BOOSTED_PROPERTY_NAMES = new Set(["品质", "精魂", "护甲", "闪避值", "能量护盾", "符文结界"]);
 
 function Section({ children }: { children: ReactNode }) {
   return (
-    <div className="group/sec my-1.5 pt-1 first:mt-0 first:pt-0">
+    <div className="group/sec my-1.5 pt-0.5 first:mt-0 first:pt-0">
       <div className="wegame-line-adorn mb-1.5 group-first/sec:hidden" />
       {children}
     </div>
   );
 }
 
-function ModLines({
+function formatRequirementsInline(
+  requirements: readonly GearRequirement[],
+  t: UiTranslate,
+): ReactNode {
+  return requirements.map((req, index) => {
+    const label = req.name;
+    const isAttr = label === "力量" || label === "敏捷" || label === "智慧";
+    return (
+      <span key={req.name}>
+        {index > 0 && <span className="text-[#8d94a0]">, </span>}
+        {isAttr ? (
+          <>
+            <span className="text-[#f2f4f8]">{req.value}</span>{" "}
+            <span className="text-[#8d94a0]">{t(label)}</span>
+          </>
+        ) : (
+          <>
+            <span className="text-[#8d94a0]">{t(label)}</span>{" "}
+            <span className="text-[#f2f4f8]">{req.value}</span>
+          </>
+        )}
+      </span>
+    );
+  });
+}
+
+function CenteredModLines({
   mods,
   tone,
   tag,
   showTier,
+  showLegacyEffects,
 }: {
   mods: readonly string[];
   tone: string;
   tag?: string;
   showTier?: boolean;
+  showLegacyEffects?: boolean;
 }) {
+  const { t, game, language } = useLanguage();
+  const seen = new Set<string>();
   return (
-    <div className={`space-y-0.5 ${tone}`}>
+    <div className={`space-y-0.5 text-center ${tone}`}>
       {mods.map((mod, index) => {
-        const badge = showTier === true ? estimateModTier(mod, "gear") : null;
+        const displayMod = game.mod(mod);
+        const badge = showTier === true ? estimateModTier(translateModLine(mod), "gear") : null;
+        const legacy = showLegacyEffects ? findMageLegacy(mod) : undefined;
+        const duplicate = legacy !== undefined && seen.has(legacy.englishName);
+        if (legacy) seen.add(legacy.englishName);
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: 词缀文本允许重复
-          <div key={`${mod}-${index}`} className="flex items-baseline justify-between gap-2">
-            <span>
-              {tag !== undefined && <span className="mr-1 text-[#56B4E9]/80">[{tag}]</span>}
-              {mod}
+          <div key={`${mod}-${index}`} className="flex items-center justify-center gap-1.5">
+            <span className="leading-snug">
+              {tag !== undefined && <span className="mr-1 text-[#7dc4ff]/85">[{t(tag)}]</span>}
+              {displayMod}
+              {legacy && (
+                <span className="mt-0.5 block text-[10px] text-[#c7bdad]">
+                  {duplicate
+                    ? t("重复遗产 · 强化所有遗产")
+                    : t("基础效果 · {0}", legacy.effects[language])}
+                </span>
+              )}
             </span>
             {badge !== null && (
               <span
-                title="按国服常见基底数值区间静态参考（非官方原版 Tier 标记）"
-                className={`shrink-0 rounded border px-1 py-0 text-[9px] font-semibold ${badge.tone}`}
+                title={t("按国服常见基底数值区间静态参考（非官方原版 Tier 标记）")}
+                className={`shrink-0 rounded border px-1 py-0 text-[9px] font-semibold leading-tight ${badge.tone}`}
               >
                 {badge.tier}
               </span>
@@ -75,122 +131,256 @@ function ModLines({
   );
 }
 
-export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps) {
+export function ItemTooltip({ item, oppositeRing = null, loading }: ItemTooltipProps) {
+  const { t, game } = useLanguage();
   const capTone =
     item.rarity === "rare" || item.rarity === "unique" || item.foil === true
       ? "wegame-tooltip-cap-gold"
       : "wegame-tooltip-cap-default";
   const frameTone =
-    item.foil === true ? "foil-frame" : (RARITY_FRAME[item.rarity] ?? "border-black/80");
+    item.foil === true ? "foil-frame" : (RARITY_FRAME[item.rarity] ?? "border-[#4b4b52]");
   const titleTone =
     item.foil === true
       ? "foil-text"
       : item.runic === true
-        ? "text-gold"
+        ? "text-[#e4bf76]"
         : (RARITY_TITLE[item.rarity] ?? RARITY_TITLE.normal);
-  const explicit = item.explicitMods ?? item.mods ?? [];
+
+  const rawExplicit = item.explicitMods ?? item.mods ?? [];
+  const rawImplicit = item.implicitMods ?? [];
+  const enchant = item.enchantMods ?? [];
   const runeMods = item.runeMods ?? item.socketedRunes?.flatMap((rune) => rune.mods) ?? [];
+  const properties = item.properties ?? [];
+  const isCharm =
+    /^Charm(?: \d+)?$/i.test(item.slot) || /(?:咒符|Charm)$/.test(item.baseType ?? "");
+  const charmCategory = isCharm
+    ? properties.find((entry) => entry.values.length === 0 && /咒符$/.test(entry.name))?.name
+    : undefined;
+  const charmProperty = (name: string) =>
+    isCharm ? properties.find((entry) => entry.name === name)?.values[0] : undefined;
+  const usedCharges = charmProperty("基础充能消耗");
+  const maxCharges = charmProperty("基础充能上限");
+  const hasBaseChargePair = usedCharges !== undefined && maxCharges !== undefined;
+  const utility = isCharm
+    ? (properties.find((entry) => entry.name === "基础效果")?.values ?? [])
+    : [];
+
+  const fromImplicit = extractGrantedSkill(rawImplicit);
+  const fromExplicit =
+    fromImplicit.skillLine === null
+      ? extractGrantedSkill(rawExplicit)
+      : { skillLine: null, skillName: null, rest: rawExplicit };
+  const grantedSkillLine = fromImplicit.skillLine ?? fromExplicit.skillLine;
+  const grantedSkillName = fromImplicit.skillName ?? fromExplicit.skillName;
+  const implicit = fromImplicit.rest;
+  const explicit = fromExplicit.rest.filter(
+    (mod) =>
+      !implicit.includes(mod) &&
+      !enchant.includes(mod) &&
+      !runeMods.includes(mod) &&
+      !utility.includes(mod),
+  );
+  const reflectsRing = isKalandrasTouch(item);
+  if (
+    reflectsRing &&
+    ![...implicit, ...enchant, ...explicit].some(
+      (mod) => translateModLine(mod).trim() === RING_REFLECTION_TEXT,
+    )
+  ) {
+    explicit.unshift(RING_REFLECTION_TEXT);
+  }
+  const mirrored = reflectsRing ? reflectedRingMods(oppositeRing) : [];
+  const showLegacyEffects = englishItemName(item.name) === "Mageblood";
+
+  const translatedTitle =
+    item.name.length > 0
+      ? game.item(item.name, item.rarity)
+      : (game.base(item.baseType) ?? t("未知装备"));
+  const translatedBase = game.base(item.baseType);
+  const showBaseSubtitle =
+    translatedBase !== null && translatedBase.length > 0 && translatedBase !== translatedTitle;
+  const categoryName = isCharm ? t(charmCategory ?? "咒符") : game.slot(item.slot);
+  const displayedProperties = properties.filter(
+    ({ name }) =>
+      name !== charmCategory &&
+      (!hasBaseChargePair || (name !== "基础充能消耗" && name !== "基础充能上限")) &&
+      (!isCharm || name !== "基础效果"),
+  );
+  const flavour = game.itemFlavour(item.name, item.flavourText);
+  const requirements = item.requirements ?? [];
+  const equipmentIcons = [
+    item.icon,
+    lookupItemIcon(item.name, item.baseType, item.rarity, item.slot),
+  ];
+  const grantedSkillIcon = grantedSkillName !== null ? lookupGemIcon(grantedSkillName) : null;
 
   return (
     <div
-      className={`relative w-[308px] overflow-hidden rounded-sm border-2 bg-[#0b0a08]/[0.97] text-[11px] shadow-[0_14px_44px_rgba(0,0,0,0.88),inset_0_0_0_1px_rgba(200,168,107,0.18)] ${frameTone}`}
+      className={`relative w-[328px] max-w-full overflow-hidden rounded-sm border-2 bg-[#070708]/[0.96] text-[11.5px] shadow-[0_18px_50px_rgba(0,0,0,0.92),inset_0_0_0_1px_rgba(200,168,107,0.16)] ${frameTone}`}
     >
+      {/* 顶部 PoE2 原版流金/默认标题栏 */}
       <div className={`wegame-tooltip-cap ${capTone} flex-col text-center`}>
-        <div className={`text-[13px] font-semibold leading-tight ${titleTone}`}>
-          {item.name.length > 0 ? item.name : (item.baseType ?? "未知装备")}
+        <div className={`text-[13.5px] font-semibold leading-tight tracking-wide ${titleTone}`}>
+          {translatedTitle}
         </div>
-        <div className="mt-0.5 text-[10px] text-slate-300/90">
-          {item.baseType ?? "未知基底"}
-          {item.runic === true && (
-            <span className="ml-1 text-gold">
-              · 符文{item.rarity === "unique" ? "传奇" : "稀有"}
-            </span>
-          )}
-          {item.foil === true && <span className="ml-1 text-gold">· 闪箔</span>}
-        </div>
+        {(showBaseSubtitle || item.runic === true || item.foil === true) && (
+          <div className={`mt-0.5 text-[11.5px] font-medium leading-tight ${titleTone}`}>
+            {showBaseSubtitle ? translatedBase : ""}
+            {item.runic === true && (
+              <span className="ml-1 text-[10px] text-[#e4bf76]">
+                {t("· 符文")}
+                {item.rarity === "unique" ? t("传奇") : t("稀有")}
+              </span>
+            )}
+            {item.foil === true && (
+              <span className="ml-1 text-[10px] text-[#e4bf76]">{t("· 闪箔")}</span>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="max-h-[380px] overflow-y-auto px-3 py-2">
-        {(item.properties ?? []).length > 0 && (
-          <Section>
-            {(item.properties ?? []).map((property) =>
+      {/* 主体：全居中 PoE2 原版属性排版 */}
+      <div className="max-h-[460px] overflow-y-auto px-4 py-2 text-center">
+        {/* 类别 + 品质/精魂/攻防 + 物品等级 */}
+        <Section>
+          <div className="space-y-0.5 leading-snug">
+            {categoryName !== translatedBase && (
+              <div className="text-[11px] text-[#8d94a0]">{categoryName}</div>
+            )}
+            {displayedProperties.map((property) =>
               property.values.length === 0 ? (
                 <div key={property.name} className="text-[#c8d6ff]">
-                  {property.name}
+                  {t(property.name)}
                 </div>
               ) : (
-                <div key={property.name} className="flex items-baseline justify-between gap-2">
-                  <span className="text-[#9aa7bd]">{property.name}</span>
-                  <span className="text-[#e8f0ff]">{property.values.join(" · ")}</span>
+                <div key={property.name}>
+                  <span className="text-[#8d94a0]">{t(property.name)}: </span>
+                  <span
+                    className={
+                      BOOSTED_PROPERTY_NAMES.has(property.name) || property.name.startsWith("品质")
+                        ? "text-[#8888FF]"
+                        : "text-[#f2f4f8]"
+                    }
+                  >
+                    {property.name === "基础效果"
+                      ? property.values.map(game.mod).join(" · ")
+                      : property.name === "基础持续时间"
+                        ? t("{0} 秒", property.values.join(" · "))
+                        : property.values.join(" · ")}
+                  </span>
                 </div>
               ),
             )}
-          </Section>
-        )}
+            {hasBaseChargePair && (
+              <div className="text-[#c7c3b9]">
+                {t("基础充能 · 消耗 {0} / 上限 {1}", usedCharges, maxCharges)}
+              </div>
+            )}
+            {utility.length > 0 && <CenteredModLines mods={utility} tone={IMPLICIT_TONE} />}
+            {item.itemLevel !== null && (
+              <div>
+                <span className="text-[#8d94a0]">{t("物品等级:")} </span>
+                <span className="text-[#f2f4f8]">{item.itemLevel}</span>
+              </div>
+            )}
+          </div>
+        </Section>
 
-        {(item.requirements ?? []).length > 0 && (
+        {/* 需求行 */}
+        {requirements.length > 0 && (
           <Section>
-            <div className="text-center text-[10px] text-slate-500">
-              需求：
-              {(item.requirements ?? []).map((req) => `${req.name} ${req.value}`).join(" · ")}
+            <div className="text-[11px] leading-snug">
+              <span className="text-[#8d94a0]">{t("需求:")} </span>
+              {formatRequirementsInline(requirements, t)}
             </div>
           </Section>
         )}
 
-        {(item.enchantMods ?? []).length > 0 && (
+        {/* 赋予技能 + 基底词缀 */}
+        {(grantedSkillLine !== null || implicit.length > 0) && (
           <Section>
-            <ModLines mods={item.enchantMods ?? []} tone={ENCHANT_TONE} tag="附魔" />
+            <div className="space-y-1">
+              {grantedSkillLine !== null && (
+                <div className="flex items-center justify-center gap-1.5 text-[11.5px] font-medium text-[#b8dcff]">
+                  <GameIcon
+                    sources={[grantedSkillIcon]}
+                    alt={grantedSkillLine}
+                    className="h-4 w-4 rounded-sm border border-[#7dc4ff]/40 object-contain"
+                    fallback={
+                      <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#7dc4ff]/50 bg-[#1a2842] text-[8px] text-[#b8dcff]">
+                        ✦
+                      </span>
+                    }
+                  />
+                  <span>{game.mod(grantedSkillLine)}</span>
+                </div>
+              )}
+              {implicit.length > 0 && <CenteredModLines mods={implicit} tone={IMPLICIT_TONE} />}
+            </div>
           </Section>
         )}
 
-        {(item.implicitMods ?? []).length > 0 && (
+        {/* 附魔与明确词缀 */}
+        {(enchant.length > 0 || explicit.length > 0 || loading) && (
           <Section>
-            <ModLines mods={item.implicitMods ?? []} tone={IMPLICIT_TONE} />
+            <div className="space-y-1">
+              {loading && <div className="text-[10px] text-gold/80">{t("正在读取完整词缀…")}</div>}
+              {enchant.length > 0 && (
+                <CenteredModLines mods={enchant} tone={ENCHANT_TONE} tag="附魔" />
+              )}
+              {explicit.length > 0 && (
+                <CenteredModLines
+                  mods={explicit}
+                  tone={EXPLICIT_TONE}
+                  showTier={item.rarity !== "unique"}
+                  showLegacyEffects={showLegacyEffects}
+                />
+              )}
+            </div>
           </Section>
         )}
 
-        <Section>
-          <div className="mb-1 flex items-center justify-between text-[9px] tracking-widest text-slate-600">
-            <span>
-              {slotLabel(item.slot)} · {rarityLabel(item.rarity)}
-            </span>
-            <span>物等 {item.itemLevel ?? "?"}</span>
-          </div>
-          {loading && <div className="text-[10px] text-gold/80">正在读取完整词缀…</div>}
-          {!loading && explicit.length === 0 && runeMods.length === 0 && (
-            <div className="text-[10px] text-slate-500">该槽位未记录词缀。</div>
-          )}
-          {explicit.length > 0 && (
-            <ModLines mods={explicit} tone={EXPLICIT_TONE} showTier={item.rarity !== "unique"} />
-          )}
-        </Section>
+        {mirrored.length > 0 && (
+          <Section>
+            <div className="mb-1 text-[10px] text-gold-dim">{t("映射词缀")}</div>
+            <CenteredModLines mods={mirrored} tone={EXPLICIT_TONE} />
+          </Section>
+        )}
 
+        {!loading &&
+          explicit.length === 0 &&
+          implicit.length === 0 &&
+          enchant.length === 0 &&
+          grantedSkillLine === null &&
+          runeMods.length === 0 && (
+            <Section>
+              <div className="text-[10px] text-slate-500">{t("该槽位未记录词缀。")}</div>
+            </Section>
+          )}
+
+        {/* 镶嵌符文 / 灵魂核心 */}
         {(item.socketedRunes ?? []).length > 0 && (
           <Section>
-            <div className="mb-1 text-[9px] tracking-widest text-gold-dim">镶嵌</div>
+            <div className="mb-1 text-[9.5px] tracking-widest text-gold-dim">{t("镶嵌")}</div>
             <div className="space-y-1">
               {(item.socketedRunes ?? []).map((rune) => (
-                <div key={rune.name} className="flex items-start gap-1.5">
-                  {rune.icon !== null && rune.icon !== undefined ? (
-                    <img
-                      src={rune.icon}
+                <div key={rune.name} className="flex flex-col items-center">
+                  <div className={`flex items-center justify-center gap-1 ${ENCHANT_TONE}`}>
+                    <GameIcon
+                      sources={[rune.icon]}
                       alt={rune.name}
-                      className="mt-0.5 h-4 w-4 rounded-full border border-gold/40"
+                      className="h-3.5 w-3.5 rounded-full border border-gold/40"
+                      fallback={<span className="text-gold">◆</span>}
                     />
-                  ) : (
-                    <span className="mt-0.5 text-gold">◆</span>
-                  )}
-                  <div>
-                    <div className={ENCHANT_TONE}>
-                      <span className="mr-1 opacity-80">[符文]</span>
-                      {rune.name}
-                    </div>
-                    {rune.mods.length > 0 && (
-                      <div className={`text-[10px] leading-relaxed ${ENCHANT_TONE}`}>
-                        {rune.mods.join("；")}
-                      </div>
-                    )}
+                    <span>
+                      {t("[符文]")} {game.item(rune.name)}
+                    </span>
                   </div>
+                  {rune.mods.length > 0 && (
+                    <div className={`text-[10.5px] leading-snug ${ENCHANT_TONE}`}>
+                      {rune.mods.map(game.mod).join("; ")}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -199,34 +389,46 @@ export function ItemTooltip({ item, loading, pinned, onClose }: ItemTooltipProps
 
         {runeMods.length > 0 && (item.socketedRunes ?? []).length === 0 && (
           <Section>
-            <ModLines mods={runeMods} tone={ENCHANT_TONE} tag="符文" />
+            <CenteredModLines mods={runeMods} tone={ENCHANT_TONE} tag="符文" />
           </Section>
         )}
 
-        {item.flavourText !== null &&
-          item.flavourText !== undefined &&
-          item.flavourText.length > 0 && (
-            <Section>
-              <div className="text-center text-[10px] italic leading-relaxed text-[#AF6025]">
-                {item.flavourText}
-              </div>
-            </Section>
-          )}
-
+        {/* 已腐化 */}
         {item.corrupted && (
-          <div className="mt-1 text-center text-[10px] font-semibold text-[#D20000]">已腐化</div>
+          <div className="mt-1.5 text-center text-[11.5px] font-semibold tracking-wide text-[#D20000]">
+            {t("已腐化")}
+          </div>
+        )}
+
+        {flavour && (
+          <Section>
+            <div className="whitespace-pre-line text-center text-[11px] italic leading-relaxed text-[#c88b5e]">
+              {flavour}
+            </div>
+          </Section>
+        )}
+
+        {isCharm && (
+          <Section>
+            <p className="mx-auto max-w-[26ch] text-[10.5px] leading-relaxed text-slate-400">
+              {t("装备在腰带上时，满足触发条件便自动使用。可通过水井或击杀怪物补充充能。")}
+            </p>
+          </Section>
+        )}
+
+        {/* 底部装备大图标展示（贴合 PoE2 悬浮卡片结构） */}
+        {equipmentIcons.some(Boolean) && (
+          <div className="mt-2 flex items-center justify-center border-t border-gold-dim/15 pt-2">
+            <div className="relative flex items-center justify-center rounded bg-[radial-gradient(circle,rgba(200,168,107,0.14)_0%,transparent_72%)] px-6 py-1">
+              <GameIcon
+                sources={equipmentIcons}
+                alt={translatedTitle}
+                className="max-h-[76px] max-w-[140px] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]"
+              />
+            </div>
+          </div>
         )}
       </div>
-
-      {pinned && (
-        <button
-          type="button"
-          className="absolute right-1.5 top-1.5 rounded bg-black/50 px-1.5 text-[10px] text-slate-300 hover:text-gold"
-          onClick={onClose}
-        >
-          固定中 ✕
-        </button>
-      )}
     </div>
   );
 }

@@ -89,7 +89,7 @@ describe("WeGame 快照导入与官方面板体检", () => {
     expect(weapon?.runeMods).toContain("物理伤害提高 36%");
   });
 
-  it("wegame_json 原始字符串可导入；sim_* 对 WeGame 快照诚实拒绝", async () => {
+  it("wegame_json 原始字符串可导入；未接入引擎时 sim_* 诚实报 ENGINE_UNAVAILABLE", async () => {
     const raw = readFileSync(fixturePath("wegame/sample_blood_mage_97.json"), "utf8");
     const imported = await service.buildImport({ sourceType: "wegame_json", payload: raw });
     if (!imported.ok || imported.data === undefined) throw new Error("unexpected");
@@ -97,8 +97,7 @@ describe("WeGame 快照导入与官方面板体检", () => {
 
     const calc = await service.simCalcStats({ buildId: "build_001", preset: "mapping" });
     expect(calc.ok).toBe(false);
-    expect(calc.error?.code).toBe("UNSUPPORTED_OPERATION");
-    expect(calc.error?.message).toContain("WeGame");
+    expect(calc.error?.code).toBe("ENGINE_UNAVAILABLE");
   });
 
   it("非法 WeGame 快照返回 POB_PARSE_FAILED 而非裸异常", async () => {

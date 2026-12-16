@@ -7,5 +7,8 @@ export * from "./parsers/pob2/parse-pob2.js";
 export * from "./parsers/pob2/pob-code.js";
 export * from "./parsers/poe-ninja/fetch-ninja.js";
 export * from "./parsers/wegame/fetch-share.js";
+export * from "./service/agent-activity-service.js";
 export * from "./service/core-service.js";
+export * from "./service/update-service.js";
 export * from "./store/build-store.js";
+export * from "./store/daemon-location.js";

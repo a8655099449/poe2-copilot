@@ -8,6 +8,7 @@ import {
 } from "@poe2-copilot/contracts";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { BackpackItemSchema, BuildSaveInputSchema } from "../src/index.js";
 
 describe("ToolResult 信封", () => {
   it("okResult 生成 schemaVersion=1.0 的标准信封", () => {
@@ -78,4 +79,20 @@ describe("错误码目录", () => {
     expect(ERROR_CATALOG.TRADE_RATE_LIMITED.retryable).toBe(true);
     expect(ERROR_CATALOG.COMPLIANCE_BLOCKED.retryable).toBe(false);
   });
+});
+
+it("validates build save and backpack defaults", () => {
+  expect(
+    BuildSaveInputSchema.safeParse({
+      buildId: "build_001",
+      mode: "save_as",
+      alias: "New Plan",
+      treeHashes: [1, 2],
+      backpack: [],
+    }).success,
+  ).toBe(true);
+  expect(BuildSaveInputSchema.safeParse({ buildId: "build_001", mode: "delete" }).success).toBe(
+    false,
+  );
+  expect(BackpackItemSchema.safeParse({ id: "", kind: "gear" }).success).toBe(false);
 });

@@ -35,6 +35,7 @@ export async function startTestDaemon(
     service,
     clipboard,
     port: 0,
+    runtimeFile: null,
     heartbeatMs: options.heartbeatMs ?? 0,
     webDistDir: options.webDistDir ?? null,
   });

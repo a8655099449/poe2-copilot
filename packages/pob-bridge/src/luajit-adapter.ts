@@ -1,4 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
 import type { ErrorCode } from "@poe2-copilot/contracts";
 import { ERROR_CATALOG } from "@poe2-copilot/contracts";
 import {
@@ -13,6 +15,7 @@ import {
   parsePanel,
   parseStatWeights,
   RpcEnvelopeSchema,
+  WarmupResultSchema,
 } from "./protocol.js";
 import type {
   CalcStatsRequest,
@@ -25,9 +28,45 @@ import type {
   StatWeightsResult,
 } from "./types.js";
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 3000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 6000;
 const DEFAULT_STAT_WEIGHTS_TIMEOUT_MS = 15000;
+/** PoB Wrapper 冷启动（加载全部 Lua 模块）约 2s，不计入单次计算超时。 */
+const WARMUP_TIMEOUT_MS = 20000;
 const MAX_BUFFER_CHARS = 4_000_000;
+const RESULT_CACHE_SIZE = 64;
+
+/** 缓存成功的计算及相同请求的进行中 Promise，失败后允许重试。 */
+class ResultCache<T> {
+  private readonly entries = new Map<string, Promise<T>>();
+
+  async get(key: string, compute: () => Promise<T>): Promise<T> {
+    let result = this.entries.get(key);
+    if (result === undefined) {
+      result = compute();
+    } else {
+      this.entries.delete(key);
+    }
+    this.entries.set(key, result);
+    if (this.entries.size > RESULT_CACHE_SIZE) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest !== undefined) this.entries.delete(oldest);
+    }
+    try {
+      return structuredClone(await result);
+    } catch (error) {
+      if (this.entries.get(key) === result) this.entries.delete(key);
+      throw error;
+    }
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+}
+
+function buildHash(xml: string): string {
+  return createHash("sha256").update(xml).digest("hex");
+}
 
 interface PendingRequest {
   settle(result: unknown): void;
@@ -50,6 +89,7 @@ const KNOWN_ENGINE_CODES: Readonly<Record<string, ErrorCode>> = {
   POB_PARSE_FAILED: "POB_PARSE_FAILED",
   BUILD_NOT_FOUND: "BUILD_NOT_FOUND",
   INVALID_INPUT: "INVALID_INPUT",
+  UNSUPPORTED_OPERATION: "UNSUPPORTED_OPERATION",
   ENGINE_RESTARTED: "ENGINE_RESTARTED",
 };
 
@@ -68,6 +108,10 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
   private pinged = false;
   private restarts = 0;
   private disposed = false;
+  private starting: Promise<void> | null = null;
+  private calculationQueue: Promise<unknown> = Promise.resolve();
+  private readonly statsCache = new ResultCache<CalcStatsResult>();
+  private readonly diffCache = new ResultCache<DiffItemResult>();
 
   private readonly requestTimeoutMs: number;
   private readonly statWeightsTimeoutMs: number;
@@ -78,50 +122,80 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
   }
 
   async getStatus(): Promise<PobEngineStatus> {
+    if (!this.disposed && !this.pinged) {
+      // 状态查询本身即一次就绪探活：懒启动子进程并取回真实 PoB 版本。
+      try {
+        await this.ensureStarted();
+      } catch {
+        // 引擎不可用不向状态查询抛错，保持 running=false 的诚实结果。
+      }
+    }
     return { running: this.child !== null, version: this.version, restarts: this.restarts };
   }
 
   async calcStats(request: CalcStatsRequest): Promise<CalcStatsResult> {
     await this.ensureStarted();
-    return await this.requestTyped(
-      "calc_stats",
-      {
-        xml: request.buildXml,
-        preset: request.preset,
-        ...(request.mapMods !== undefined ? { mapMods: [...request.mapMods] } : {}),
-      },
-      this.requestTimeoutMs,
-      parsePanel,
+    const key = JSON.stringify([
+      buildHash(request.buildXml),
+      request.preset,
+      request.mapMods ?? [],
+    ]);
+    return await this.statsCache.get(key, () =>
+      this.enqueue(() =>
+        this.requestTyped(
+          "calc_stats",
+          {
+            xml: request.buildXml,
+            preset: request.preset,
+            ...(request.mapMods !== undefined ? { mapMods: [...request.mapMods] } : {}),
+          },
+          this.requestTimeoutMs,
+          parsePanel,
+        ),
+      ),
     );
   }
 
   async diffItem(request: DiffItemRequest): Promise<DiffItemResult> {
     await this.ensureStarted();
-    return await this.requestTyped(
-      "diff_item",
-      {
-        xml: request.buildXml,
-        slot: request.slot,
-        itemText: request.itemText,
-        preset: request.preset,
-      },
-      this.requestTimeoutMs,
-      parseDiffItem,
+    const key = JSON.stringify([
+      buildHash(request.buildXml),
+      request.preset,
+      request.slot,
+      request.itemText,
+    ]);
+    return await this.diffCache.get(key, () =>
+      this.enqueue(() =>
+        this.requestTyped(
+          "diff_item",
+          {
+            xml: request.buildXml,
+            slot: request.slot,
+            itemText: request.itemText,
+            preset: request.preset,
+          },
+          this.requestTimeoutMs,
+          parseDiffItem,
+        ),
+      ),
     );
   }
 
   async calcStatWeights(request: StatWeightsRequest): Promise<StatWeightsResult> {
     await this.ensureStarted();
-    return await this.requestTyped(
-      "stat_weights",
-      { xml: request.buildXml, metric: request.metric },
-      this.statWeightsTimeoutMs,
-      parseStatWeights,
+    return await this.enqueue(() =>
+      this.requestTyped(
+        "stat_weights",
+        { xml: request.buildXml, metric: request.metric },
+        this.statWeightsTimeoutMs,
+        parseStatWeights,
+      ),
     );
   }
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.clearCaches();
     const child = this.child;
     this.child = null;
     this.pinged = false;
@@ -133,13 +207,49 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
   }
 
   private async ensureStarted(): Promise<void> {
-    this.ensureChild();
+    if (this.disposed) throw new EngineUnavailableError("PoB2 引擎适配器已释放");
     if (this.pinged) return;
-    const ping = await this.requestTyped("ping", {}, this.requestTimeoutMs, (raw) =>
-      PingResultSchema.parse(raw),
-    );
-    this.version = ping.version;
-    this.pinged = true;
+    this.starting ??= this.startEngine();
+    const starting = this.starting;
+    try {
+      await starting;
+    } finally {
+      if (this.starting === starting) this.starting = null;
+    }
+  }
+
+  private async startEngine(): Promise<void> {
+    const child = this.ensureChild();
+    try {
+      const ping = await this.requestTyped("ping", {}, this.requestTimeoutMs, (raw) =>
+        PingResultSchema.parse(raw),
+      );
+      this.version = ping.version;
+      const warmup = await this.requestTyped("warmup", {}, WARMUP_TIMEOUT_MS, (raw) =>
+        WarmupResultSchema.parse(raw),
+      );
+      if (!warmup.ready) throw new EngineUnavailableError("PoB2 引擎预热失败");
+      if (warmup.version !== null) this.version = warmup.version;
+      this.pinged = true;
+    } catch (error) {
+      if (this.child === child) this.killChild("PoB2 引擎预热失败，已清理进程");
+      throw error;
+    }
+  }
+
+  private enqueue<T>(compute: () => Promise<T>): Promise<T> {
+    const result = this.calculationQueue.then(async () => {
+      await this.ensureStarted();
+      return compute();
+    });
+    this.calculationQueue = result.catch(() => {});
+    return result;
+  }
+
+  private clearCaches(): void {
+    this.statsCache.clear();
+    this.diffCache.clear();
+    this.buffer = "";
   }
 
   private ensureChild(): ChildProcessWithoutNullStreams {
@@ -147,14 +257,19 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
     if (this.child !== null) return this.child;
     const env: NodeJS.ProcessEnv = { ...process.env, ...this.options.env };
     if (this.options.pobDir !== undefined && this.options.pobDir !== null) {
-      env.POE2_POB_DIR = this.options.pobDir;
+      env.POE2_POB_DIR = resolve(this.options.pobDir);
     }
+    delete env.POE2_CN_POESESSID;
+    delete env.POB2_POESESSID;
+    delete env.POE2_TW_POESESSID;
     const child = spawn(this.options.command, [this.options.bridgeScript], {
       ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
       env,
     });
     child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => this.handleStdout(chunk));
+    child.stdout.on("data", (chunk: string) => {
+      if (this.child === child) this.handleStdout(chunk);
+    });
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", () => {
       // 引擎诊断日志统一丢弃，避免打印用户本机路径或污染协议。
@@ -169,6 +284,8 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
     if (this.child !== child) return;
     this.child = null;
     this.pinged = false;
+    this.version = null;
+    this.clearCaches();
     this.failAll(new EngineUnavailableError(`无法启动 PoB2 引擎进程：${error.message}`));
   }
 
@@ -180,6 +297,8 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
     if (this.child !== child) return;
     this.child = null;
     this.pinged = false;
+    this.version = null;
+    this.clearCaches();
     const hadPending = this.pending.size > 0;
     this.failAll(
       new EngineRestartedError(
@@ -193,6 +312,7 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
     const child = this.child;
     this.child = null;
     this.pinged = false;
+    this.clearCaches();
     this.version = null;
     this.restarts += 1;
     if (child !== null) {

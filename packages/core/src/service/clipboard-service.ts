@@ -9,6 +9,7 @@ import { okResult } from "@poe2-copilot/contracts";
 import type { ClipboardProvider } from "../clipboard/provider.js";
 import { ClipboardParseError, ClipboardReadError } from "../errors.js";
 import { parseCnClipboardText } from "../parsers/cn-clipboard/parse-clipboard.js";
+import { parsePobItemText } from "../parsers/pob2/parse-pob2.js";
 import { describeError, failureResult } from "./result.js";
 
 export interface ClipboardServiceDeps {
@@ -32,9 +33,44 @@ export function createClipboardService({ clipboard, now }: ClipboardServiceDeps)
     ): Promise<ToolResult<ClipboardParseTextOutput>> {
       const startedAt = now();
       try {
-        const item = parseCnClipboardText(input.rawText);
+        const gear = /^\s*Rarity:/i.test(input.rawText)
+          ? parsePobItemText(input.rawText, "Item")
+          : undefined;
+        const item =
+          gear !== undefined
+            ? (() => {
+                return {
+                  realm: "cn" as const,
+                  kind: "equipment" as const,
+                  itemClass: null,
+                  name: gear.name,
+                  baseType: gear.baseType,
+                  rarity: gear.rarity,
+                  itemLevel: gear.itemLevel,
+                  quality:
+                    Number(gear.properties?.find((p) => p.name === "品质")?.values[0]) || null,
+                  requirements: null,
+                  sockets: [],
+                  runes: [],
+                  soulCores: [],
+                  corrupted: gear.corrupted,
+                  implicitMods: (gear.implicitMods ?? []).map((text) => ({
+                    text,
+                    kind: "implicit" as const,
+                  })),
+                  explicitMods: (gear.explicitMods ?? gear.mods ?? []).map((text) => ({
+                    text,
+                    kind: "explicit" as const,
+                  })),
+                  flavourText: null,
+                  waystone: null,
+                  gem: null,
+                  rawText: input.rawText,
+                };
+              })()
+            : parseCnClipboardText(input.rawText);
         return okResult(
-          { item, rawLength: input.rawText.length },
+          { item, rawLength: input.rawText.length, ...(gear ? { gear } : {}) },
           { source: "static_parser", durationMs: elapsed(startedAt) },
           item.waystone === null
             ? []

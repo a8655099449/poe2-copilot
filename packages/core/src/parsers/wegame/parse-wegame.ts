@@ -89,9 +89,13 @@ export function parseWeGameSnapshot(json: string): ParsedWeGameBuild {
   if (capturedAt !== null) config.capturedAt = capturedAt;
   const phrase = readString(role, "phrase");
   if (phrase !== null) config.progressPhrase = phrase;
-  const firstSkill = asRecord(asArray(asRecord(snapshot.skills)?.skills)[0]);
-  const league = readString(firstSkill, "league");
-  if (league !== null) config.league = league;
+  const leagueNames = new Set(
+    asArray(asRecord(snapshot.skills)?.skills)
+      .map((skill) => readString(asRecord(skill), "league"))
+      .filter((league) => league !== null),
+  );
+  const [league] = leagueNames;
+  if (leagueNames.size === 1 && league !== undefined) config.league = league;
 
   return {
     characterName,

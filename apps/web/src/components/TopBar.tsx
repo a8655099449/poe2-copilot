@@ -1,90 +1,307 @@
-import type { BuildSummary, SystemStatusOutput } from "@poe2-copilot/contracts";
-import { sourceLabel } from "../format.js";
+import type { DefensePanel, OfficialPanel } from "@poe2-copilot/contracts";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { BuildSimulation } from "../api/useBuildSimulation.js";
+import { formatCombatValue, sourceLabel } from "../format.js";
+import { characterDisplayName } from "../lib/character-display.js";
+import { characterPortrait } from "../lib/character-portraits.js";
+import { useLanguage } from "../lib/i18n.js";
+import { loadTreeAssets, type TreeAssets } from "../lib/use-tree-data.js";
+import type { BuildSummary } from "../types.js";
+import {
+  DetailIcon,
+  SaveAsIcon,
+  SaveIcon,
+  ShieldHeartIcon,
+  SwapIcon,
+  SwordBurstIcon,
+} from "./AnalysisIcons.js";
+import { GameIcon } from "./GameIcon.js";
 
 interface TopBarProps {
-  status: SystemStatusOutput | null;
-  builds: BuildSummary[];
-  selectedId: string | null;
-  onSelect(id: string): void;
-  wsConnected: boolean;
-  onOpenImport(): void;
-  onCopyMcp(): void;
-  copying: boolean;
+  inCharacterSelect: boolean;
+  selected: BuildSummary | null;
+  onCharacters(): void;
+  dirty: boolean;
+  saving: boolean;
+  onSave(): void;
+  onSaveAs(): void;
+  official: OfficialPanel | null;
+  defense: DefensePanel | null;
+  pobEngineReady: boolean;
+  usingDraft: boolean;
+  simulation: BuildSimulation;
+  onOpenDamage(): void;
+  onOpenSurvival(): void;
+}
+
+const overlay = (
+  navigator as Navigator & { windowControlsOverlay?: EventTarget & { visible: boolean } }
+).windowControlsOverlay;
+
+function subscribeToWindowControls(onChange: () => void): () => void {
+  overlay?.addEventListener("geometrychange", onChange);
+  return () => overlay?.removeEventListener("geometrychange", onChange);
+}
+
+function windowControlsVisible(): boolean {
+  return overlay?.visible ?? false;
+}
+
+function MiniPortrait({ portrait }: { portrait: ReturnType<typeof characterPortrait> }) {
+  const [failedSprite, setFailedSprite] = useState<string | null>(null);
+  const { sprite, fallbackUrl } = portrait;
+  if (sprite && sprite.url !== failedSprite) {
+    const { width, height, rect } = sprite;
+    return (
+      <span
+        className="relative block size-8 shrink-0 overflow-hidden rounded-full border border-gold-dim/65 bg-black/70"
+        aria-hidden="true"
+      >
+        <img
+          alt=""
+          src={sprite.url}
+          onError={() => setFailedSprite(sprite.url)}
+          className="absolute top-[41%] left-0 block h-auto max-w-none -translate-y-[41%]"
+          style={{
+            width: `${(width / rect.w) * 100}%`,
+            transform: `translate(${(-rect.x / width) * 100}%, ${(-rect.y / height) * 100}%)`,
+          }}
+        />
+      </span>
+    );
+  }
+  return (
+    <span
+      className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold-dim/65 bg-black/70"
+      aria-hidden="true"
+    >
+      <GameIcon
+        sources={[fallbackUrl]}
+        alt=""
+        className="size-full object-cover object-[center_41%]"
+        fallback={<img className="size-5 object-contain opacity-75" alt="" src="/app-logo.png" />}
+      />
+    </span>
+  );
 }
 
 export function TopBar({
-  status,
-  builds,
-  selectedId,
-  onSelect,
-  wsConnected,
-  onOpenImport,
-  onCopyMcp,
-  copying,
+  inCharacterSelect,
+  selected,
+  onCharacters,
+  dirty,
+  saving,
+  onSave,
+  onSaveAs,
+  official,
+  defense,
+  pobEngineReady,
+  usingDraft,
+  simulation,
+  onOpenDamage,
+  onOpenSurvival,
 }: TopBarProps) {
-  const engineReady = status?.pobEngineReady ?? false;
+  const { t, game, language } = useLanguage();
+  const [treeAssets, setTreeAssets] = useState<TreeAssets | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const showWindowControls = useSyncExternalStore(subscribeToWindowControls, windowControlsVisible);
+  const desktopClass = showWindowControls ? " workspace-topbar-desktop" : "";
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) {
+      document.documentElement.style.setProperty("--topbar-height", "0px");
+      return;
+    }
+    const syncHeight = () => {
+      const height = Math.ceil(header.getBoundingClientRect().height);
+      document.documentElement.style.setProperty("--topbar-height", `${height}px`);
+    };
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (inCharacterSelect || selected === null) return;
+    let active = true;
+    void loadTreeAssets()
+      .then((assets) => {
+        if (active) setTreeAssets(assets);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [inCharacterSelect, selected]);
+
+  if (inCharacterSelect) {
+    return <header ref={headerRef} className={`workspace-topbar${desktopClass}`} />;
+  }
+
+  const showOfficialDps = !pobEngineReady && !usingDraft;
+  const officialTopDps =
+    official?.skillsDps.reduce((best, item) => Math.max(best, item.dps), 0) ?? null;
+  const dpsValue = showOfficialDps
+    ? officialTopDps !== null && officialTopDps > 0
+      ? officialTopDps
+      : null
+    : (simulation.stats?.combatDetails?.dps ?? simulation.stats?.fullDps ?? null);
+
+  const snapshot = usingDraft ? null : official;
+  const lifeVal = simulation.stats?.characterStats?.life ?? snapshot?.life ?? null;
+  const esVal = simulation.stats?.characterStats?.energyShield ?? snapshot?.energyShield ?? null;
+  const poolTotal = lifeVal !== null || esVal !== null ? (lifeVal ?? 0) + (esVal ?? 0) : null;
+  const ehpValue = defense?.ehp ?? poolTotal;
+  const ehpLabel = defense?.ehp != null ? t("生存") : t("血盾");
+
+  const resistGaps = (
+    [
+      ["fire", "maxFire"],
+      ["cold", "maxCold"],
+      ["lightning", "maxLightning"],
+    ] as const
+  ).filter(([k, maxK]) => {
+    const v = defense?.resists[k] ?? snapshot?.[`${k}Resist`] ?? null;
+    const cap = defense?.resists[maxK] ?? 75;
+    return v !== null && cap !== null && v < cap;
+  }).length;
+
+  const portrait = selected
+    ? characterPortrait(selected.className, selected.ascendancy, treeAssets)
+    : null;
+  const displayName = selected ? characterDisplayName(selected, game, language) : t("角色选择");
 
   return (
-    <header className="sticky top-0 z-30 border-b border-gold-dim/30 bg-abyss/90 backdrop-blur">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded border border-gold/60 bg-gold/10 text-lg font-black text-gold">
-            2
-          </div>
-          <div>
-            <div className="text-sm font-bold tracking-[0.2em] text-gold">{"POE2 // COPILOT"}</div>
-            <div className="text-[11px] tracking-widest text-slate-500">
-              国服战术副屏 · 确定性计算底座
+    <header
+      ref={headerRef}
+      className={`workspace-topbar sticky top-0 z-30 border-b border-gold-dim/35 bg-abyss/95 backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.48)]${desktopClass}`}
+    >
+      <div className="mx-auto flex max-w-[1568px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-1.5 lg:min-h-15 lg:flex-nowrap lg:px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            aria-label={t("切换角色")}
+            title={t("点击切换角色")}
+            onClick={onCharacters}
+            className="group flex min-w-0 max-w-full cursor-pointer items-center gap-2.5 rounded-md border border-gold-dim/45 bg-gradient-to-b from-panel-2/95 to-black/75 px-2.5 py-1 text-left transition-colors hover:border-gold"
+          >
+            {portrait && <MiniPortrait portrait={portrait} />}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-semibold text-[#f3dfb4] group-hover:text-gold">
+                  {displayName}
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-gold-dim/40 bg-gold/10 px-1.5 py-px text-[10px] font-medium text-gold">
+                  <SwapIcon className="size-2.5" />
+                  <span>{t("切换角色")}</span>
+                </span>
+              </div>
+              {selected && (
+                <div className="truncate text-[10px] text-slate-400">
+                  Lv.{selected.level ?? "?"} · {game.className(selected.className) || t("未知职业")}
+                  {selected.ascendancy ? ` · ${game.className(selected.ascendancy)}` : ""} ·{" "}
+                  {sourceLabel(selected.sourceType)}
+                </div>
+              )}
+            </div>
+          </button>
+        </div>
+
+        {selected && (
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+            <div className="flex items-center gap-2 rounded-md border border-gold-dim/35 bg-black/50 px-2.5 py-1">
+              <SwordBurstIcon className="size-3.5 shrink-0 text-gold" />
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-[11px] text-[#b9aa8d]">{t("伤害")}</span>
+                <strong className="text-xs font-semibold text-[#f0d299] tabular-nums">
+                  {simulation.pending
+                    ? "…"
+                    : dpsValue === null
+                      ? "—"
+                      : formatCombatValue(dpsValue, language)}
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-gold-dim/45 bg-gold/10 px-1.5 py-0.5 text-[10px] font-medium text-gold transition-colors hover:border-gold hover:bg-gold/20"
+                aria-label={t("打开伤害分析")}
+                onClick={onOpenDamage}
+              >
+                <DetailIcon className="size-2.5" />
+                <span>{t("伤害分析")}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-md border border-gold-dim/35 bg-black/50 px-2.5 py-1">
+              <ShieldHeartIcon className="size-3.5 shrink-0 text-good" />
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-[11px] text-[#b9aa8d]">{ehpLabel}</span>
+                <strong className="text-xs font-semibold text-good tabular-nums">
+                  {simulation.pending
+                    ? "…"
+                    : ehpValue === null
+                      ? "—"
+                      : formatCombatValue(ehpValue, language)}
+                </strong>
+                {resistGaps > 0 && (
+                  <span className="rounded bg-orange-950/75 px-1 py-px text-[9px] text-orange-300">
+                    {t("缺抗")}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-good/40 bg-good/10 px-1.5 py-0.5 text-[10px] font-medium text-good transition-colors hover:border-good hover:bg-good/20"
+                aria-label={t("打开生存分析")}
+                onClick={onOpenSurvival}
+              >
+                <DetailIcon className="size-2.5" />
+                <span>{t("生存分析")}</span>
+              </button>
+            </div>
+
+            <div className="inline-flex items-center divide-x divide-gold-dim/35 overflow-hidden rounded-md border border-gold-dim/45 bg-black/55">
+              <span
+                role="status"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium ${
+                  dirty ? "text-gold" : "text-slate-400"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-1.5 rounded-full ${dirty ? "bg-gold animate-pulse" : "bg-good/80"}`}
+                />
+                <span>{dirty ? t("未保存修改") : t("已保存")}</span>
+              </span>
+              <button
+                type="button"
+                disabled={saving || !dirty}
+                onClick={onSave}
+                className={`inline-flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  dirty
+                    ? "bg-gold/15 text-gold hover:bg-gold/25"
+                    : "text-slate-300 hover:bg-white/5 hover:text-gold"
+                }`}
+              >
+                <SaveIcon className="size-3.5" />
+                <span>{t("保存存档")}</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={onSaveAs}
+                className="inline-flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/5 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <SaveAsIcon className="size-3.5" />
+                <span>{t("另存为新方案")}</span>
+              </button>
             </div>
           </div>
-        </div>
-
-        <div className="ml-2 min-w-[260px] flex-1">
-          {builds.length > 0 ? (
-            <select
-              value={selectedId ?? ""}
-              onChange={(event) => onSelect(event.target.value)}
-              className="poe-input max-w-md cursor-pointer"
-            >
-              {builds.map((build) => (
-                <option key={build.buildId} value={build.buildId}>
-                  {build.characterName ?? build.alias ?? build.buildId} · Lv
-                  {build.level ?? "?"} · {sourceLabel(build.sourceType)}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="text-xs text-slate-500">尚未导入任何角色</span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`poe-chip ${
-              engineReady ? "border-good/50 text-good" : "border-gold-dim/50 text-slate-400"
-            }`}
-            title={
-              engineReady
-                ? "Headless PoB2 已就绪，sim_* 结果可视为权威数值"
-                : "未探测到 Headless PoB2：防御/伤害仅展示官方快照静态数据"
-            }
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${engineReady ? "bg-good" : "bg-gold"}`} />
-            {engineReady ? "PoB2 已就绪" : "静态模式"}
-          </span>
-          <span className="poe-chip" title="WebSocket 实时通道">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${wsConnected ? "bg-good" : "bg-red-500"}`}
-            />
-            {wsConnected ? "实时连接" : "连接断开"}
-          </span>
-          <button type="button" className="poe-btn" onClick={onCopyMcp} disabled={copying}>
-            {copying ? "复制中..." : "复制 MCP 配置"}
-          </button>
-          <button type="button" className="poe-btn-gold" onClick={onOpenImport}>
-            导入角色
-          </button>
-        </div>
+        )}
       </div>
     </header>
   );

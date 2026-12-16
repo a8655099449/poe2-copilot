@@ -354,6 +354,7 @@ export function parseCnClipboardText(rawText: string): ParsedItem {
   }
 
   return {
+    rawText: normalized,
     realm: "cn",
     kind,
     itemClass: headerInfo.itemClass,

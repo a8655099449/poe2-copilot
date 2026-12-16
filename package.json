@@ -13,12 +13,18 @@
     "dev": "pnpm --parallel --filter @poe2-copilot/daemon --filter @poe2-copilot/web dev",
     "dev:daemon": "pnpm --filter @poe2-copilot/daemon dev",
     "dev:web": "pnpm --filter @poe2-copilot/web dev",
+    "dev:desktop": "node scripts/dev-desktop.mjs",
     "build:web": "pnpm --filter @poe2-copilot/web build",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && pnpm --filter @poe2-copilot/desktop typecheck",
     "lint": "biome check packages apps",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "pnpm build && pnpm typecheck && pnpm lint && pnpm test"
+    "verify": "pnpm build && pnpm typecheck && pnpm lint && pnpm test",
+    "build:desktop": "node scripts/package-desktop.mjs --portable",
+    "pack:desktop": "node scripts/package-desktop.mjs",
+    "pack:desktop:store": "node scripts/package-desktop.mjs --appx",
+    "release:draft": "pwsh -NoProfile -File scripts/draft-desktop-release.ps1",
+    "pack:desktop:dir": "pnpm --filter @poe2-copilot/desktop... build && pnpm build:web && node scripts/pack-engine.mjs && pnpm --filter @poe2-copilot/desktop package:dir"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.8",

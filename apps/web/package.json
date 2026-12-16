@@ -12,7 +12,8 @@
   "dependencies": {
     "@poe2-copilot/contracts": "workspace:*",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "react-markdown": "10.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.14",

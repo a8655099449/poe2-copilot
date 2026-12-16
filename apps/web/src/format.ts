@@ -1,15 +1,43 @@
 import type { ItemRarity } from "@poe2-copilot/contracts";
+import type { UiLanguage } from "./lib/locale.js";
 
-export function formatInt(value: number | null | undefined): string {
+export type NumericValue = number | null | undefined;
+
+export function formatInt(value: NumericValue, language: UiLanguage = "zh-CN"): string {
   if (value === null || value === undefined) return "—";
-  return value.toLocaleString("zh-CN");
+  return value.toLocaleString(language);
 }
 
-export function formatDps(value: number | null | undefined): string {
+export function formatDps(value: NumericValue, language: UiLanguage = "zh-CN"): string {
   if (value === null || value === undefined) return "—";
+  if (language === "en") {
+    return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(
+      value,
+    );
+  }
   if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(2)} 亿`;
   if (value >= 10_000) return `${(value / 10_000).toFixed(1)} 万`;
   return Math.round(value).toString();
+}
+
+const combatDecimal = new Intl.NumberFormat("zh-CN", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const combatEnglish = new Intl.NumberFormat("en", {
+  notation: "compact",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+export function formatCombatValue(value: NumericValue, language: UiLanguage): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  if (language === "en") return combatEnglish.format(value || 0);
+  const magnitude = Math.abs(value);
+  // Promote when one-decimal rounding reaches the next unit.
+  if (magnitude >= 99_999_500) return `${combatDecimal.format(value / 100_000_000)}亿`;
+  if (magnitude >= 9_999.95) return `${combatDecimal.format(value / 10_000)}万`;
+  return combatDecimal.format(value || 0);
 }
 
 export function rarityLabel(rarity: ItemRarity): string {
@@ -42,10 +70,16 @@ export function rarityClass(rarity: ItemRarity): string {
 
 export const SLOT_LABELS: Readonly<Record<string, string>> = {
   Helm: "头盔",
+  Helmet: "头盔",
   BodyArmour: "胸甲",
+  "Body Armour": "胸甲",
   Gloves: "手套",
   Boots: "靴子",
   Weapon: "武器",
+  "Weapon 1": "主手",
+  "Weapon 2": "副手",
+  "Weapon 1 Swap": "主手 II",
+  "Weapon 2 Swap": "副手 II",
   Offhand: "副手",
   Shield: "盾牌",
   Quiver: "箭袋",
@@ -53,10 +87,18 @@ export const SLOT_LABELS: Readonly<Record<string, string>> = {
   Ring: "戒指",
   Ring1: "戒指 1",
   Ring2: "戒指 2",
+  "Ring 1": "戒指 1",
+  "Ring 2": "戒指 2",
+  "Ring 3": "戒指 3",
   Belt: "腰带",
   Flask: "药剂",
   Flask1: "药剂 1",
   Flask2: "药剂 2",
+  "Flask 1": "药剂 1",
+  "Flask 2": "药剂 2",
+  "Charm 1": "咒符 1",
+  "Charm 2": "咒符 2",
+  "Charm 3": "咒符 3",
   Weapon2: "武器 II",
   Offhand2: "副手 II",
   Jewel: "珠宝",
@@ -67,7 +109,7 @@ export function slotLabel(slot: string): string {
 }
 
 export function sourceLabel(sourceType: string): string {
-  return sourceType.startsWith("wegame") ? "WeGame" : "PoB2";
+  return sourceType.startsWith("wegame") ? "国服快照" : "PoB2";
 }
 
 export function severityClass(severity: string): string {
@@ -100,7 +142,7 @@ export function severityLabel(severity: string): string {
 
 const SKILL_ID_DISPLAY: Readonly<Record<string, string>> = {
   comet: "彗星落",
-  triggered_curse_zone_hazard_explosion: "德瑞的黑暗设计",
+  triggered_curse_zone_hazard_explosion: "德瑞的毁灭",
   teleport_ball: "闪电传送",
   ball_lightning: "天雷之珠",
   galvanic_field: "电流场",

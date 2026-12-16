@@ -1,13 +1,27 @@
 import type {
+  BuildDeleteInput,
+  BuildDeleteOutput,
+  BuildExportInput,
+  BuildExportOutput,
   BuildImportInput,
   BuildImportOutput,
   BuildInspectInput,
   BuildInspectOutput,
   BuildListOutput,
+  BuildSaveInput,
+  BuildSaveOutput,
+  BuildSelectInput,
+  BuildSelectOutput,
   ClipboardParseTextInput,
   ClipboardParseTextOutput,
   ClipboardReadLatestInput,
   ClipboardReadLatestOutput,
+  ItemShareInput,
+  ItemShareOutput,
+  NinjaAnalyzeMetaInput,
+  NinjaAnalyzeMetaOutput,
+  NinjaImportHarInput,
+  NinjaImportHarOutput,
   SimCalcStatsInput,
   SimCalcStatsOutput,
   SimDiagnoseDefenseInput,
@@ -19,6 +33,13 @@ import type {
   SystemDoctorOutput,
   SystemStatusOutput,
   ToolResult,
+  TradeBuildWeightedQueryInput,
+  TradeBuildWeightedQueryOutput,
+  TradeItemLinkInput,
+  TradeItemLinkOutput,
+  TradeRealm,
+  TradeSearchAndRankInput,
+  TradeSearchAndRankOutput,
 } from "@poe2-copilot/contracts";
 import { okResult } from "@poe2-copilot/contracts";
 import {
@@ -26,6 +47,7 @@ import {
   type PobEngineAdapter,
   type PobRuntimeDetection,
 } from "@poe2-copilot/pob-bridge";
+import { readTradeSession, TradeClient } from "@poe2-copilot/trade";
 import type { ClipboardProvider } from "../clipboard/provider.js";
 import { WindowsClipboardProvider } from "../clipboard/windows-provider.js";
 import { fetchPoeNinjaCharacter } from "../parsers/poe-ninja/fetch-ninja.js";
@@ -33,8 +55,12 @@ import { fetchWeGameShareSnapshot } from "../parsers/wegame/fetch-share.js";
 import { BuildStore, defaultDataDir } from "../store/build-store.js";
 import { createBuildService } from "./build-service.js";
 import { createClipboardService } from "./clipboard-service.js";
+import { shareItem } from "./item-share.js";
+import { createNinjaService } from "./ninja-service.js";
 import { failureResult } from "./result.js";
 import { createSimService } from "./sim-service.js";
+import { buildTradeItemLink } from "./trade-item-link.js";
+import { createTradeService } from "./trade-service.js";
 
 export interface CoreServiceOptions {
   dataDir?: string;
@@ -50,11 +76,23 @@ export interface CoreServiceOptions {
   fetch?: typeof fetch;
   /** WeGame 分享接口超时毫秒数（默认 15s）。 */
   wegameShareTimeoutMs?: number;
+  /** 显式注入市集客户端（测试用 Mock HTTP Server）；undefined 时按环境创建。 */
+  tradeClient?: TradeClient | null;
+  /** 市集区服（默认国服）。 */
+  tradeRealm?: TradeRealm;
+  /** 国服 POESESSID；仅本地持有，绝不写入日志或返回值。 */
+  tradePoeSessionId?: string | null;
 }
 
 export interface Poe2CoreService {
+  ninjaImportHar(input: NinjaImportHarInput): Promise<ToolResult<NinjaImportHarOutput>>;
+  ninjaAnalyzeMeta(input: NinjaAnalyzeMetaInput): Promise<ToolResult<NinjaAnalyzeMetaOutput>>;
   systemStatus(): Promise<ToolResult<SystemStatusOutput>>;
   systemDoctor(): Promise<ToolResult<SystemDoctorOutput>>;
+  buildSave(input: BuildSaveInput): Promise<ToolResult<BuildSaveOutput>>;
+  buildExport(input: BuildExportInput): Promise<ToolResult<BuildExportOutput>>;
+  buildSelect(input: BuildSelectInput): Promise<ToolResult<BuildSelectOutput>>;
+  buildDelete(input: BuildDeleteInput): Promise<ToolResult<BuildDeleteOutput>>;
   buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>>;
   buildList(): Promise<ToolResult<BuildListOutput>>;
   buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>>;
@@ -66,6 +104,14 @@ export interface Poe2CoreService {
   simDiagnoseDefense(input: SimDiagnoseDefenseInput): Promise<ToolResult<SimDiagnoseDefenseOutput>>;
   simStatWeights(input: SimStatWeightsInput): Promise<ToolResult<SimStatWeightsOutput>>;
   simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>>;
+  tradeItemLink(input: TradeItemLinkInput): Promise<ToolResult<TradeItemLinkOutput>>;
+  itemShare(input: ItemShareInput): Promise<ToolResult<ItemShareOutput>>;
+  tradeBuildWeightedQuery(
+    input: TradeBuildWeightedQueryInput,
+  ): Promise<ToolResult<TradeBuildWeightedQueryOutput>>;
+  tradeSearchAndRank(input: TradeSearchAndRankInput): Promise<ToolResult<TradeSearchAndRankOutput>>;
+  /** 释放常驻引擎子进程（CLI 单次执行结束时必须调用，否则进程不会退出）。 */
+  dispose(): Promise<void>;
 }
 
 export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2CoreService {
@@ -105,6 +151,24 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
       }),
   });
   const clipboardService = createClipboardService({ clipboard, now });
+  const poeSessionId = options.tradePoeSessionId ?? null;
+  const makeTradeClient = (realm: TradeRealm): TradeClient =>
+    new TradeClient({
+      realm,
+      poeSessionId:
+        realm === "cn" ? (poeSessionId ?? readTradeSession("cn")) : readTradeSession("intl"),
+      ...(options.fetch !== undefined ? { fetchImpl: options.fetch } : {}),
+      now,
+    });
+  const tradeClients: Readonly<Record<TradeRealm, TradeClient | null>> =
+    options.tradeClient !== undefined
+      ? { cn: options.tradeClient, intl: options.tradeClient, tw: options.tradeClient }
+      : {
+          cn: (poeSessionId ?? readTradeSession("cn")) ? makeTradeClient("cn") : null,
+          intl: makeTradeClient("intl"),
+          tw: readTradeSession("tw") ? makeTradeClient("tw") : null,
+        };
+  const tradeService = createTradeService({ store, engine, clients: tradeClients, now });
 
   return {
     async systemStatus(): Promise<ToolResult<SystemStatusOutput>> {
@@ -139,7 +203,7 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
             activeBuildId,
             buildCount,
             watcherCount: 0,
-            tradeRateLimitState: null,
+            tradeRateLimitState: tradeService.rateLimitState(),
             clipboard: {
               platform: options.platform ?? process.platform,
               provider: clipboard.name,
@@ -155,7 +219,12 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
       }
     },
 
+    ...createNinjaService(now),
     systemDoctor: () => simService.systemDoctor(),
+    buildSave: (input) => buildService.buildSave(input),
+    buildExport: (input) => buildService.buildExport(input),
+    buildSelect: (input) => buildService.buildSelect(input),
+    buildDelete: (input) => buildService.buildDelete(input),
     buildImport: (input) => buildService.buildImport(input),
     buildList: () => buildService.buildList(),
     buildInspect: (input) => buildService.buildInspect(input),
@@ -165,5 +234,10 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
     simDiagnoseDefense: (input) => simService.simDiagnoseDefense(input),
     simStatWeights: (input) => simService.simStatWeights(input),
     simDiffItem: (input) => simService.simDiffItem(input),
+    tradeItemLink: async (input) => buildTradeItemLink(input, now),
+    itemShare: async (input) => shareItem(input, now),
+    tradeBuildWeightedQuery: (input) => tradeService.tradeBuildWeightedQuery(input),
+    tradeSearchAndRank: (input) => tradeService.tradeSearchAndRank(input),
+    dispose: () => (engine === null ? Promise.resolve() : engine.dispose()),
   };
 }

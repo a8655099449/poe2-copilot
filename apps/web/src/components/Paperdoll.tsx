@@ -1,20 +1,20 @@
-import type { BuildInspectOutput, GearSlot } from "@poe2-copilot/contracts";
-import { type MouseEvent, useRef, useState } from "react";
-import { api } from "../api/client.js";
-import { rarityLabel, slotLabel } from "../format.js";
-import { buildDoll, type DollCell, type DollItem } from "../lib/gear-layout.js";
-import { lookupItemIcon, translateBaseType, translateItemName } from "../lib/poe2-cn-dict.js";
+import type { GearSlot, WeaponSet } from "@poe2-copilot/contracts";
+import type { CSSProperties, MouseEvent } from "react";
+import { engineSlot } from "../lib/backpack.js";
+import { buildDoll, type DollCell, type DollItem, getOppositeRing } from "../lib/gear-layout.js";
+import { useLanguage } from "../lib/i18n.js";
+import { lookupItemIcon } from "../lib/poe2-cn-dict.js";
+import { GameIcon } from "./GameIcon.js";
+import { ItemPopover, useItemPreview } from "./ItemPopover.js";
 import { ItemTooltip } from "./ItemTooltip.js";
+import { useTradeItemMenu } from "./TradeItemMenu.js";
 
 interface PaperdollProps {
-  buildId: string;
   gear: GearSlot[];
-}
-
-interface TooltipState {
-  key: string;
-  x: number;
-  y: number;
+  weaponSet: WeaponSet;
+  onWeaponSetChange: (set: WeaponSet) => void;
+  onUnequip: (item: GearSlot) => void;
+  onSelect: (slot: string) => void;
 }
 
 const RARITY_BORDER: Readonly<Record<string, string>> = {
@@ -43,63 +43,65 @@ const CELL_LABELS: Readonly<Record<DollCell, string>> = {
   manaFlask: "右药剂",
 };
 
-type SlotSize = "normal" | "small" | "tall";
+type Box = readonly [x: number, y: number, width: number, height: number];
+const IMAGE_WIDTH = 1548;
+const IMAGE_HEIGHT = 1200;
 
-const SLOT_BOX: Readonly<Record<SlotSize, string>> = {
-  normal: "h-full w-full",
-  small: "h-full w-full",
-  tall: "h-full w-full",
+// Coordinates of the inner frames in public/ui/equip-bg.png.
+const SLOT_FRAMES: Record<DollCell, Box> = {
+  weapon: [199, 108, 232, 469],
+  offhand: [1136, 108, 232, 469],
+  ring1: [492, 465, 113, 113],
+  gloves: [373, 615, 231, 231],
+  lifeFlask: [434, 883, 109, 222],
+  helm: [667, 79, 232, 231],
+  body: [667, 347, 232, 350],
+  belt: [667, 735, 232, 110],
+  charm1: [611, 942, 111, 108],
+  charm2: [728, 942, 113, 108],
+  charm3: [847, 942, 112, 108],
+  amulet: [961, 318, 113, 113],
+  ring2: [961, 465, 113, 113],
+  boots: [961, 615, 231, 231],
+  manaFlask: [1027, 883, 108, 222],
 };
+
+const WEAPON_TABS: readonly Box[] = [
+  [242, 65, 63, 39],
+  [317, 65, 63, 39],
+  [1181, 65, 63, 39],
+  [1257, 65, 64, 39],
+];
+
+function frameStyle([x, y, width, height]: Box): CSSProperties {
+  return {
+    left: `${(x / IMAGE_WIDTH) * 100}%`,
+    top: `${(y / IMAGE_HEIGHT) * 100}%`,
+    width: `${(width / IMAGE_WIDTH) * 100}%`,
+    height: `${(height / IMAGE_HEIGHT) * 100}%`,
+  };
+}
 
 function detailKey(entry: DollItem): string {
   return `${entry.item.slot}:${entry.occurrence}`;
 }
 
-function matchSlotDetail(entry: DollItem, candidates: GearSlot[]): GearSlot | undefined {
-  const index = entry.item.slotIndex;
-  if (index !== undefined && index !== null) {
-    const byIndex = candidates.find((candidate) => candidate.slotIndex === index);
-    if (byIndex !== undefined) return byIndex;
-  }
-  return candidates[entry.occurrence] ?? candidates[0];
-}
-
-function SetToggle({ set, onChange }: { set: 1 | 2; onChange(next: 1 | 2): void }) {
-  return (
-    <div className="flex rounded border border-gold-dim/40 p-0.5 text-[10px]">
-      {([1, 2] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          className={`px-2 py-0.5 ${set === value ? "bg-gold/20 text-gold" : "text-slate-500"}`}
-          onClick={() => onChange(value)}
-        >
-          {value === 1 ? "I" : "II"}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function SlotButton({
   entry,
-  size,
   active,
   onEnter,
   onLeave,
   onClick,
+  onContextMenu,
 }: {
-  entry: DollItem | undefined;
-  size: SlotSize;
+  entry: DollItem;
   active: boolean;
   onEnter(event: MouseEvent<HTMLButtonElement>): void;
   onLeave(): void;
   onClick(event: MouseEvent<HTMLButtonElement>): void;
+  onContextMenu(event: MouseEvent<HTMLButtonElement>): void;
 }) {
-  const box = SLOT_BOX[size];
-  if (entry === undefined) {
-    return <div className={`${box} rounded border border-dashed border-white/10 bg-black/25`} />;
-  }
+  const { t, game } = useLanguage();
   const { item } = entry;
   const border =
     item.foil === true
@@ -108,38 +110,35 @@ function SlotButton({
         ? "border-gold/70 shadow-[0_0_12px_rgba(200,168,107,0.3)]"
         : (RARITY_BORDER[item.rarity] ?? RARITY_BORDER.unknown);
   const beads = item.socketedRunes ?? [];
-  const beadSize = size === "small" ? 12 : 14;
-  const resolvedIcon =
-    item.icon !== null && item.icon !== undefined
-      ? item.icon
-      : lookupItemIcon(item.name, item.baseType, item.rarity);
-  const displayTitle = translateItemName(item.name, item.rarity);
+  const beadSize = entry.cell.startsWith("charm") ? 12 : 14;
+  const indexedIcon = lookupItemIcon(item.name, item.baseType, item.rarity, item.slot);
+  const displayTitle = game.item(item.name, item.rarity);
   return (
     <button
       type="button"
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       onClick={onClick}
-      aria-label={`${displayTitle} · ${slotLabel(item.slot)}`}
-      className={`group relative ${box} overflow-hidden rounded border bg-black/40 transition-transform hover:scale-[1.04] ${border} ${
+      onContextMenu={onContextMenu}
+      aria-label={`${displayTitle} · ${game.slot(item.slot)}`}
+      className={`group relative block h-full w-full overflow-hidden rounded border bg-black/40 hover:brightness-110 ${border} ${
         active ? "ring-2 ring-gold/80" : ""
       }`}
     >
-      {resolvedIcon !== null ? (
-        <img
-          src={resolvedIcon}
-          alt={displayTitle}
-          className="h-full w-full object-contain p-0.5"
-          loading="lazy"
-        />
-      ) : (
-        <span className="flex h-full w-full flex-col items-center justify-center px-1 text-center">
-          <span className="text-[10px] text-gold-dim opacity-75">{slotLabel(item.slot)}</span>
-          <span className="line-clamp-2 text-[9px] leading-tight text-slate-300">
-            {translateBaseType(item.baseType) ?? displayTitle}
+      <GameIcon
+        sources={[item.icon, indexedIcon]}
+        alt={displayTitle}
+        className="h-full w-full object-contain p-0.5"
+        loading="lazy"
+        fallback={
+          <span className="flex h-full w-full flex-col items-center justify-center px-1 text-center">
+            <span className="text-[10px] text-gold-dim opacity-75">{game.slot(item.slot)}</span>
+            <span className="line-clamp-2 text-[9px] leading-tight text-slate-300">
+              {game.base(item.baseType) ?? displayTitle}
+            </span>
           </span>
-        </span>
-      )}
+        }
+      />
       {beads.length > 0 && (
         <span className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5">
           {beads.slice(0, 3).map((rune, index) => (
@@ -150,177 +149,172 @@ function SlotButton({
               className="rounded-full border border-gold/80 bg-black/85 shadow-[0_0_6px_rgba(200,168,107,0.9)]"
               style={{ width: beadSize, height: beadSize }}
             >
-              {rune.icon !== null && rune.icon !== undefined && (
-                <img
-                  src={rune.icon}
-                  alt={rune.name}
-                  className="h-full w-full rounded-full object-contain"
-                />
-              )}
+              <GameIcon
+                sources={[rune.icon]}
+                alt={rune.name}
+                className="h-full w-full rounded-full object-contain"
+              />
             </span>
           ))}
         </span>
       )}
-      {item.corrupted && (
-        <span className="absolute left-0.5 top-0.5 h-2 w-2 rounded-full bg-red-600/90" />
-      )}
       <span className="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-black/70 text-center text-[8px] text-slate-300 group-hover:block">
-        {CELL_LABELS[entry.cell]}
+        {t(CELL_LABELS[entry.cell])}
       </span>
     </button>
   );
 }
 
-export function Paperdoll({ buildId, gear }: PaperdollProps) {
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const [weaponSet, setWeaponSet] = useState<1 | 2>(1);
-  const [hover, setHover] = useState<TooltipState | null>(null);
-  const [pinned, setPinned] = useState<TooltipState | null>(null);
-  const [details, setDetails] = useState<Record<string, GearSlot>>({});
-  const [loadingKey, setLoadingKey] = useState<string | null>(null);
-
+export function Paperdoll({
+  gear,
+  weaponSet,
+  onWeaponSetChange,
+  onUnequip,
+  onSelect,
+}: PaperdollProps) {
+  const { t, game } = useLanguage();
+  const openTradeMenu = useTradeItemMenu();
+  const preview = useItemPreview<string>();
   const doll = buildDoll(gear, weaponSet);
-  const tooltip = pinned ?? hover;
+  const tooltip = preview.active;
   const tooltipEntry =
     tooltip === null
       ? undefined
-      : [...doll.values()].find((entry) => detailKey(entry) === tooltip.key);
-
-  const ensureDetail = async (entry: DollItem): Promise<void> => {
-    const key = detailKey(entry);
-    if (details[key] !== undefined || loadingKey === key) return;
-    setLoadingKey(key);
-    const result = await api.get<BuildInspectOutput>(
-      `/api/v1/builds/${encodeURIComponent(buildId)}/inspect?section=gear&slot=${encodeURIComponent(entry.item.slot)}`,
-    );
-    setLoadingKey((current) => (current === key ? null : current));
-    const candidates = result.ok ? (result.data?.gear ?? []) : [];
-    const matched = matchSlotDetail(entry, candidates);
-    if (matched !== undefined) {
-      setDetails((previous) => ({ ...previous, [key]: matched }));
-    }
-  };
-
-  const place = (event: MouseEvent<HTMLElement>): TooltipState => {
-    const slotRect = event.currentTarget.getBoundingClientRect();
-    const tooltipWidth = 300;
-    const right = slotRect.right + 12;
-    const x =
-      right + tooltipWidth > window.innerWidth
-        ? Math.max(8, slotRect.left - tooltipWidth - 12)
-        : right;
-    const y = Math.max(8, Math.min(window.innerHeight - 440, slotRect.top - 24));
-    return { key: "", x, y };
-  };
+      : [...doll.values()].find((entry) => detailKey(entry) === tooltip.item);
 
   const handlers = (entry: DollItem) => ({
-    onEnter: (event: MouseEvent<HTMLButtonElement>) => {
-      if (pinned !== null) return;
-      setHover({ ...place(event), key: detailKey(entry) });
-      void ensureDetail(entry);
-    },
-    onLeave: () => {
-      if (pinned === null) setHover(null);
-    },
-    onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      const key = detailKey(entry);
-      // 必须在事件回调内同步取坐标：state updater 延迟执行时 currentTarget 已为 null。
-      const next = { ...place(event), key };
-      setPinned((current) => (current?.key === key ? null : next));
-      void ensureDetail(entry);
+    onEnter: (event: MouseEvent<HTMLButtonElement>) =>
+      preview.show(detailKey(entry), event.currentTarget),
+    onLeave: preview.hide,
+    onClick: (event: MouseEvent<HTMLButtonElement>) =>
+      preview.toggle(detailKey(entry), event.currentTarget),
+    onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
+      preview.dismiss();
+      openTradeMenu(event, entry.item, () => onUnequip(entry.item));
     },
   });
 
-  const slot = (
-    cell: DollCell,
-    boxStyle: { left: string; top: string; width: string; height: string },
-  ) => {
+  const slot = (cell: DollCell, box: Box) => {
     const entry = doll.get(cell);
-    const size: SlotSize =
-      cell === "weapon" || cell === "offhand"
-        ? "tall"
-        : cell.startsWith("charm")
-          ? "small"
-          : "normal";
+    const craftSlots: Record<DollCell, string> = {
+      weapon: weaponSet === 1 ? "Weapon 1" : "Weapon 1 Swap",
+      offhand: weaponSet === 1 ? "Weapon 2" : "Weapon 2 Swap",
+      gloves: "Gloves",
+      lifeFlask: "Flask 1",
+      helm: "Helmet",
+      body: "Body Armour",
+      belt: "Belt",
+      charm1: "Charm 1",
+      charm2: "Charm 2",
+      charm3: "Charm 3",
+      amulet: "Amulet",
+      ring1: "Ring 1",
+      ring2: "Ring 2",
+      boots: "Boots",
+      manaFlask: "Flask 2",
+    };
+    if (!entry)
+      return (
+        <div key={cell} className="absolute" style={frameStyle(box)}>
+          <button
+            type="button"
+            className="block h-full w-full rounded border border-dashed border-white/10 bg-black/25 text-xs text-gold-dim hover:border-gold"
+            onClick={() => onSelect(craftSlots[cell])}
+            aria-label={t("从背包装备{0}", t(CELL_LABELS[cell]))}
+          >
+            +
+          </button>
+        </div>
+      );
     return (
-      <div className="absolute" style={boxStyle}>
+      <div key={cell} className="absolute" style={frameStyle(box)}>
         <SlotButton
           entry={entry}
-          size={size}
-          active={
-            tooltip?.key === (entry === undefined ? "" : detailKey(entry)) && entry !== undefined
-          }
-          {...(entry !== undefined
-            ? handlers(entry)
-            : { onEnter: () => undefined, onLeave: () => undefined, onClick: () => undefined })}
+          active={tooltip?.item === detailKey(entry)}
+          {...handlers(entry)}
         />
       </div>
     );
   };
 
-  const tooltipItem =
-    tooltipEntry === undefined ? null : (details[detailKey(tooltipEntry)] ?? tooltipEntry.item);
+  const tooltipItem = tooltipEntry?.item ?? null;
+  const oppositeRing = tooltipEntry === undefined ? null : getOppositeRing(doll, tooltipEntry.cell);
 
   return (
-    <div ref={wrapRef} className="relative mx-auto w-full max-w-[780px]">
-      {/* 1:1 对齐 WeGame equip-bg.png (1548x1200, 基准 800x600) 内置雕刻槽位 */}
-      <div className="wegame-equip-bg relative aspect-[4/3] w-full overflow-hidden rounded-sm">
-        {/* 武器 I / II 切换 */}
-        <div className="absolute left-[14.8%] top-[2.8%] z-10">
-          <SetToggle set={weaponSet} onChange={setWeaponSet} />
-        </div>
-        <div className="absolute right-[12.2%] top-[2.8%] z-10">
-          <SetToggle set={weaponSet} onChange={setWeaponSet} />
-        </div>
-
-        {/* 左右双武器（对应 left-row / right-row） */}
-        {slot("weapon", { left: "11.5%", top: "8.8%", width: "13.2%", height: "37.8%" })}
-        {slot("offhand", { left: "75.3%", top: "8.8%", width: "13.2%", height: "37.8%" })}
-
-        {/* column-1：左戒 / 手套 / 左药剂（位于左侧国王雕像下方） */}
-        {slot("ring1", { left: "30.5%", top: "39.0%", width: "7.0%", height: "9.3%" })}
-        {slot("gloves", { left: "23.6%", top: "51.5%", width: "14.0%", height: "18.7%" })}
-        {slot("lifeFlask", { left: "27.1%", top: "73.4%", width: "7.0%", height: "18.7%" })}
-
-        {/* column-2：头盔 / 胸甲 / 腰带 / 3格咒符 */}
-        {slot("helm", { left: "43.0%", top: "6.8%", width: "14.0%", height: "18.7%" })}
-        {slot("body", { left: "43.0%", top: "29.3%", width: "14.0%", height: "28.0%" })}
-        {slot("belt", { left: "43.0%", top: "61.1%", width: "14.0%", height: "9.3%" })}
-        {slot("charm1", { left: "39.1%", top: "77.5%", width: "7.0%", height: "9.3%" })}
-        {slot("charm2", { left: "46.5%", top: "77.5%", width: "7.0%", height: "9.3%" })}
-        {slot("charm3", { left: "53.9%", top: "77.5%", width: "7.0%", height: "9.3%" })}
-
-        {/* column-3：项链 / 右戒 / 靴子 / 右药剂（位于右侧皇后雕像下方） */}
-        {slot("amulet", { left: "61.5%", top: "26.5%", width: "7.0%", height: "9.3%" })}
-        {slot("ring2", { left: "61.5%", top: "39.0%", width: "7.0%", height: "9.3%" })}
-        {slot("boots", { left: "61.5%", top: "51.5%", width: "14.0%", height: "18.7%" })}
-        {slot("manaFlask", { left: "65.4%", top: "73.4%", width: "7.0%", height: "18.7%" })}
+    <div className="relative mx-auto w-full">
+      <div className="wegame-equip-bg relative aspect-[1548/1200] w-full overflow-hidden rounded-sm">
+        {WEAPON_TABS.map((box, index) => {
+          const set = index % 2 === 0 ? 1 : 2;
+          return (
+            <button
+              key={box[0]}
+              type="button"
+              aria-label={t("武器组 {0}", set === 1 ? "I" : "II")}
+              aria-pressed={set === weaponSet}
+              className="absolute rounded-t border border-transparent aria-pressed:border-gold/55 aria-pressed:bg-gold/20 hover:bg-gold/10"
+              style={frameStyle(box)}
+              onClick={() => {
+                onWeaponSetChange(set);
+                preview.dismiss();
+              }}
+            />
+          );
+        })}
+        {Object.entries(SLOT_FRAMES).map(([cell, box]) => slot(cell as DollCell, box))}
       </div>
 
       {tooltip !== null && tooltipItem !== null && (
-        <div
-          className={pinned !== null ? "fixed z-40" : "pointer-events-none fixed z-40"}
-          style={{ left: tooltip.x, top: tooltip.y }}
+        <ItemPopover
+          anchor={tooltip.anchor}
+          label={t("装备详情")}
+          pinned={preview.pinned}
+          dismiss={preview.dismiss}
+          onContextMenu={(event) =>
+            openTradeMenu(event, tooltipItem, () => {
+              onUnequip(tooltipItem);
+              preview.dismiss();
+            })
+          }
         >
-          <ItemTooltip
-            item={tooltipItem}
-            loading={loadingKey === tooltip.key && details[tooltip.key] === undefined}
-            pinned={pinned !== null}
-            onClose={() => setPinned(null)}
-          />
-        </div>
+          <ItemTooltip item={tooltipItem} oppositeRing={oppositeRing} loading={false} />
+          {preview.pinned && (
+            <div className="sticky bottom-0 flex flex-wrap gap-2 bg-abyss p-2">
+              <button
+                type="button"
+                className="poe-btn"
+                onClick={() => {
+                  onUnequip(tooltipItem);
+                  preview.dismiss();
+                }}
+              >
+                {t("卸下进背包")}
+              </button>
+              <button
+                type="button"
+                className="poe-btn-gold"
+                onClick={() => {
+                  onSelect(engineSlot(tooltipItem));
+                  preview.dismiss();
+                }}
+              >
+                {t("从背包替换")}
+              </button>
+            </div>
+          )}
+        </ItemPopover>
       )}
 
       {gear.length === 0 && (
-        <div className="absolute inset-0 flex items-center justify-center text-[11px] text-slate-500">
-          该构筑未解析到装备。
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-slate-500">
+          {t("该构筑未解析到装备。")}
         </div>
       )}
 
       <div className="sr-only">
         {[...doll.values()].map((entry) => (
           <span key={entry.cell}>
-            {CELL_LABELS[entry.cell]}：{entry.item.name}（{rarityLabel(entry.item.rarity)}）
+            {t(CELL_LABELS[entry.cell])}: {game.item(entry.item.name, entry.item.rarity)} (
+            {game.rarity(entry.item.rarity)})
           </span>
         ))}
       </div>

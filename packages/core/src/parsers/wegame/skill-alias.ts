@@ -12,7 +12,12 @@ const SKILL_ALIASES: Readonly<Record<string, readonly string[]>> = {
   whirling_assault: ["旋风击"],
   hollow_form: ["空明形态", "虚空形态"],
   player_melee_quarterstaff: ["普通攻击"],
-  triggered_curse_zone_hazard_explosion: ["德瑞的黑暗设计"],
+  triggered_curse_zone_hazard_explosion: [
+    "德瑞的黑暗设计",
+    "德瑞的黑暗谋略",
+    "黑暗业报",
+    "德瑞的毁灭",
+  ],
   teleport_ball: ["闪电传送"],
   ball_lightning: ["天雷之珠"],
   galvanic_field: ["电流场"],

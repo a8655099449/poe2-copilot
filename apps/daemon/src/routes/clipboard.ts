@@ -29,6 +29,7 @@ export function registerClipboardRoutes(app: Hono, deps: ClipboardRouteDeps): vo
         makeEvent("clipboard_parsed", {
           item: result.data.item,
           rawLength: result.data.rawLength,
+          origin: "manual",
         }),
       );
     }
@@ -46,6 +47,7 @@ export function registerClipboardRoutes(app: Hono, deps: ClipboardRouteDeps): vo
         makeEvent("clipboard_parsed", {
           item: result.data.item,
           rawLength: result.data.rawLength,
+          origin: "read",
         }),
       );
     }

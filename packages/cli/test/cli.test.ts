@@ -54,6 +54,41 @@ afterEach(async () => {
 });
 
 describe("poe2 CLI --json", () => {
+  it("HAR 摘要、指定榜单和编号导入使用同一份文件", async () => {
+    const path = fixturePath("poe-ninja/leaderboard.json");
+    expect(await run(["ninja", "import-har", "--file", path, "--json"])).toBe(0);
+    expect(lastJson()).toMatchObject({ data: { searchCount: 1, characterCount: 2 } });
+    expect(
+      await run([
+        "ninja",
+        "analyze-meta",
+        "--file",
+        path,
+        "--search",
+        "search_1",
+        "--section",
+        "skills",
+        "--top",
+        "1",
+        "--json",
+      ]),
+    ).toBe(0);
+    expect(lastJson()).toMatchObject({
+      data: { groups: { skills: { entries: [{ percent: 70 }] } } },
+    });
+    expect(
+      await run([
+        "build",
+        "import",
+        "--poe-ninja-file",
+        path,
+        "--character",
+        "character_2",
+        "--json",
+      ]),
+    ).toBe(0);
+    expect(lastJson()).toMatchObject({ data: { build: { characterName: "ExampleTwo" } } });
+  });
   it("system status --json 输出纯净 ToolResult JSON", async () => {
     const exitCode = await run(["system", "status", "--json"]);
     expect(exitCode).toBe(0);

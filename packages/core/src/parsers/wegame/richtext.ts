@@ -17,3 +17,12 @@ export function cleanModText(value: unknown): string | null {
   }
   return null;
 }
+
+export function cleanFlavourText(value: unknown): string | null {
+  const lines = (Array.isArray(value) ? value : [value]).flatMap((entry) => {
+    if (typeof entry === "string") return entry.split(/\r\n?|\n|\\n/);
+    const text = cleanModText(entry);
+    return text === null ? [] : [text];
+  });
+  return lines.map(stripRichText).filter(Boolean).join("\n") || null;
+}

@@ -3,8 +3,6 @@
 // 安全铁律：脚本绝不读取 document.cookie 或 localStorage/sessionStorage 登录凭据，也不发送 Authorization 头；
 // 仅复用当前页面已登录的同源会话，两段式调用 WeGame 官方 Get* 只读接口，并在导出前彻底剔除账号标识字段。
 (() => {
-  "use strict";
-
   const SNAPSHOT_SCHEMA = "wegame_poe2_profile_snapshot_v1";
   const API_PREFIX = "/api/v1/wegame.pallas.poe2.Profile";
   const FROM_SRC = "poe2_helper";

@@ -4,6 +4,7 @@
 - **立项日期**：2026-12-08
 - **目标区服**：**当前阶段仅支持《流放之路 2》国服（`realm: "cn"`，简体中文客户端、国服市集与国服词缀数据）**；底层数据模型保留 `realm` 扩展位，暂不兼顾国际服。
 - **项目定位**：面向 **AGY / Codex** 等外部 AI Agent 的《流放之路 2》国服确定性能力底座与本地战术副屏。
+- **主要使用形态**：Electron Windows 桌面客户端。用户功能以桌面窗口、托盘、系统浏览器跳转和安装版数据目录为主要验证路径，`apps/web` 提供共享渲染界面与开发预览。
 - **核心理念**：**不内置大模型（LLM-Free Core）**——把复杂且容错率为零的数值模拟、装备解析、数据采集、合规市集雷达做到极致确定与可靠，将所有原子能力通过 **MCP + CLI + Local HTTP/WS** 开放给外部最强 AI Agent 直接编排。
 
 ---
@@ -48,7 +49,7 @@ PoE 2 玩家的三大高频刚需痛点：
 | **本地持久化** | `SQLite`（Node 原生或 `better-sqlite3`） | 零运维，缓存静态词缀表、历史模拟快照、市集监控规则与命中告警流。 |
 | **Agent 协议层** | `@modelcontextprotocol/sdk` + `Commander/Citty` CLI | 同时提供 MCP Server（原生长连接）与 `--json` CLI（零上下文开销、方便脚本/Codex 快速调用）。 |
 | **本地守护服务** | `Fastify` / `Hono` + WebSocket | 承载统一后台状态（PoB2 常驻内核、市集限流池、Live Watcher、剪贴板/目录监听）。 |
-| **可视化副屏** | `React + Vite + Tailwind CSS` | 暗黑 PoE 风格战术副屏，展示实时捡漏流、红绿 Diff 装备卡、词缀权重条；V2 可零重写套 Electron/Tauri 壳变游戏内悬浮窗。 |
+| **桌面客户端与副屏** | `Electron + React + Vite + Tailwind CSS` | 使用共享渲染界面展示装备、构筑差异和市集工具，由 Electron 管理窗口、托盘、快捷键和系统浏览器跳转。 |
 | **自动化测试** | `Vitest` + Golden Fixtures | 用真实脱敏 PoB2 XML 与 `Ctrl+C` 装备文本做黄金快照测试，确保解析和模拟 100% 回归稳定。 |
 
 ---
@@ -119,4 +120,4 @@ PoE 2 玩家的三大高频刚需痛点：
 - **核心交付**：
   1. `Client.txt` 进图/死亡统计与高危地图词缀画像。
   2. GGG 官方 OAuth 2.1 接入（如已通过申请）。
-  3. 复用 `apps/web` 组件套 Electron / Tauri 轻量托盘壳，实现游戏内热键透明悬浮卡。
+  3. 扩展 Electron 桌面客户端和共享界面，提供可选的热键副屏。

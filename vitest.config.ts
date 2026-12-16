@@ -10,6 +10,7 @@ export default defineConfig({
       "@poe2-copilot/contracts": resolvePackage("./packages/contracts/src/index.ts"),
       "@poe2-copilot/pob-bridge": resolvePackage("./packages/pob-bridge/src/index.ts"),
       "@poe2-copilot/core": resolvePackage("./packages/core/src/index.ts"),
+      "@poe2-copilot/trade": resolvePackage("./packages/trade/src/index.ts"),
     },
   },
   test: {
@@ -17,6 +18,7 @@ export default defineConfig({
       "packages/*/test/**/*.test.ts",
       "apps/daemon/test/**/*.test.ts",
       "apps/web/test/**/*.test.ts",
+      "apps/desktop/test/**/*.test.ts",
     ],
     environment: "node",
     reporters: ["default"],

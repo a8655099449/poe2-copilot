@@ -23,6 +23,8 @@ export interface TreeTransform {
 }
 
 const LIT = "#E2B962";
+const LIT_WS1 = "#E05245";
+const LIT_WS2 = "#38BDF8";
 const UNLIT_EDGE = "rgba(130, 140, 160, 0.25)";
 /** wegame_tree 节点间距约 150~320 单位，而图标/外框雪碧图是 34~109px 的原始像素，需放大到相近世界尺度才不会缩成点。 */
 const NODE_ART_SCALE = 2.4;
@@ -97,6 +99,8 @@ interface DrawParams {
   transform: TreeTransform;
   view: TreeView;
   allocated: ReadonlySet<number>;
+  weaponSet1?: ReadonlySet<number>;
+  weaponSet2?: ReadonlySet<number>;
   overrides: ReadonlyMap<number, TreeOverride>;
   activeAscendancy: AscendancyArt | null;
   hud: AscendancyHud | null;
@@ -162,7 +166,7 @@ function traceEdge(ctx: CanvasRenderingContext2D, edge: LayoutEdge, p: DrawParam
 }
 
 function drawEdges(p: DrawParams): void {
-  const { ctx, allocated } = p;
+  const { ctx, allocated, weaponSet1, weaponSet2 } = p;
   const scale = p.transform.base * p.view.scale;
   const lineWidth = Math.min(4, Math.max(0.7, 11 * scale));
   ctx.lineWidth = lineWidth;
@@ -173,17 +177,35 @@ function drawEdges(p: DrawParams): void {
   }
   ctx.stroke();
 
-  ctx.save();
-  ctx.lineWidth = Math.min(5, Math.max(1, 14 * scale));
-  ctx.strokeStyle = LIT;
-  ctx.shadowColor = "rgba(226, 185, 98, 0.55)";
-  ctx.shadowBlur = 5;
-  ctx.beginPath();
+  const commonEdges: LayoutEdge[] = [];
+  const ws1Edges: LayoutEdge[] = [];
+  const ws2Edges: LayoutEdge[] = [];
   for (const edge of p.layout.edges) {
-    if (allocated.has(edge.a) && allocated.has(edge.b)) traceEdge(ctx, edge, p);
+    if (!allocated.has(edge.a) || !allocated.has(edge.b)) continue;
+    const isWs1 = (weaponSet1?.has(edge.a) ?? false) || (weaponSet1?.has(edge.b) ?? false);
+    const isWs2 = (weaponSet2?.has(edge.a) ?? false) || (weaponSet2?.has(edge.b) ?? false);
+    if (isWs1 && !isWs2) ws1Edges.push(edge);
+    else if (isWs2 && !isWs1) ws2Edges.push(edge);
+    else commonEdges.push(edge);
   }
-  ctx.stroke();
-  ctx.restore();
+
+  const litLayers = [
+    { edges: commonEdges, color: LIT, shadow: "rgba(226, 185, 98, 0.55)" },
+    { edges: ws1Edges, color: LIT_WS1, shadow: "rgba(224, 82, 69, 0.6)" },
+    { edges: ws2Edges, color: LIT_WS2, shadow: "rgba(56, 189, 248, 0.6)" },
+  ] as const;
+  for (const layer of litLayers) {
+    if (layer.edges.length === 0) continue;
+    ctx.save();
+    ctx.lineWidth = Math.min(5, Math.max(1.2, 14 * scale));
+    ctx.strokeStyle = layer.color;
+    ctx.shadowColor = layer.shadow;
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    for (const edge of layer.edges) traceEdge(ctx, edge, p);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawAscendancyArt(p: DrawParams): void {
@@ -290,6 +312,26 @@ function drawSheetRect(
   return true;
 }
 
+function drawCircularSheetIcon(
+  ctx: CanvasRenderingContext2D,
+  sheetKey: string,
+  rect: SpriteRect,
+  sprites: SpriteAtlas,
+  sx: number,
+  sy: number,
+  scale: number,
+): boolean {
+  const radius = Math.min(rect.w, rect.h) * 0.45 * scale;
+  if (radius <= 0) return false;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+  ctx.clip();
+  const drawn = drawSheetRect(ctx, sheetKey, rect, sprites, sx, sy, scale);
+  ctx.restore();
+  return drawn;
+}
+
 function drawNode(p: DrawParams, node: LayoutNode): void {
   const { ctx } = p;
   const scale = p.transform.base * p.view.scale;
@@ -329,14 +371,36 @@ function drawNode(p: DrawParams, node: LayoutNode): void {
   const iconSheet = p.sprites[iconSheetKey];
   const iconRect = rectOf(iconSheet, iconPath);
   if (iconRect !== null) {
-    drawSheetRect(ctx, iconSheetKey, iconRect, p.sprites, screen.x, screen.y, artScale);
-    return;
+    drawCircularSheetIcon(ctx, iconSheetKey, iconRect, p.sprites, screen.x, screen.y, artScale);
+  } else {
+    const radius = Math.max(1.5, (node.isNotable ? 16 : 10) * artScale);
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = lit ? LIT : "rgba(120, 130, 150, 0.55)";
+    ctx.fill();
   }
-  const radius = Math.max(1.5, (node.isNotable ? 16 : 10) * artScale);
-  ctx.beginPath();
-  ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2);
-  ctx.fillStyle = lit ? LIT : "rgba(120, 130, 150, 0.55)";
-  ctx.fill();
+  if (lit && !node.isClassStart && !node.isAscendancyStart) {
+    const wsColor = p.weaponSet1?.has(node.skill)
+      ? LIT_WS1
+      : p.weaponSet2?.has(node.skill)
+        ? LIT_WS2
+        : null;
+    if (wsColor !== null) {
+      const ringRadius = Math.max(
+        3,
+        framePx > 0 ? framePx * 0.48 : (node.isNotable ? 19 : 13) * artScale,
+      );
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = wsColor;
+      ctx.lineWidth = Math.max(1.4, 2.2 * artScale);
+      ctx.shadowColor = wsColor;
+      ctx.shadowBlur = 6;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 }
 
 export function drawTree(p: DrawParams): void {

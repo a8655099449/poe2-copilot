@@ -18,7 +18,10 @@ import type {
   PobRuntimeDetection,
 } from "@poe2-copilot/pob-bridge";
 import { CoreError } from "../errors.js";
+import { parseCnClipboardText } from "../parsers/cn-clipboard/parse-clipboard.js";
 import type { BuildStore } from "../store/build-store.js";
+import { updateBuildXml } from "./build-xml.js";
+import { looksLikeCnClipboardText, parsedItemToPobText } from "./item-text.js";
 import { buildToolError } from "./result.js";
 import { analyzeDefense, parseMapModInput } from "./sim-defense.js";
 import { createSystemDoctor } from "./sim-doctor.js";
@@ -27,9 +30,11 @@ import {
   diffOrNull,
   engineMeta,
   loadBuildXml,
+  overrideTreeNodes,
   pctDelta,
   toDefensePanel,
 } from "./sim-shared.js";
+import { parsedJewelToPobText } from "./wegame-pob-xml.js";
 
 export interface SimServiceDeps {
   store: BuildStore;
@@ -45,7 +50,7 @@ export interface SimService {
   simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>>;
   systemDoctor(): Promise<ToolResult<SystemDoctorOutput>>;
   /** 供 build_inspect(section="defense") 复用；未就绪时抛 ENGINE_UNAVAILABLE。 */
-  loadDefensePanel(buildId: string): Promise<DefensePanel>;
+  loadDefensePanel(buildId: string): Promise<{ defense: DefensePanel; hints: string[] }>;
 }
 
 export function createSimService(deps: SimServiceDeps): SimService {
@@ -74,10 +79,35 @@ export function createSimService(deps: SimServiceDeps): SimService {
     async simCalcStats(input: SimCalcStatsInput): Promise<ToolResult<SimCalcStatsOutput>> {
       const startedAt = now();
       try {
-        const xml = await loadBuildXml(store, input.buildId);
+        const { xml, detail, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
+        const { gearOverride, jewelsOverride, nodesOverride, skillsOverride, weaponSetOverride } =
+          input;
+        const warnings = [...engineWarnings];
+        const gear = gearOverride?.map((item) => ({ ...item }));
+        const withItems = updateBuildXml(
+          xml,
+          detail,
+          {
+            ...detail,
+            gear: gear ?? detail.gear,
+            skills: skillsOverride ?? detail.skills,
+            tree:
+              jewelsOverride === undefined
+                ? detail.tree
+                : { ...detail.tree, jewels: jewelsOverride },
+          },
+          {
+            gear,
+            treeJewels: jewelsOverride,
+            skills: skillsOverride,
+            activeWeaponSet: weaponSetOverride,
+          },
+          warnings,
+        );
         const panel = await callEngine(engine, (active) =>
           active.calcStats({
-            buildXml: xml,
+            buildXml:
+              nodesOverride === undefined ? withItems : overrideTreeNodes(withItems, nodesOverride),
             preset: input.preset,
             ...(input.mapMods !== undefined ? { mapMods: input.mapMods } : {}),
           }),
@@ -88,12 +118,26 @@ export function createSimService(deps: SimServiceDeps): SimService {
             buildId: input.buildId,
             preset: input.preset,
             fullDps: panel.fullDps,
+            ...(panel.weaponSetUsed !== undefined ? { weaponSetUsed: panel.weaponSetUsed } : {}),
+            ...(panel.characterStats ? { characterStats: panel.characterStats } : {}),
+            ...(panel.combatDetails ? { combatDetails: panel.combatDetails } : {}),
+            engineWarnings: [...new Set([...warnings, ...(panel.engineWarnings ?? [])])],
             ...toDefensePanel(panel),
           },
           engineMeta(status, elapsed(startedAt)),
-          input.mapMods !== undefined && input.mapMods.length > 0
-            ? [`已叠加 ${input.mapMods.length} 条假设地图词缀，未污染已保存基准 Build。`]
-            : [],
+          [
+            ...(input.mapMods !== undefined && input.mapMods.length > 0
+              ? [`已叠加 ${input.mapMods.length} 条假设地图词缀，未污染已保存基准 Build。`]
+              : []),
+            ...hints,
+            ...(nodesOverride !== undefined ||
+            gearOverride !== undefined ||
+            jewelsOverride !== undefined ||
+            skillsOverride !== undefined ||
+            weaponSetOverride !== undefined
+              ? ["已按临时构筑草稿重新计算，已保存构筑保持原样。"]
+              : []),
+          ],
         );
       } catch (error) {
         return failure(error, startedAt);
@@ -105,7 +149,7 @@ export function createSimService(deps: SimServiceDeps): SimService {
     ): Promise<ToolResult<SimDiagnoseDefenseOutput>> {
       const startedAt = now();
       try {
-        const xml = await loadBuildXml(store, input.buildId);
+        const { xml, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
         const mapInfo = parseMapModInput(input.mapTextOrMods);
         const baseline = await callEngine(engine, (active) =>
           active.calcStats({ buildXml: xml, preset: "mapping" }),
@@ -142,6 +186,9 @@ export function createSimService(deps: SimServiceDeps): SimService {
           engineMeta(status, elapsed(startedAt)),
           [
             `风险等级 ${analysis.riskLevel}，共 ${analysis.vulnerabilities.length} 项防御短板；换界石静态恐怖指数 dangerScore=${mapInfo.dangerScore}。`,
+            ...hints,
+            ...engineWarnings,
+            ...(baseline.engineWarnings ?? []),
           ],
         );
       } catch (error) {
@@ -152,7 +199,7 @@ export function createSimService(deps: SimServiceDeps): SimService {
     async simStatWeights(input: SimStatWeightsInput): Promise<ToolResult<SimStatWeightsOutput>> {
       const startedAt = now();
       try {
-        const xml = await loadBuildXml(store, input.buildId);
+        const { xml, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
         const result = await callEngine(engine, (active) =>
           active.calcStatWeights({ buildXml: xml, metric: input.metric }),
         );
@@ -164,6 +211,7 @@ export function createSimService(deps: SimServiceDeps): SimService {
             metric: input.metric,
             baseline: result.baseline,
             weights,
+            engineWarnings: [...new Set([...engineWarnings, ...(result.engineWarnings ?? [])])],
             totalCount: result.weights.length,
           },
           {
@@ -172,11 +220,14 @@ export function createSimService(deps: SimServiceDeps): SimService {
               ? { truncated: true, totalCount: result.weights.length }
               : {}),
           },
-          weights.length < result.weights.length
-            ? [
-                `共 ${result.weights.length} 条词缀权重，已按 topN=${input.topN} 裁剪；提高 --top 可展开更多。`,
-              ]
-            : [],
+          [
+            ...(weights.length < result.weights.length
+              ? [
+                  `共 ${result.weights.length} 条词缀权重，已按 topN=${input.topN} 裁剪；提高 --top 可展开更多。`,
+                ]
+              : []),
+            ...hints,
+          ],
         );
       } catch (error) {
         return failure(error, startedAt);
@@ -186,12 +237,39 @@ export function createSimService(deps: SimServiceDeps): SimService {
     async simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>> {
       const startedAt = now();
       try {
-        const xml = await loadBuildXml(store, input.buildId);
+        const { xml, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
+        const candidateWarnings: string[] = [];
+        const jewelId = /^(?:Jewel|插槽)\s+(\d+)$/.exec(input.slot.trim())?.[1];
+        const slot = jewelId === undefined ? input.slot : `Jewel ${Number(jewelId)}`;
+        const convert = (item: Parameters<typeof parsedItemToPobText>[0]) =>
+          jewelId === undefined ? parsedItemToPobText(item, slot) : parsedJewelToPobText(item);
+        let itemText: string;
+        if (input.item !== undefined) {
+          const built = convert(input.item);
+          candidateWarnings.push(...built.warnings);
+          itemText = built.text;
+        } else if (input.itemText !== undefined) {
+          if (looksLikeCnClipboardText(input.itemText)) {
+            const built = convert(parseCnClipboardText(input.itemText));
+            candidateWarnings.push(...built.warnings);
+            itemText = built.text;
+          } else {
+            itemText = input.itemText;
+          }
+        } else {
+          throw new CoreError("INVALID_INPUT", "diff_item 需要 itemText 或 item 之一");
+        }
+        if (itemText.length === 0) {
+          throw new CoreError(
+            "INVALID_INPUT",
+            candidateWarnings.at(-1) ?? "候选物品无法转换为 PoB2 物品文本",
+          );
+        }
         const result = await callEngine(engine, (active) =>
           active.diffItem({
             buildXml: xml,
-            slot: input.slot,
-            itemText: input.itemText,
+            slot,
+            itemText,
             preset: input.preset,
           }),
         );
@@ -220,6 +298,14 @@ export function createSimService(deps: SimServiceDeps): SimService {
             attributeShortfalls: result.attributeShortfalls,
             spiritDelta: diffOrNull(baseline.spirit.used, candidate.spirit.used),
             requirementBroken: result.requirementBroken,
+            engineWarnings: [
+              ...new Set([
+                ...engineWarnings,
+                ...candidateWarnings,
+                ...(baseline.engineWarnings ?? []),
+                ...(candidate.engineWarnings ?? []),
+              ]),
+            ],
           },
           engineMeta(status, elapsed(startedAt)),
           [
@@ -227,6 +313,8 @@ export function createSimService(deps: SimServiceDeps): SimService {
               ? "换装后存在属性/精魂缺口，禁止只看 DPS 涨幅直接推荐。"
               : "换装后属性与精魂需求均满足。",
             "假设性对比在引擎临时副本内完成，未污染已保存基准 Build。",
+            ...candidateWarnings,
+            ...hints,
           ],
         );
       } catch (error) {
@@ -236,12 +324,15 @@ export function createSimService(deps: SimServiceDeps): SimService {
 
     systemDoctor,
 
-    async loadDefensePanel(buildId: string): Promise<DefensePanel> {
-      const xml = await loadBuildXml(store, buildId);
+    async loadDefensePanel(buildId: string): Promise<{ defense: DefensePanel; hints: string[] }> {
+      const { xml, hints, engineWarnings } = await loadBuildXml(store, buildId);
       const panel = await callEngine(engine, (active) =>
         active.calcStats({ buildXml: xml, preset: "mapping" }),
       );
-      return toDefensePanel(panel);
+      return {
+        defense: toDefensePanel(panel),
+        hints: [...new Set([...hints, ...engineWarnings, ...(panel.engineWarnings ?? [])])],
+      };
     },
   };
 }

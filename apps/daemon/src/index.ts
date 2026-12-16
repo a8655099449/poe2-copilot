@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { ReleaseRepositorySchema, ReleaseVersionSchema } from "@poe2-copilot/contracts";
+import { z } from "zod";
 import { DEFAULT_DAEMON_PORT, startDaemon } from "./server.js";
 
 const USAGE = `poe2-daemon — PoE2 Copilot 本地守护服务（仅绑定 127.0.0.1，绝不暴露公网）
@@ -64,6 +67,28 @@ function parseArgs(argv: readonly string[]): CliOptions {
   return { port: resolvedPort, webDistDir, help };
 }
 
+const DesktopManifestSchema = z.object({
+  version: ReleaseVersionSchema,
+  poe2ReleaseRepository: ReleaseRepositorySchema,
+});
+
+async function readDesktopUpdateSource() {
+  try {
+    const manifestText = await readFile(
+      new URL("../../desktop/package.json", import.meta.url),
+      "utf8",
+    );
+    const manifest: unknown = JSON.parse(manifestText);
+    const parsed = DesktopManifestSchema.safeParse(manifest);
+    if (parsed.success) {
+      return { version: parsed.data.version, repository: parsed.data.poe2ReleaseRepository };
+    }
+  } catch {
+    // A standalone installation may not include the desktop manifest.
+  }
+  return undefined;
+}
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
@@ -73,9 +98,11 @@ async function main(): Promise<void> {
   if (options.webDistDir !== undefined && !existsSync(options.webDistDir)) {
     throw new Error(`--web-dist 目录不存在：${options.webDistDir}`);
   }
+  const desktopUpdate = await readDesktopUpdateSource();
   const daemon = await startDaemon({
     port: options.port,
     ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
+    ...(desktopUpdate ? { desktopUpdate } : {}),
   });
   console.log("PoE2 Copilot Daemon 已启动（仅本机回环可访问）");
   console.log(`  REST  http://127.0.0.1:${daemon.port}/api/v1/system/status`);

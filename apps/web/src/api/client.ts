@@ -1,4 +1,4 @@
-import type { ToolResult } from "@poe2-copilot/contracts";
+﻿import type { SimCalcStatsInput, SimCalcStatsOutput, ToolResult } from "@poe2-copilot/contracts";
 
 function offlineResult<T>(): ToolResult<T> {
   return {
@@ -41,4 +41,8 @@ export function inspectPath(buildId: string, section: string, slot?: string): st
 export function errorText<T>(result: ToolResult<T>): string {
   if (result.ok) return "";
   return result.error?.message ?? "守护服务返回未知错误";
+}
+
+export function calcBuildStats(input: SimCalcStatsInput): Promise<ToolResult<SimCalcStatsOutput>> {
+  return api.post<SimCalcStatsOutput>("/api/v1/sim/calc-stats", input);
 }

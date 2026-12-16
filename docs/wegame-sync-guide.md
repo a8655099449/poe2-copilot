@@ -103,8 +103,8 @@ MCP 侧等价调用：`build_import` 的 `sourceType` 传 `wegame_file` / `wegam
 
 ## 7. 能力边界（必须如实告知 Agent）
 
-- WeGame 官方面板**不含**一击线 Max Hit、精确 EHP、回复与词缀权重，`build_inspect(section="defense")` 对 WeGame 构筑返回 `meta.source: "local_store"` 的静态体检结论，绝不冒充 `pob_engine`。
-- WeGame 快照不是 PoB2 XML；`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item` 对 WeGame 构筑会返回 `UNSUPPORTED_OPERATION`，需在 PoB2 中导出 XML 后再导入。
+- WeGame 官方面板**不含**一击线 Max Hit、精确 EHP、回复与词缀权重；引擎未就绪时 `build_inspect(section="defense")` 对 WeGame 构筑返回 `meta.source: "local_store"` 的静态体检结论，绝不冒充 `pob_engine`。
+- WeGame 快照会在 Core 内确定性转换为 PoB2 XML（`wegameToPobXml`），引擎就绪后 4 个 `sim_*` 可直接对 WeGame 构筑给出真实引擎数值；未识别的基底/符文/词缀会作为 `hints` 明示，不静默编造。引擎缺失时统一返回 `ENGINE_UNAVAILABLE`。
 - 辅助宝石链接按 `skills[].socketedItems` 还原；`skillsDps` 的内部英文 id 通过白名单关联国服中文名，未匹配项保持 `skillName: null`，不做臆造。
 
 ## 8. 故障排查

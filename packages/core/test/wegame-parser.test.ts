@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseGear } from "../src/parsers/wegame/parse-gear.js";
+import { parseSkills } from "../src/parsers/wegame/parse-skills.js";
 import { parseWeGameSnapshot } from "../src/parsers/wegame/parse-wegame.js";
 import { assessOfficialPanel } from "../src/service/official-panel-check.js";
 
@@ -13,6 +14,17 @@ function fixtureText(name: string): string {
 
 const bloodMage = () => parseWeGameSnapshot(fixtureText("sample_blood_mage_97.json"));
 const martialArtist = () => parseWeGameSnapshot(fixtureText("sample_martial_artist_79.json"));
+
+it("仅在快照技能数据指向同一国服联赛时识别联赛", () => {
+  const snapshot = {
+    schema: "wegame_poe2_profile_snapshot_v1",
+    equipments: {},
+    skills: { skills: [{}, { league: "周年庆巅峰挑战" }] },
+  };
+  expect(parseWeGameSnapshot(JSON.stringify(snapshot)).config.league).toBe("周年庆巅峰挑战");
+  snapshot.skills.skills.push({ league: "永久" });
+  expect(parseWeGameSnapshot(JSON.stringify(snapshot)).config.league).toBeUndefined();
+});
 
 describe("parseWeGameSnapshot — 97 级血法师", () => {
   it("解析角色基础信息、官方面板与精魂上限", () => {
@@ -54,10 +66,10 @@ describe("parseWeGameSnapshot — 97 级血法师", () => {
     expect(parsed.mainSkill).toBe("彗星落");
     const comet = parsed.officialPanel.skillsDps.find((entry) => entry.skillId === "comet");
     expect(comet).toEqual({ skillId: "comet", skillName: "彗星落", dps: 12_015_798 });
-    const unmatched = parsed.officialPanel.skillsDps.find(
+    const doedre = parsed.officialPanel.skillsDps.find(
       (entry) => entry.skillId === "triggered_curse_zone_hazard_explosion",
     );
-    expect(unmatched?.skillName).toBeNull();
+    expect(doedre?.skillName).toBe("德瑞的毁灭");
   });
 
   it("技能宝石保留 gemSkill 技能图标、物品图标、原始等级文本与面板描述", () => {
@@ -139,7 +151,7 @@ describe("parseWeGameSnapshot — 79 级武僧", () => {
     expect(rune?.name).toBe("高级钢铁符文");
     expect(rune?.icon).toContain("https://poecdn.game.qq.com/");
     expect(rune?.mods).toContain("战斗武器: 物理伤害提高 18%");
-    expect(weapon?.flavourText === null || weapon?.flavourText === undefined).toBe(true);
+    expect(weapon?.flavourText).toContain("\n绝不可让你的敌人获得片刻的安生。");
 
     const manaFlask = parsed.gear.find((slot) => slot.slot === "Flask" && slot.slotIndex === 1);
     expect(manaFlask?.properties).toContainEqual({ name: "2.10 秒内回复 310 魔力", values: [] });
@@ -147,6 +159,17 @@ describe("parseWeGameSnapshot — 79 级武僧", () => {
       name: "每次使用会从 103 充能次数中消耗 10 次",
       values: [],
     });
+  });
+
+  it("咒符保留官方数据的简介换行、基础效果和已记录的充能", () => {
+    const charm = martialArtist().gear.find((item) => item.name === "落刃时刻");
+    expect(charm?.flavourText?.split("\n")).toHaveLength(3);
+    expect(charm?.flavourText).toContain("\n——被特赦两次的沃尔姆");
+    expect(charm?.properties).toContainEqual({
+      name: "基础效果",
+      values: ["你的速度不受减速效果影响"],
+    });
+    expect(charm?.properties).toContainEqual({ name: "目前有 40 充能次数", values: [] });
   });
 
   it("主技能取官方 DPS 最高且可关联的中文技能；未匹配 id 绝不臆造", () => {
@@ -247,5 +270,54 @@ describe("assessOfficialPanel — 官方面板静态体检", () => {
   it("非法快照 JSON 与 schema 错误均映射为 POB_PARSE_FAILED", () => {
     expect(() => parseWeGameSnapshot("{not-json")).toThrowError(/合法 JSON/);
     expect(() => parseWeGameSnapshot("{}")).toThrowError(/schema 不符/);
+  });
+});
+
+describe("WeGame 恢复精度回归", () => {
+  it("腐化并不等于禁用：保留实际腐化状态与显式禁用标记", () => {
+    const { groups } = parseSkills({
+      skills: [
+        {
+          baseType: "测试技能",
+          corrupted: true,
+          socketedItems: [{ baseType: "测试辅助", corrupted: true }],
+        },
+        { baseType: "禁用技能", enabled: false },
+      ],
+    });
+    expect(groups[0]?.gems[0]).toMatchObject({ corrupted: true, enabled: true });
+    expect(groups[0]?.gems[1]).toMatchObject({ corrupted: true, enabled: true });
+    expect(groups[1]?.gems[0]?.enabled).toBe(false);
+  });
+  it("武器自带宝石不会误作符文；装备镶嵌珠宝独立标记", () => {
+    const gear = parseGear({
+      inventoryId: "Gloves",
+      baseType: "测试手套",
+      frameTypeId: "Rare",
+      socketedItems: [
+        { typeLine: "魔侍武士", frameTypeId: "Gem", frameType: 4 },
+        { typeLine: "卡迪甘的顿悟", frameTypeId: "Currency", frameType: 5 },
+        { typeLine: "蓝玉", frameTypeId: "Rare", frameType: 2, explicitMods: ["+10 最大生命"] },
+      ],
+    });
+    expect(gear?.socketedRunes?.map((r) => r.kind)).toEqual(["augment", "jewel"]);
+    expect(gear?.socketedRunes?.[1]?.mods).toContain("+10 最大生命");
+  });
+
+  it("德瑞的毁灭 DPS 登顶时主技能锁定为德瑞的毁灭，未知技能 ID 保持 null", () => {
+    const raw = JSON.parse(fixtureText("sample_blood_mage_97.json")) as {
+      skillsDps: { skills_dps: { id: string; dps: string }[] };
+    };
+    raw.skillsDps.skills_dps = [
+      { id: "triggered_curse_zone_hazard_explosion", dps: "15000000" },
+      { id: "comet", dps: "6000000" },
+      { id: "unknown_future_skill", dps: "99999999" },
+    ];
+    const parsed = parseWeGameSnapshot(JSON.stringify(raw));
+    expect(parsed.mainSkill).toBe("德瑞的毁灭");
+    expect(
+      parsed.officialPanel.skillsDps.find((entry) => entry.skillId === "unknown_future_skill")
+        ?.skillName,
+    ).toBeNull();
   });
 });

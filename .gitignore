@@ -16,6 +16,7 @@ data/
 *.db-wal
 logs/
 *.log
+*.har
 tmp/
 
 # 外部大体积工具缓存（如本地拉取的 PoB2 源码或 LuaJIT 运行时）
@@ -28,3 +29,15 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# Versioned static dictionaries (not player data)
+!packages/core/data/
+!packages/core/data/dict/
+!packages/core/data/dict/*.json
+!apps/web/src/data/
+!apps/web/src/data/dict/
+!apps/web/src/data/dict/*.json
+vendor/pob2-slim/
+vendor/luajit-source/
+vendor/pob2-slim.zip
+apps/desktop/release/

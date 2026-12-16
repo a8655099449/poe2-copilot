@@ -1,0 +1,30 @@
+{
+  "name": "@poe2-copilot/desktop",
+  "version": "0.1.12",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "electron .",
+    "package:win": "electron-builder --config electron-builder.json --win nsis portable",
+    "package:dir": "electron-builder --config electron-builder.json --win --dir"
+  },
+  "dependencies": {
+    "@poe2-copilot/contracts": "workspace:*",
+    "@poe2-copilot/daemon": "workspace:*",
+    "@poe2-copilot/mcp-server": "workspace:*"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "description": "PoE2 Copilot local desktop",
+  "poe2ReleaseRepository": "a8655099449/poe2-copilot-releases",
+  "author": "PoE2 Copilot contributors",
+  "packageManager": "pnpm@10.33.3"
+}

@@ -1,26 +1,47 @@
 import type { ToolResult } from "@poe2-copilot/contracts";
 import {
+  AgentActivityReportInputSchema,
+  BuildDeleteInputSchema,
+  BuildExportInputSchema,
   BuildImportInputSchema,
   BuildInspectInputSchema,
   BuildListInputSchema,
+  BuildSaveInputSchema,
+  BuildSelectInputSchema,
   ClipboardParseTextInputSchema,
   ClipboardReadLatestInputSchema,
   ERROR_CATALOG,
   errResult,
+  ItemShareInputSchema,
+  NinjaAnalyzeMetaInputSchema,
+  NinjaImportHarInputSchema,
   SimCalcStatsInputSchema,
   SimDiagnoseDefenseInputSchema,
   SimDiffItemInputSchema,
   SimStatWeightsInputSchema,
   SystemDoctorInputSchema,
   SystemStatusInputSchema,
+  TradeBuildWeightedQueryInputSchema,
+  TradeItemLinkInputSchema,
+  TradeSearchAndRankInputSchema,
+  UiFocusViewInputSchema,
+  UiPreviewItemInputSchema,
+  UiPreviewTreeInputSchema,
 } from "@poe2-copilot/contracts";
 import type { Poe2CoreService } from "@poe2-copilot/core";
 import type { z } from "zod";
+import { type DaemonClient, daemonUnavailable } from "./daemon-client.js";
 
 export type ToolName =
   | "system_status"
   | "system_doctor"
+  | "ninja_import_har"
+  | "ninja_analyze_meta"
   | "build_import"
+  | "build_save"
+  | "build_export"
+  | "build_select"
+  | "build_delete"
   | "build_list"
   | "build_inspect"
   | "clipboard_parse_text"
@@ -28,12 +49,26 @@ export type ToolName =
   | "sim_calc_stats"
   | "sim_diagnose_defense"
   | "sim_stat_weights"
-  | "sim_diff_item";
+  | "sim_diff_item"
+  | "item_share"
+  | "trade_item_link"
+  | "trade_build_weighted_query"
+  | "trade_search_and_rank"
+  | "ui_focus_view"
+  | "ui_preview_tree"
+  | "ui_preview_item"
+  | "agent_activity_report";
 
 export const TOOL_NAMES: readonly ToolName[] = [
   "system_status",
   "system_doctor",
+  "ninja_import_har",
+  "ninja_analyze_meta",
   "build_import",
+  "build_save",
+  "build_export",
+  "build_select",
+  "build_delete",
   "build_list",
   "build_inspect",
   "clipboard_parse_text",
@@ -42,6 +77,14 @@ export const TOOL_NAMES: readonly ToolName[] = [
   "sim_diagnose_defense",
   "sim_stat_weights",
   "sim_diff_item",
+  "item_share",
+  "trade_item_link",
+  "trade_build_weighted_query",
+  "trade_search_and_rank",
+  "ui_focus_view",
+  "ui_preview_tree",
+  "ui_preview_item",
+  "agent_activity_report",
 ];
 
 export interface ToolDefinition {
@@ -76,8 +119,16 @@ function parseArgs<T extends z.ZodTypeAny>(
   return { ok: false, result: invalidInput(`入参校验失败：${detail}`) };
 }
 
-export function createToolDefinitions(service: Poe2CoreService): readonly ToolDefinition[] {
-  return [
+export function createToolDefinitions(
+  service: Poe2CoreService | undefined,
+  daemon?: DaemonClient,
+  clientName?: () => string | undefined,
+): readonly ToolDefinition[] {
+  const local = () => {
+    if (!service) throw new Error("Local service unavailable");
+    return service;
+  };
+  const business: ToolDefinition[] = [
     {
       name: "system_status",
       title: "系统状态自检",
@@ -86,7 +137,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: SystemStatusInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SystemStatusInputSchema, args);
-        return parsed.ok ? service.systemStatus() : parsed.result;
+        return parsed.ok ? local().systemStatus() : parsed.result;
       },
     },
     {
@@ -97,39 +148,105 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: SystemDoctorInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SystemDoctorInputSchema, args);
-        return parsed.ok ? service.systemDoctor() : parsed.result;
+        return parsed.ok ? local().systemDoctor() : parsed.result;
+      },
+    },
+    {
+      name: "ninja_import_har",
+      title: "读取忍者网 HAR",
+      description:
+        "只读本机 HAR，返回脱敏榜单、角色编号和关联行。filePath 为本地文件路径，offset、limit 分页。不会创建或选中角色。",
+      inputSchema: NinjaImportHarInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(NinjaImportHarInputSchema, args);
+        return parsed.ok ? local().ninjaImportHar(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "ninja_analyze_meta",
+      title: "统计忍者网流派",
+      description:
+        "使用同一 filePath 和 searchId 离线统计。默认返回摘要，section 可查 rows、skills、keypassives、items、weaponmode、combinations、damageTypes 等，按 topN 和 offset 翻页。请区分全量、返回行和 DPS 有效行。",
+      inputSchema: NinjaAnalyzeMetaInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(NinjaAnalyzeMetaInputSchema, args);
+        return parsed.ok ? local().ninjaAnalyzeMeta(parsed.data) : parsed.result;
       },
     },
     {
       name: "build_import",
-      title: "导入 PoB2 构筑",
+      title: "导入角色构筑",
       description:
-        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml）、国服 WeGame 角色数据（wegame_share / wegame_file / wegame_json），或国际服 poe.ninja 角色构筑（poe_ninja_url 角色页链接 / poe_ninja_file 本地 .json 或 .har 路径 / poe_ninja_json 原始角色 JSON 或 HAR 内容）。同样返回短 buildId 并设为 activeBuild。",
+        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml）、国服 WeGame 角色数据（wegame_share / wegame_file / wegame_json）、poe.ninja 角色数据（poe_ninja_url / poe_ninja_file / poe_ninja_json）、角色文件 JSON（character_bundle）或 PoE2 Copilot 角色分享码（character_code）。多角色 HAR 请传 ninja_import_har 返回的 characterId。保存并选中构筑，返回 build.buildId。",
       inputSchema: BuildImportInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildImportInputSchema, args);
-        return parsed.ok ? service.buildImport(parsed.data) : parsed.result;
+        return parsed.ok ? local().buildImport(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "build_save",
+      title: "保存构筑",
+      description:
+        "覆盖保存或另存构筑，更新装备、天赋、珠宝及背包。activeWeaponSet 保存当前武器组（1 或 2）。",
+      inputSchema: BuildSaveInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(BuildSaveInputSchema, args);
+        return parsed.ok ? local().buildSave(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "build_export",
+      title: "导出角色",
+      description:
+        "默认返回已保存的角色摘要。detail=full 返回完整角色文件，detail=share 返回可通过 character_code 重新导入的单行分享码。",
+      inputSchema: BuildExportInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(BuildExportInputSchema, args);
+        return parsed.ok ? local().buildExport(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "build_select",
+      title: "选择角色或标记玩家角色",
+      description:
+        "用 selection=active 切换当前构筑，或用 selection=player 指定唯一的玩家角色。传 buildId=null 清除该选择。",
+      inputSchema: BuildSelectInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(BuildSelectInputSchema, args);
+        return parsed.ok ? local().buildSelect(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "build_delete",
+      title: "删除角色",
+      description:
+        "永久删除指定的本地角色存档。必须先获得玩家对该角色的明确确认，再传 confirm=true。",
+      inputSchema: BuildDeleteInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(BuildDeleteInputSchema, args);
+        return parsed.ok ? local().buildDelete(parsed.data) : parsed.result;
       },
     },
     {
       name: "build_list",
       title: "列出已导入构筑",
-      description: "列出本地已导入的构筑摘要与当前 activeBuildId。",
+      description: "列出本地构筑摘要、当前 activeBuildId 与玩家角色 playerBuildId。",
       inputSchema: BuildListInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildListInputSchema, args);
-        return parsed.ok ? service.buildList() : parsed.result;
+        return parsed.ok ? local().buildList() : parsed.result;
       },
     },
     {
       name: "build_inspect",
       title: "分段读取构筑详情",
       description:
-        "按 section 读取构筑详情（summary/gear/skills/tree/spirit），避免整包 XML 撑爆上下文；传 slot 可展开单槽位完整词缀。defense：PoB2 构筑依赖引擎（未就绪返回 ENGINE_UNAVAILABLE）；WeGame 快照构筑改为返回官方面板 officialPanel + 抗性/生命池静态体检（meta.source=local_store，不含一击线 Max Hit）。",
+        '按 section 读取构筑详情。gear 可按 slot 读单槽位；skills 标记 PoB2 主技能组 isMain，并保留同名配置。gear 或 skills 传 slot="*" 可读取完整列表。defense 在引擎就绪时返回 PoB2 防御计算，并在 WeGame 快照可用时附带官方面板。',
       inputSchema: BuildInspectInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildInspectInputSchema, args);
-        return parsed.ok ? service.buildInspect(parsed.data) : parsed.result;
+        return parsed.ok ? local().buildInspect(parsed.data) : parsed.result;
       },
     },
     {
@@ -140,7 +257,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: ClipboardParseTextInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(ClipboardParseTextInputSchema, args);
-        return parsed.ok ? service.clipboardParseText(parsed.data) : parsed.result;
+        return parsed.ok ? local().clipboardParseText(parsed.data) : parsed.result;
       },
     },
     {
@@ -151,18 +268,18 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: ClipboardReadLatestInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(ClipboardReadLatestInputSchema, args);
-        return parsed.ok ? service.clipboardReadLatest(parsed.data) : parsed.result;
+        return parsed.ok ? local().clipboardReadLatest(parsed.data) : parsed.result;
       },
     },
     {
       name: "sim_calc_stats",
       title: "精确计算 DPS/EHP/一击线",
       description:
-        "调用 Headless PoB2 计算构筑核心面板：fullDps、ehp、maxHit（物理/三元素/混沌）、抗性上限、精神值与回复；preset 可选 mapping/pinnacle_boss，mapMods 可附加换界石词缀影响。",
+        "调用 Headless PoB2 计算 DPS、角色属性、EHP、一击线、抗性、精魂和回复。combatDetails 细分主技能击中、有效暴击、异常伤害、综合 DPS 贡献、魔力续航，以及 damageBreakdown（五系伤害占比、直击/持续占比与频率/暴伤/Inc/More/穿透等乘区）与 skillBreakdown（全部启用技能及触发技能的真实 DPS 分布）。nodesOverride、gearOverride、jewelsOverride、skillsOverride 可用完整列表覆盖草稿数据，weaponSetOverride 可临时切换武器组（1 或 2）。weaponSetUsed 返回主技能实际使用的武器组。mapMods 可附加换界石词缀。",
       inputSchema: SimCalcStatsInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SimCalcStatsInputSchema, args);
-        return parsed.ok ? service.simCalcStats(parsed.data) : parsed.result;
+        return parsed.ok ? local().simCalcStats(parsed.data) : parsed.result;
       },
     },
     {
@@ -173,7 +290,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: SimDiagnoseDefenseInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SimDiagnoseDefenseInputSchema, args);
-        return parsed.ok ? service.simDiagnoseDefense(parsed.data) : parsed.result;
+        return parsed.ok ? local().simDiagnoseDefense(parsed.data) : parsed.result;
       },
     },
     {
@@ -184,7 +301,7 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: SimStatWeightsInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SimStatWeightsInputSchema, args);
-        return parsed.ok ? service.simStatWeights(parsed.data) : parsed.result;
+        return parsed.ok ? local().simStatWeights(parsed.data) : parsed.result;
       },
     },
     {
@@ -195,7 +312,130 @@ export function createToolDefinitions(service: Poe2CoreService): readonly ToolDe
       inputSchema: SimDiffItemInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SimDiffItemInputSchema, args);
-        return parsed.ok ? service.simDiffItem(parsed.data) : parsed.result;
+        return parsed.ok ? local().simDiffItem(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "item_share",
+      title: "生成或解析物品分享码",
+      description:
+        "传入 item 生成分享码，或传入 code 读取装备、珠宝属性及国服集市链接。可用 league 指定国服联赛。",
+      inputSchema: ItemShareInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(ItemShareInputSchema, args);
+        return parsed.ok ? local().itemShare(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "trade_item_link",
+      title: "生成国服装备或珠宝集市链接",
+      description:
+        "生成国服一口价搜索链接，预填已识别词缀，基底和增幅器默认关闭。affixMinPercent 默认 80，取值 0–100；0 只要求存在已勾选的词缀。",
+      inputSchema: TradeItemLinkInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(TradeItemLinkInputSchema, args);
+        return parsed.ok ? local().tradeItemLink(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "trade_build_weighted_query",
+      title: "生成市集加权查询",
+      description:
+        "把 PoB2 属性权重换算为官方市集 Weighted Sum Query（强制 status=securable 一口价），可选价格上限；返回查询条件、已核实 statId 权重与可直接打开的市集链接。未授权/限流时降级为 L0 网页链接，绝不绕过限流。",
+      inputSchema: TradeBuildWeightedQueryInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(TradeBuildWeightedQueryInputSchema, args);
+        return parsed.ok ? local().tradeBuildWeightedQuery(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "trade_search_and_rank",
+      title: "市集挂单捡漏排名",
+      description:
+        "限流合规检索官方市集挂单（默认 10 条），逐件送入内置 PoB2 做假设换装模拟，按 DPS/EHP 收益与属性/抗性约束排序，返回捡漏候选卡片与市集直达链接；只读公开数据，永不自动密语或买货。",
+      inputSchema: TradeSearchAndRankInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(TradeSearchAndRankInputSchema, args);
+        return parsed.ok ? local().tradeSearchAndRank(parsed.data) : parsed.result;
+      },
+    },
+  ];
+  const proxied = daemon
+    ? business.map(
+        (tool): ToolDefinition => ({
+          ...tool,
+          handler: async (args) => {
+            const parsed = parseArgs(tool.inputSchema, args);
+            if (!parsed.ok) return parsed.result;
+            const name = tool.name;
+            if (
+              name === "ui_focus_view" ||
+              name === "ui_preview_tree" ||
+              name === "ui_preview_item" ||
+              name === "agent_activity_report"
+            )
+              return invalidInput("Invalid business tool");
+            return daemon.invoke(name, parsed.data);
+          },
+        }),
+      )
+    : business;
+
+  const uiTools = [
+    {
+      name: "ui_focus_view",
+      type: "focus_view",
+      title: "切换客户端视图",
+      description: "打开指定构筑的概览或天赋视图，可携带提示消息。",
+      inputSchema: UiFocusViewInputSchema,
+    },
+    {
+      name: "ui_preview_tree",
+      type: "preview_tree",
+      title: "预览天赋方案",
+      description: "在桌面客户端沙盒预览指定天赋节点，不修改已保存构筑。",
+      inputSchema: UiPreviewTreeInputSchema,
+    },
+    {
+      name: "ui_preview_item",
+      type: "preview_item",
+      title: "预览候选装备",
+      description: "在桌面客户端预览候选装备及模拟收益，不修改已保存构筑。",
+      inputSchema: UiPreviewItemInputSchema,
+    },
+  ] as const;
+  return [
+    ...proxied,
+    ...uiTools.map(
+      (tool): ToolDefinition => ({
+        name: tool.name,
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        handler: async (args) => {
+          const parsed = parseArgs(tool.inputSchema, args);
+          if (!parsed.ok) return parsed.result;
+          return daemon
+            ? daemon.request("/api/v1/ui/action", "POST", { ...parsed.data, type: tool.type })
+            : daemonUnavailable();
+        },
+      }),
+    ),
+    {
+      name: "agent_activity_report",
+      title: "上报 AI 活动",
+      description:
+        "将玩家可见的分析摘要实时推送到客户端「AI 活动」。开始时发送 plan，关键进展发送 progress，最后发送 result 或 error。同一任务复用 taskId 和 task。MCP 服务自动记录工具调用，无需重复上报常规工具动作。只发送简短摘要，避免私有推理、凭证和原始日志。",
+      inputSchema: AgentActivityReportInputSchema,
+      handler: async (args) => {
+        const parsed = AgentActivityReportInputSchema.safeParse(args);
+        if (!parsed.success) return invalidInput("AI 活动参数不符合契约");
+        return daemon
+          ? daemon.reportActivity({
+              ...parsed.data,
+              clientName: clientName?.()?.trim().slice(0, 80) || "MCP",
+            })
+          : daemonUnavailable();
       },
     },
   ];

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+  <Build level="80">
+    <PlayerStat stat="Life" value="1000" />
+  </Build>
+  <Tree activeSpec="1">
+    <Spec id="1" nodes="101" />
+  </Tree>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+脱敏测试戒指
+Prismatic Ring
+Item Level: 82
+Implicits: 2
++14% to all Elemental Resistances
+{enchant}+20 to maximum Mana
+39% increased Spell Damage
++27% to Chaos Resistance
+</Item>
+    <Item id="2">Rarity: UNIQUE
+Kalandra&apos;s Touch
+Ring
+Item Level: 80
+LevelReq: 0
+Implicits: 0
+Reflects opposite Ring
+</Item>
+    <ItemSet id="1">
+      <Slot name="Ring 1" itemId="1" />
+      <Slot name="Ring 2" itemId="2" />
+    </ItemSet>
+  </Items>
+</PathOfBuilding>

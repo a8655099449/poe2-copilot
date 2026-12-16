@@ -1,22 +1,33 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getRequestListener } from "@hono/node-server";
+import { MCP_HTTP_PATH, type McpCommand, type RuntimeInfo } from "@poe2-copilot/contracts";
 import {
+  AgentActivityService,
   type ClipboardProvider,
   type CoreServiceOptions,
   createPoe2CoreService,
+  createUpdateCheck,
+  defaultDataDir,
+  defaultRuntimeFile,
   type Poe2CoreService,
   WindowsClipboardProvider,
 } from "@poe2-copilot/core";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { EventHub, makeEvent } from "./events.js";
-import { invalidInput, jsonResponse } from "./http.js";
+import { invalidInput, isLoopbackOrigin, jsonResponse } from "./http.js";
+import { McpSessions } from "./mcp-sessions.js";
+import { registerAgentActivityRoutes } from "./routes/agent-activity.js";
 import { registerBuildRoutes } from "./routes/builds.js";
 import { registerClipboardRoutes } from "./routes/clipboard.js";
+import { registerItemRoutes } from "./routes/items.js";
+import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerSimRoutes } from "./routes/sim.js";
 import { registerSystemRoutes } from "./routes/system.js";
+import { registerTradeRoutes } from "./routes/trade.js";
+import { clearRuntime, publishRuntime } from "./runtime.js";
 import { resolveWebDistDir, serveWebAsset } from "./static.js";
 import { ClipboardWatcher } from "./watcher.js";
 
@@ -30,9 +41,17 @@ export interface DaemonOptions {
   /** 与 core 共用同一个剪贴板实现；缺省 WindowsClipboardProvider。 */
   clipboard?: ClipboardProvider;
   port?: number;
+  fallbackToRandomPort?: boolean;
   /** null 表示禁用静态托管（测试用）；undefined 时自动探测 apps/web/dist。 */
   webDistDir?: string | null;
   heartbeatMs?: number;
+  mcpCommand?: McpCommand;
+  desktopUpdate?: { version: string; repository: string };
+  mcpHttp?: {
+    handle(req: IncomingMessage, res: ServerResponse, daemonUrl: string): Promise<void>;
+    close(): Promise<void>;
+  };
+  runtimeFile?: string | null;
 }
 
 export interface DaemonHandle {
@@ -41,6 +60,7 @@ export interface DaemonHandle {
   url: string;
   hub: EventHub;
   watcher: ClipboardWatcher;
+  checkUpdate?: ReturnType<typeof createUpdateCheck>;
   close(): Promise<void>;
 }
 
@@ -63,21 +83,48 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
   const hub = new EventHub();
   const now = options.coreOptions?.now ?? Date.now;
   const startedAt = now();
+  const activity = new AgentActivityService(
+    (update) => hub.broadcast(makeEvent("agent_activity_reported", update)),
+    now,
+  );
+  const sessions = new McpSessions(
+    (clients) => hub.broadcast(makeEvent("mcp_clients_changed", { clients })),
+    now,
+  );
   const watcher = new ClipboardWatcher({
     clipboard,
     parse: (text) => service.clipboardParseText({ rawText: text }),
     onParsed: (output) =>
       hub.broadcast(
-        makeEvent("clipboard_parsed", { item: output.item, rawLength: output.rawLength }),
+        makeEvent("clipboard_parsed", {
+          item: output.item,
+          rawLength: output.rawLength,
+          origin: "watch",
+        }),
       ),
   });
   const webDistDir = resolveWebDistDir(options.webDistDir);
+  const mcpHttp = options.mcpHttp;
+  const desktopUpdate = options.desktopUpdate;
+  const checkUpdate = desktopUpdate ? createUpdateCheck(desktopUpdate) : undefined;
+  let url: string | undefined;
 
   const app = new Hono();
-  registerSystemRoutes(app, { service, mcpEntryPath: resolveMcpEntryPath() });
+  registerSystemRoutes(app, {
+    service,
+    mcpEntryPath: resolveMcpEntryPath(),
+    sessions,
+    ...(options.mcpCommand ? { mcpCommand: options.mcpCommand } : {}),
+    ...(mcpHttp ? { mcpHttpUrl: () => (url ? url + MCP_HTTP_PATH : undefined) } : {}),
+    ...(desktopUpdate && checkUpdate ? { desktopVersion: desktopUpdate.version, checkUpdate } : {}),
+  });
+  registerMcpRoutes(app, sessions, hub, service);
+  registerAgentActivityRoutes(app, activity);
   registerBuildRoutes(app, { service, hub });
   registerClipboardRoutes(app, { service, hub, watcher });
   registerSimRoutes(app, { service });
+  registerTradeRoutes(app, { service });
+  registerItemRoutes(app, service);
   app.get("/ws", () => jsonResponse(invalidInput("/ws 仅接受 WebSocket 升级请求"), 426));
   app.all("/api/*", (c) =>
     jsonResponse(invalidInput(`未知接口 ${c.req.method} ${c.req.path}`), 404),
@@ -86,6 +133,10 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
 
   const listener = getRequestListener(app.fetch);
   const server = createServer((req, res) => {
+    if (mcpHttp && url && req.url?.split("?", 1)[0] === MCP_HTTP_PATH) {
+      void mcpHttp.handle(req, res, url).catch(() => res.destroy());
+      return;
+    }
     listener(req, res);
   });
 
@@ -94,6 +145,8 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     hub.add(ws);
     if (ws.readyState === ws.OPEN) {
       ws.send(JSON.stringify(makeEvent("daemon_heartbeat", { uptimeMs: Date.now() - startedAt })));
+      ws.send(JSON.stringify(makeEvent("mcp_clients_changed", { clients: sessions.list() })));
+      ws.send(JSON.stringify(makeEvent("agent_activity_snapshot", activity.snapshot())));
     }
   });
   server.on("upgrade", (req, socket, head) => {
@@ -104,13 +157,15 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       socket.destroy();
       return;
     }
-    if (pathname !== "/ws") {
+    if (pathname !== "/ws" || !isLoopbackOrigin(req.headers.origin)) {
       socket.destroy();
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   });
 
+  const sessionTimer = setInterval(() => sessions.expire(), 1000);
+  sessionTimer.unref();
   const heartbeatMs = options.heartbeatMs ?? 30_000;
   const heartbeatTimer =
     heartbeatMs > 0
@@ -120,27 +175,85 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       : null;
   heartbeatTimer?.unref();
 
-  const port = options.port ?? DEFAULT_DAEMON_PORT;
-  await new Promise<void>((resolveListen, rejectListen) => {
-    const onError = (error: Error): void => rejectListen(error);
-    server.once("error", onError);
-    server.listen(port, LOOPBACK_HOST, () => {
-      server.off("error", onError);
-      resolveListen();
+  const listen = (port: number): Promise<void> =>
+    new Promise((resolveListen, rejectListen) => {
+      const onListening = (): void => {
+        server.off("error", onError);
+        resolveListen();
+      };
+      const onError = (error: Error): void => {
+        server.off("listening", onListening);
+        rejectListen(error);
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(port, LOOPBACK_HOST);
     });
-  });
-  const address = server.address();
-  const actualPort = typeof address === "object" && address !== null ? address.port : port;
+  const runtimeFile =
+    options.runtimeFile === undefined ? defaultRuntimeFile() : options.runtimeFile;
+  let runtime: RuntimeInfo;
+  const stopTimers = (): void => {
+    clearInterval(sessionTimer);
+    if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
+  };
+  try {
+    const port = options.port ?? DEFAULT_DAEMON_PORT;
+    try {
+      await listen(port);
+    } catch (error) {
+      if (
+        !options.fallbackToRandomPort ||
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "EADDRINUSE"
+      )
+        throw error;
+      await listen(0);
+    }
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("无法获取本地监听端口");
+    url = `http://${LOOPBACK_HOST}:${address.port}`;
+    runtime = {
+      url,
+      port: address.port,
+      pid: process.pid,
+      dataDir: resolve(options.coreOptions?.dataDir ?? defaultDataDir()),
+      ...(options.mcpCommand ? { mcpCommand: options.mcpCommand } : {}),
+      ...(mcpHttp ? { mcpHttpUrl: url + MCP_HTTP_PATH } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    if (runtimeFile !== null) {
+      if (options.service && !options.coreOptions?.dataDir) {
+        const status = await service.systemStatus();
+        if (status.ok && status.data) runtime.dataDir = status.data.dataDir;
+      }
+      await publishRuntime(runtimeFile, runtime);
+    }
+  } catch (error) {
+    stopTimers();
+    await mcpHttp?.close();
+    hub.closeAll();
+    server.close();
+    server.closeAllConnections();
+    wss.close();
+    if (!options.service) await service.dispose();
+    throw error;
+  }
+  // systemStatus 会触发适配器的 ping/warmup；端口已监听，无需等待冷启动。
+  if (options.service === undefined) void service.systemStatus().catch(() => {});
 
   return {
     server,
-    port: actualPort,
-    url: `http://${LOOPBACK_HOST}:${actualPort}`,
+    port: runtime.port,
+    url: runtime.url,
     hub,
     watcher,
+    ...(checkUpdate ? { checkUpdate } : {}),
     async close(): Promise<void> {
       watcher.stop();
-      if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
+      stopTimers();
+      if (runtimeFile !== null) await clearRuntime(runtimeFile, runtime);
+      await mcpHttp?.close();
       hub.closeAll();
       wss.close();
       const closed = new Promise<void>((resolveClose) => {
@@ -148,6 +261,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       });
       server.closeAllConnections();
       await closed;
+      if (options.service === undefined) await service.dispose();
     },
   };
 }

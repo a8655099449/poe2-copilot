@@ -1,14 +1,89 @@
 import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import type {
+  BuildDeleteOutput,
   BuildImportOutput,
   BuildInspectOutput,
   BuildListOutput,
   ClipboardParseTextOutput,
+  ItemShareOutput,
+  McpClientSession,
+  SimCalcStatsOutput,
+  SimDiffItemOutput,
   SystemStatusOutput,
+  TradeItemLinkOutput,
+  UiActionOutput,
 } from "@poe2-copilot/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { StaticClipboardProvider } from "@poe2-copilot/core";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createShareMockFetch } from "../../../packages/core/test/wegame-share-mock.js";
-import { apiGet, apiPost, fixturePath, startTestDaemon, type TestContext } from "./helpers.js";
+import { MockPobEngineAdapter } from "../../../packages/pob-bridge/test/mock-adapter.js";
+import { startDaemon } from "../src/server.js";
+import {
+  apiGet,
+  apiPost,
+  connectWs,
+  fixturePath,
+  startTestDaemon,
+  type TestContext,
+  waitForEvent,
+} from "./helpers.js";
+
+it("删除当前玩家角色时同步列表和 WS，保留其他存档且不复用 ID", async () => {
+  const ctx = await startTestDaemon();
+  const ws = await connectWs(`${ctx.daemon.url.replace("http://", "ws://")}/ws`);
+  try {
+    const source = {
+      sourceType: "raw_xml",
+      payload: readFileSync(fixturePath("pob2/sample_build.xml"), "utf8"),
+    };
+    const importOne = async () => {
+      const result = await apiPost<BuildImportOutput>(
+        ctx.daemon.url,
+        "/api/v1/builds/import",
+        source,
+      );
+      if (!result.data) throw new Error("导入测试角色失败");
+      return result.data.build.buildId;
+    };
+    const first = await importOne();
+    const second = await importOne();
+    expect(
+      (
+        await apiPost(ctx.daemon.url, "/api/v1/builds/select", {
+          selection: "player",
+          buildId: second,
+        })
+      ).ok,
+    ).toBe(true);
+    const path = "/api/v1/builds/delete";
+    const unconfirmed = await apiPost(ctx.daemon.url, path, { buildId: second });
+    expect(unconfirmed.error?.code).toBe("INVALID_INPUT");
+    const event = waitForEvent(ws, (candidate) => candidate.type === "build_deleted");
+    const result = await apiPost<BuildDeleteOutput>(ctx.daemon.url, path, {
+      buildId: second,
+      confirm: true,
+    });
+    const expected = { buildId: second, activeBuildId: first, playerBuildId: null };
+    expect(result.data).toEqual(expected);
+    expect((await event).payload).toEqual(expected);
+    const list = await apiGet<BuildListOutput>(ctx.daemon.url, "/api/v1/builds");
+    expect(list.data?.builds.map((build) => build.buildId)).toEqual([first]);
+    expect(
+      (await apiGet(ctx.daemon.url, `/api/v1/builds/${second}/inspect?section=gear`)).error?.code,
+    ).toBe("BUILD_NOT_FOUND");
+    expect(
+      (await apiPost(ctx.daemon.url, path, { buildId: second, confirm: true })).error?.code,
+    ).toBe("BUILD_NOT_FOUND");
+    expect(await importOne()).toBe("build_003");
+  } finally {
+    ws.close();
+    await ctx.dispose();
+  }
+});
 
 describe("daemon REST API", () => {
   let ctx: TestContext;
@@ -69,6 +144,7 @@ describe("daemon REST API", () => {
       `/api/v1/builds/${buildId}/inspect?section=summary`,
     );
     expect(summary.ok).toBe(true);
+    expect(summary.data?.cnLeague).toBe("奥杜尔秘符");
     expect(summary.data?.officialPanel?.fireResist).toBe(58);
 
     const gear = await apiGet<BuildInspectOutput>(
@@ -100,6 +176,32 @@ describe("daemon REST API", () => {
     expect(defense.data?.vulnerabilities?.length).toBeGreaterThan(0);
   });
 
+  it("POST save validates request, saves a backpack, and handles unknown builds", async () => {
+    const invalid = await apiPost(ctx.daemon.url, `/api/v1/builds/${buildId}/save`, {
+      mode: "invalid",
+    });
+    expect(invalid.error?.code).toBe("INVALID_INPUT");
+    const mismatch = await apiPost(ctx.daemon.url, `/api/v1/builds/${buildId}/save`, {
+      buildId: "build_9999",
+      mode: "overwrite",
+    });
+    expect(mismatch.error?.code).toBe("INVALID_INPUT");
+    const missing = await apiPost(ctx.daemon.url, "/api/v1/builds/build_9999/save", {
+      mode: "overwrite",
+    });
+    expect(missing.error?.code).toBe("BUILD_NOT_FOUND");
+    const saved = await apiPost(ctx.daemon.url, `/api/v1/builds/${buildId}/save`, {
+      mode: "overwrite",
+      backpack: [],
+    });
+    expect(saved.ok).toBe(true);
+    const backpack = await apiGet<BuildInspectOutput>(
+      ctx.daemon.url,
+      `/api/v1/builds/${buildId}/inspect?section=backpack`,
+    );
+    expect(backpack.data?.backpack).toEqual([]);
+  });
+
   it("POST /api/v1/clipboard/parse 解析换界石并透出 dangerScore", async () => {
     const rawText = readFileSync(fixturePath("clipboard/04_waystone_t15.txt"), "utf8");
     const result = await apiPost<ClipboardParseTextOutput>(
@@ -111,6 +213,57 @@ describe("daemon REST API", () => {
     expect(result.data?.item.kind).toBe("waystone");
     expect(result.data?.item.waystone?.tier).toBe(15);
     expect(result.data?.item.waystone?.dangerScore).toBeGreaterThan(0);
+  });
+
+  it("POST /api/v1/items/share 可将装备分享码还原为原属性", async () => {
+    const item = {
+      kind: "equipment",
+      gear: {
+        slot: "Boots",
+        name: "测试便鞋",
+        baseType: "Sekhema Sandals",
+        itemLevel: 81,
+        rarity: "rare",
+        corrupted: false,
+      },
+    };
+    const route = "/api/v1/items/share";
+    const encoded = await apiPost<ItemShareOutput>(ctx.daemon.url, route, { item });
+    expect(encoded.data?.action).toBe("encoded");
+    const code = encoded.data?.action === "encoded" ? encoded.data.code : undefined;
+    const decoded = await apiPost<ItemShareOutput>(ctx.daemon.url, route, { code });
+    expect(decoded.data).toMatchObject({
+      action: "decoded",
+      item,
+      market: { query: { type: "丝克玛便鞋" } },
+    });
+  });
+
+  it("POST /api/v1/trade/item-link 在国服网址中带上装备基底和稀有度", async () => {
+    const result = await apiPost<TradeItemLinkOutput>(ctx.daemon.url, "/api/v1/trade/item-link", {
+      league: "周年庆巅峰挑战",
+      name: "Dire Hold",
+      baseType: "海妖鳞手套",
+      rarity: "rare",
+      affixes: { explicitMods: ["+39 最大生命"] },
+    });
+    expect(result.ok).toBe(true);
+    const url = new URL(result.data?.webUrl ?? "");
+    expect(url.origin).toBe("https://poe.game.qq.com");
+    expect(decodeURIComponent(url.pathname)).toMatch(/^\/trade2\/search\/poe2\/周年庆巅峰挑战\//);
+    const code = url.pathname.split("/").at(-1) ?? "";
+    const query: unknown = JSON.parse(gunzipSync(Buffer.from(code, "base64url")).toString("utf8"));
+    expect(query).toEqual({
+      status: { option: "securable" },
+      type: "海妖之鳞手套",
+      filters: { type_filters: { filters: { rarity: { option: "rare" } } } },
+      stats: [
+        {
+          type: "and",
+          filters: [{ id: "explicit.stat_3299347043", value: { min: 31 }, disabled: false }],
+        },
+      ],
+    });
   });
 
   it("非法入参 / 非法 JSON / 未知接口均返回 INVALID_INPUT 而非堆栈", async () => {
@@ -184,4 +337,170 @@ describe("daemon REST API", () => {
     });
     expect(tooFast.error?.code).toBe("INVALID_INPUT");
   });
+
+  it("trade 路由校验入参，且缺引擎时诚实返回 ENGINE_UNAVAILABLE", async () => {
+    const invalid = await apiPost<unknown>(ctx.daemon.url, "/api/v1/trade/search-and-rank", {
+      buildId,
+      slot: "Ring 1",
+      league: "标准",
+      limit: 99,
+    });
+    expect(invalid.error?.code).toBe("INVALID_INPUT");
+
+    const noEngine = await apiPost<unknown>(ctx.daemon.url, "/api/v1/trade/build-weighted-query", {
+      buildId,
+      slot: "Ring 1",
+      league: "标准",
+    });
+    expect(noEngine.ok).toBe(false);
+    expect(noEngine.error?.code).toBe("ENGINE_UNAVAILABLE");
+
+    const status = await apiGet<SystemStatusOutput>(ctx.daemon.url, "/api/v1/system/status");
+    expect(status.data?.tradeRateLimitState).toBeNull();
+  });
+});
+
+it("后台预热不阻塞监听，模拟路由接受临时节点及珠宝插槽", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "poe2-daemon-sim-"));
+  const engine = new MockPobEngineAdapter();
+  const status = await engine.getStatus();
+  let releaseWarmup = () => {};
+  const warmup = new Promise<void>((resolve) => {
+    releaseWarmup = resolve;
+  });
+  const getStatus = vi.spyOn(engine, "getStatus").mockImplementation(async () => {
+    await warmup;
+    return status;
+  });
+  const daemon = await startDaemon({
+    coreOptions: { dataDir, pobEngine: engine, clipboard: new StaticClipboardProvider(null) },
+    port: 0,
+    runtimeFile: null,
+    heartbeatMs: 0,
+    webDistDir: null,
+  });
+  try {
+    await vi.waitFor(() => expect(getStatus).toHaveBeenCalled());
+    const imported = await apiPost<BuildImportOutput>(daemon.url, "/api/v1/builds/import", {
+      sourceType: "xml_file",
+      payload: fixturePath("pob2/sample_build.xml"),
+    });
+    expect(imported.ok).toBe(true);
+    const buildId = imported.data?.build.buildId;
+    const bad = await apiPost<SimCalcStatsOutput>(daemon.url, "/api/v1/sim/calc-stats", {
+      buildId,
+      nodesOverride: [-1],
+    });
+    expect(bad.error?.code).toBe("INVALID_INPUT");
+    releaseWarmup();
+    const calc = await apiPost<SimCalcStatsOutput>(daemon.url, "/api/v1/sim/calc-stats", {
+      buildId,
+      nodesOverride: [32763],
+    });
+    expect(calc.ok).toBe(true);
+    expect(engine.calls[0]?.request.buildXml).toContain('nodes="32763"');
+    const diff = await apiPost<SimDiffItemOutput>(daemon.url, "/api/v1/sim/diff-item", {
+      buildId,
+      slot: "插槽 32763",
+      itemText: "Rarity: RARE\nTest\nRuby",
+    });
+    expect(diff.ok).toBe(true);
+    expect(engine.calls[1]?.request).toMatchObject({ slot: "Jewel 32763" });
+  } finally {
+    releaseWarmup();
+    await daemon.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it("MCP 注册/续期/注销与 UI action 广播通过 REST 和 WS 同步", async () => {
+  const ctx = await startTestDaemon();
+  const ws = await connectWs(`${ctx.daemon.url.replace("http://", "ws://")}/ws`);
+  try {
+    const registerEvent = waitForEvent(
+      ws,
+      (event) =>
+        event.type === "mcp_clients_changed" &&
+        Array.isArray((event.payload as { clients: unknown }).clients) &&
+        (event.payload as { clients: unknown[] }).clients.length === 1,
+    );
+    const input = { clientName: "Codex", clientVersion: "1.0" };
+    const registered = await apiPost<{ id: string; clients: McpClientSession[] }>(
+      ctx.daemon.url,
+      "/api/v1/mcp/sessions",
+      input,
+    );
+    expect(registered.data?.clients).toHaveLength(1);
+    expect((await registerEvent).payload).toEqual({ clients: registered.data?.clients });
+    const id = registered.data?.id;
+    const renewed = await apiPost<{ id: string; clients: McpClientSession[] }>(
+      ctx.daemon.url,
+      "/api/v1/mcp/sessions",
+      { ...input, id },
+    );
+    expect(renewed.data?.id).toBe(id);
+    expect(renewed.data?.clients[0]?.connectedAt).toBe(registered.data?.clients[0]?.connectedAt);
+    const status = await apiGet<SystemStatusOutput>(ctx.daemon.url, "/api/v1/system/status");
+    expect(status.data?.mcpClients).toEqual(renewed.data?.clients);
+    const action = { type: "focus_view", view: "talent", message: "AI" };
+    const actionEvent = waitForEvent(ws, (event) => event.type === "ui_action");
+    const response = await apiPost<UiActionOutput>(ctx.daemon.url, "/api/v1/ui/action", action);
+    expect(response.data).toEqual({ deliveredClients: 1, action });
+    expect((await actionEvent).payload).toEqual(action);
+    const invalid = await apiPost(ctx.daemon.url, "/api/v1/ui/action", {
+      type: "preview_tree",
+      nodes: [-1],
+    });
+    expect(invalid.error?.code).toBe("INVALID_INPUT");
+    const missing = await apiPost(ctx.daemon.url, "/api/v1/ui/action", {
+      type: "focus_view",
+      buildId: "missing",
+    });
+    expect(missing.error?.code).toBe("BUILD_NOT_FOUND");
+    const removedEvent = waitForEvent(
+      ws,
+      (event) =>
+        event.type === "mcp_clients_changed" &&
+        (event.payload as { clients: unknown[] }).clients.length === 0,
+    );
+    await fetch(`${ctx.daemon.url}/api/v1/mcp/sessions/${id}`, { method: "DELETE" });
+    expect((await removedEvent).payload).toEqual({ clients: [] });
+  } finally {
+    ws.close();
+    await ctx.dispose();
+  }
+});
+
+it("运行态发现文件与桌面端 MCP 配置相符，退出后清理", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "poe2-runtime-"));
+  const runtimeFile = join(dataDir, "runtime.json");
+  const mcpCommand = { command: "PoE2 Copilot.exe", args: ["--mcp"] };
+  vi.stubEnv("POE2_RUNTIME_FILE", runtimeFile);
+  const daemon = await startDaemon({
+    port: 0,
+    webDistDir: null,
+    heartbeatMs: 0,
+    mcpCommand,
+    coreOptions: { dataDir, pobEngine: null, clipboard: new StaticClipboardProvider(null) },
+  });
+  try {
+    expect(JSON.parse(await readFile(runtimeFile, "utf8"))).toMatchObject({
+      url: daemon.url,
+      port: daemon.port,
+      pid: process.pid,
+      dataDir,
+      mcpCommand,
+    });
+    expect(await apiGet(daemon.url, "/api/v1/system/mcp-config")).toMatchObject({
+      data: { mcpServers: { "poe2-copilot": mcpCommand } },
+    });
+  } finally {
+    await daemon.close();
+    vi.unstubAllEnvs();
+  }
+  try {
+    await expect(readFile(runtimeFile, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
 });

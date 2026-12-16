@@ -1,6 +1,20 @@
 import { ERROR_CATALOG, errResult, type ToolResult } from "@poe2-copilot/contracts";
 import type { z } from "zod";
 
+export function isLoopbackOrigin(origin?: string): boolean {
+  if (origin === undefined) return true;
+  try {
+    const url = new URL(origin);
+    return (
+      url.origin === origin &&
+      url.protocol === "http:" &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

@@ -27,16 +27,25 @@ export interface DollItem {
 export type FlaskKind = "life" | "mana" | "charm" | "other";
 
 export function flaskKind(item: GearSlot): FlaskKind {
-  const text = `${item.baseType ?? ""} ${item.name}`;
-  if (text.includes("咒符")) return "charm";
-  if (text.includes("魔力")) return "mana";
-  if (text.includes("生命")) return "life";
+  const text = `${item.slot} ${item.baseType ?? ""} ${item.name}`;
+  if (text.includes("咒符") || /charm/i.test(text)) return "charm";
+  if (text.includes("魔力") || /mana/i.test(text)) return "mana";
+  if (text.includes("生命") || /life/i.test(text)) return "life";
   return "other";
 }
 
 interface IndexedItem {
   item: GearSlot;
   occurrence: number;
+}
+
+export function getOppositeRing(
+  doll: ReadonlyMap<DollCell, DollItem>,
+  cell: DollCell,
+): GearSlot | null {
+  if (cell === "ring1") return doll.get("ring2")?.item ?? null;
+  if (cell === "ring2") return doll.get("ring1")?.item ?? null;
+  return null;
 }
 
 function withOccurrences(gear: GearSlot[], predicate: (item: GearSlot) => boolean): IndexedItem[] {
@@ -58,58 +67,43 @@ function firstWhere(gear: GearSlot[], predicate: (item: GearSlot) => boolean): I
  */
 function assignFlasks(doll: Map<DollCell, DollItem>, flaskEntries: IndexedItem[]): void {
   const used = new Set<GearSlot>();
-  const take = (entry: IndexedItem | null): IndexedItem | null => {
-    if (entry !== null) used.add(entry.item);
-    return entry;
+  const put = (cell: DollCell, entry: IndexedItem | undefined) => {
+    if (entry === undefined) return;
+    used.add(entry.item);
+    doll.set(cell, { cell, ...entry });
   };
-  const firstFree = (kind: FlaskKind | null): IndexedItem | null => {
-    const entry = flaskEntries.find(
+  const firstFree = (kind?: FlaskKind): IndexedItem | undefined =>
+    flaskEntries.find(
       (candidate) =>
-        !used.has(candidate.item) && (kind === null || flaskKind(candidate.item) === kind),
+        !used.has(candidate.item) && (kind === undefined || flaskKind(candidate.item) === kind),
     );
-    return take(entry ?? null);
-  };
 
+  const slots = [
+    ["lifeFlask", "life"],
+    ["manaFlask", "mana"],
+    ["charm1", "charm"],
+    ["charm2", "charm"],
+    ["charm3", "charm"],
+  ] as const;
   const byIndex = new Map<number, IndexedItem>();
   for (const entry of flaskEntries) {
-    const index = entry.item.slotIndex;
+    const named = /^(Flask|Charm) (\d+)$/.exec(entry.item.slot);
+    const index = named
+      ? Number(named[2]) - 1 + (named[1] === "Charm" ? 2 : 0)
+      : entry.item.slotIndex;
     if (index === null || index === undefined) continue;
-    if (index < 0 || index > 4 || byIndex.has(index)) continue;
+    if (index < 0 || index >= slots.length || byIndex.has(index)) continue;
     byIndex.set(index, entry);
   }
 
-  const left = take(byIndex.get(0) ?? null) ?? firstFree("life");
-  const right = take(byIndex.get(1) ?? null) ?? firstFree("mana");
-  if (left !== null) doll.set("lifeFlask", { cell: "lifeFlask", ...left });
-  if (right !== null) doll.set("manaFlask", { cell: "manaFlask", ...right });
-
-  const charmCells: DollCell[] = ["charm1", "charm2", "charm3"];
-  for (let index = 2; index <= 4; index += 1) {
-    const entry = byIndex.get(index);
-    if (entry === undefined || used.has(entry.item)) continue;
-    take(entry);
-    const cell = charmCells[index - 2];
-    if (cell !== undefined) doll.set(cell, { cell, ...entry });
+  for (const [index, [cell]] of slots.entries()) {
+    put(cell, byIndex.get(index));
   }
-
-  const freeCharmCells = charmCells.filter((cell) => !doll.has(cell));
-  for (const entry of flaskEntries) {
-    if (freeCharmCells.length === 0) break;
-    if (used.has(entry.item) || flaskKind(entry.item) !== "charm") continue;
-    const cell = freeCharmCells.shift();
-    if (cell === undefined) break;
-    const taken = take(entry);
-    if (taken !== null) doll.set(cell, { cell, ...taken });
+  for (const [cell, kind] of slots) {
+    if (!doll.has(cell)) put(cell, firstFree(kind));
   }
-
-  if (!doll.has("lifeFlask")) {
-    const entry = firstFree(null);
-    if (entry !== null) doll.set("lifeFlask", { cell: "lifeFlask", ...entry });
-  }
-  if (!doll.has("manaFlask")) {
-    const entry = firstFree(null);
-    if (entry !== null) doll.set("manaFlask", { cell: "manaFlask", ...entry });
-  }
+  if (!doll.has("lifeFlask")) put("lifeFlask", firstFree());
+  if (!doll.has("manaFlask")) put("manaFlask", firstFree());
 }
 
 /** 将 WeGame / PoB2 的槽位列表映射到 WeGame「BD 构成」纸娃娃 15 格。 */
@@ -118,24 +112,25 @@ export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, Dol
   const put = (cell: DollCell, found: IndexedItem | null): void => {
     if (found !== null) doll.set(cell, { cell, ...found });
   };
-  const weaponSlot = weaponSet === 1 ? "Weapon" : "Weapon2";
-  const offhandSlot = weaponSet === 1 ? ["Offhand", "Shield"] : ["Offhand2"];
+  const weaponSlots = weaponSet === 1 ? ["Weapon", "Weapon 1"] : ["Weapon2", "Weapon 1 Swap"];
+  const offhandSlots =
+    weaponSet === 1 ? ["Offhand", "Shield", "Weapon 2"] : ["Offhand2", "Weapon 2 Swap"];
 
   put(
     "weapon",
-    firstWhere(gear, (item) => item.slot === weaponSlot),
+    firstWhere(gear, (item) => weaponSlots.includes(item.slot)),
   );
   put(
     "offhand",
-    firstWhere(gear, (item) => offhandSlot.includes(item.slot)),
+    firstWhere(gear, (item) => offhandSlots.includes(item.slot)),
   );
   put(
     "helm",
-    firstWhere(gear, (item) => item.slot === "Helm"),
+    firstWhere(gear, (item) => item.slot === "Helm" || item.slot === "Helmet"),
   );
   put(
     "body",
-    firstWhere(gear, (item) => item.slot === "BodyArmour"),
+    firstWhere(gear, (item) => item.slot === "BodyArmour" || item.slot === "Body Armour"),
   );
   put(
     "gloves",
@@ -156,11 +151,17 @@ export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, Dol
 
   const ringEntries = withOccurrences(
     gear,
-    (item) => item.slot === "Ring" || item.slot === "Ring2",
+    (item) =>
+      item.slot === "Ring" ||
+      item.slot === "Ring 1" ||
+      item.slot === "Ring2" ||
+      item.slot === "Ring 2",
   );
-  const ring1 = ringEntries.find((entry) => entry.item.slot === "Ring") ?? ringEntries[0];
+  const ring1 = ringEntries.find(
+    (entry) => entry.item.slot === "Ring" || entry.item.slot === "Ring 1",
+  );
   const ring2 =
-    ringEntries.find((entry) => entry.item.slot === "Ring2" && entry !== ring1) ??
+    ringEntries.find((entry) => entry.item.slot === "Ring2" || entry.item.slot === "Ring 2") ??
     ringEntries.find((entry) => entry !== ring1);
   if (ring1 !== undefined) doll.set("ring1", { cell: "ring1", ...ring1 });
   if (ring2 !== undefined && ring2 !== ring1) {
@@ -169,7 +170,7 @@ export function buildDoll(gear: GearSlot[], weaponSet: 1 | 2): Map<DollCell, Dol
 
   assignFlasks(
     doll,
-    withOccurrences(gear, (item) => item.slot.startsWith("Flask")),
+    withOccurrences(gear, (item) => item.slot.startsWith("Flask") || item.slot.startsWith("Charm")),
   );
   return doll;
 }

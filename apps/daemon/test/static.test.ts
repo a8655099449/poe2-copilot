@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MCP_GUIDE_PATH } from "@poe2-copilot/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { apiGet, startTestDaemon, type TestContext } from "./helpers.js";
 
@@ -13,6 +14,11 @@ describe("daemon 静态托管 apps/web/dist", () => {
   beforeAll(async () => {
     webDistDir = await mkdtemp(join(tmpdir(), "poe2-web-dist-"));
     await mkdir(join(webDistDir, "assets"), { recursive: true });
+    await mkdir(join(webDistDir, "docs"), { recursive: true });
+    await copyFile(
+      new URL(`../../web/public${MCP_GUIDE_PATH}`, import.meta.url),
+      join(webDistDir, MCP_GUIDE_PATH),
+    );
     await writeFile(join(webDistDir, "index.html"), INDEX_HTML, "utf8");
     await writeFile(join(webDistDir, "assets", "app.js"), "console.log('poe2');", "utf8");
     ctx = await startTestDaemon({ webDistDir });
@@ -35,6 +41,13 @@ describe("daemon 静态托管 apps/web/dist", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("javascript");
     expect(response.headers.get("cache-control")).toContain("immutable");
+  });
+
+  it("提供可直接读取的 MCP 指南", async () => {
+    const response = await fetch(`${ctx.daemon.url}${MCP_GUIDE_PATH}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await response.text()).toContain("PoE2 Copilot MCP 使用指南");
   });
 
   it("未知无扩展名路径回退 SPA index.html", async () => {

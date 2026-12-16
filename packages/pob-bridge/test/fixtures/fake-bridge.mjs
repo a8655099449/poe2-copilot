@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 仅用于测试的假 LuaJIT 桥接进程：实现相同的按行 JSON-RPC 协议。
 // 行为由 FAKE_BEHAVIOR 环境变量控制（normal/delay/slow/crash/garbage/crash_once）。
-import { existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 
 const behavior = process.env.FAKE_BEHAVIOR ?? "normal";
 let crashedOnce = false;
@@ -40,6 +40,9 @@ function dispatch(id, method, params) {
     case "ping":
       respond(id, true, { version: "fake-pob-0.9.0" });
       return;
+    case "warmup":
+      respond(id, true, { ready: true, version: "fake-pob-0.9.0" });
+      return;
     case "calc_stats": {
       const withMods = Array.isArray(params?.mapMods) && params.mapMods.length > 0;
       respond(id, true, panel(withMods ? 42 : 0));
@@ -66,6 +69,7 @@ function dispatch(id, method, params) {
 
 function handleLine(line) {
   const message = JSON.parse(line);
+  if (process.env.FAKE_CALL_LOG) appendFileSync(process.env.FAKE_CALL_LOG, `${message.method}\n`);
   if (behavior === "slow") return;
   if (behavior === "garbage") {
     process.stdout.write("this-is-not-json\n");

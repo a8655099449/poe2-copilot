@@ -1,0 +1,57 @@
+name: 打包 Windows 安装包并创建发行草稿
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      unsigned_preview:
+        description: 创建未签名预览版草稿
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-drafts
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 安装锁定的依赖
+        run: |
+          npm install --global pnpm@10.33.3
+          pnpm install --frozen-lockfile
+      - name: 准备打包内核
+        shell: pwsh
+        run: |
+          $vendorRepo = @(
+            @{path = "vendor/pob2"; url = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git"; commit = "a758a130a7cf3f8fecfb8286c0fca8bc0c0e961e"},
+            @{path = "vendor/luajit-source"; url = "https://github.com/LuaJIT/LuaJIT.git"; commit = "b82d612fe6d4d9901e63cb9fb9d7ddd201b03180"}
+          )
+          foreach ($source in $vendorRepo) {
+            git init --quiet $source.path
+            git -C $source.path fetch --quiet --depth 1 $source.url $source.commit
+            git -C $source.path checkout --quiet --detach FETCH_HEAD
+          }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "MSVC x64 工具链不可用。" }
+          & (Join-Path $vs "Common7/Tools/Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          node scripts/pack-engine.mjs --bootstrap
+      - name: 打包、校验并上传发行草稿
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          UNSIGNED_PREVIEW: ${{ inputs.unsigned_preview }}
+        shell: pwsh
+        run: |
+          ./scripts/draft-desktop-release.ps1 -UnsignedPreview:($env:UNSIGNED_PREVIEW -eq 'true')

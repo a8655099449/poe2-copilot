@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { type DetectOptions, detectPobRuntime } from "./detect.js";
 import { LuaJitPobProcessAdapter, type PobProcessOptions } from "./luajit-adapter.js";
 import type { PobEngineAdapter } from "./types.js";
@@ -27,6 +28,8 @@ export function createPobEngineFromRuntime(
     command: detection.luajitPath,
     bridgeScript: detection.bridgeScript,
     pobDir: detection.pobDir,
+    // PoB2 的 dofile/require 均以 src 为根，必须在该目录下启动子进程。
+    cwd: join(detection.pobDir, "src"),
     ...options.adapterOptions,
   });
 }

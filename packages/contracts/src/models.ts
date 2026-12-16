@@ -5,6 +5,10 @@ export const RealmSchema = z.enum(REALMS);
 export type Realm = z.infer<typeof RealmSchema>;
 export const DEFAULT_REALM: Realm = "cn";
 
+/** 当前已适配的《流放之路 2》游戏版本与 PoB2 天赋树目录版本。 */
+export const POE2_GAME_VERSION = "1.0";
+export const POE2_TREE_VERSION = "1_0";
+
 export const ITEM_KINDS = ["equipment", "waystone", "gem", "currency", "unknown"] as const;
 export const ItemKindSchema = z.enum(ITEM_KINDS);
 export type ItemKind = z.infer<typeof ItemKindSchema>;
@@ -193,6 +197,8 @@ export type GearRequirement = z.infer<typeof GearRequirementSchema>;
 
 /** 镶嵌在装备上的符文 / 灵魂核心。 */
 export const SocketedRuneSchema = z.object({
+  kind: z.enum(["augment", "jewel"]).optional(),
+  rarity: ItemRaritySchema.optional(),
   name: z.string(),
   icon: z.string().nullable(),
   mods: z.array(z.string()),
@@ -201,6 +207,7 @@ export type SocketedRune = z.infer<typeof SocketedRuneSchema>;
 
 export const GearSlotSchema = z.object({
   slot: z.string().min(1),
+  rawText: z.string().optional(),
   name: z.string(),
   baseType: z.string().nullable(),
   rarity: ItemRaritySchema,
@@ -228,10 +235,12 @@ export type GearSlot = z.infer<typeof GearSlotSchema>;
 
 export const SkillGemSchema = z.object({
   name: z.string().min(1),
+  gemId: z.string().optional(),
   level: z.number().int().nullable(),
   quality: z.number().int().nullable(),
   support: z.boolean(),
   enabled: z.boolean(),
+  corrupted: z.boolean().optional(),
   /** 宝石物品图标与技能图标（WeGame gemSkill URL）。 */
   icon: z.string().nullable().optional(),
   gemSkillIcon: z.string().nullable().optional(),
@@ -242,16 +251,33 @@ export const SkillGemSchema = z.object({
 });
 export type SkillGem = z.infer<typeof SkillGemSchema>;
 
+export const BackpackItemSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["gear", "jewel", "gem", "currency"]),
+  slotHint: z.string().nullable().optional(),
+  item: GearSlotSchema,
+  gem: SkillGemSchema.optional(),
+  rawText: z.string().default(""),
+  source: z.enum(["craft", "clipboard", "unequipped", "ai", "share"]),
+  createdAt: z.string().min(1),
+});
+export type BackpackItem = z.infer<typeof BackpackItemSchema>;
+
 export const SkillGroupSchema = z.object({
   label: z.string().nullable(),
   enabled: z.boolean(),
   mainSkill: z.string().nullable(),
   gems: z.array(SkillGemSchema),
+  isMain: z.boolean().optional(),
+  pobIndex: z.number().int().positive().optional(),
+  source: z.string().optional(),
+  slot: z.string().optional(),
 });
 export type SkillGroup = z.infer<typeof SkillGroupSchema>;
 
 export const TreeJewelSchema = z.object({
   socketName: z.string().min(1),
+  item: GearSlotSchema.optional(),
   jewelName: z.string().min(1),
   mods: z.array(z.string()),
   /** 珠宝物品图标（poecdn.game.qq.com）。 */
@@ -273,11 +299,14 @@ export const TreeSummarySchema = z.object({
   allocatedNodeCount: z.number().int().nullable(),
   keystoneCount: z.number().int().nullable(),
   masteryEffectCount: z.number().int().nullable(),
-  /** WeGame 快照额外提供：已分配天赋 hash 列表、珠宝、专精与剧情奖励。 */
+  /** 已分配天赋 hash 列表、珠宝和专精等扩展数据。 */
   hashes: z.array(z.number().int()).optional(),
+  weaponSet1Hashes: z.array(z.number().int()).optional(),
+  weaponSet2Hashes: z.array(z.number().int()).optional(),
   jewelCount: z.number().int().nonnegative().nullable().optional(),
   jewels: z.array(TreeJewelSchema).optional(),
   skillOverrides: z.array(TreeSkillOverrideSchema).optional(),
+  /** WeGame 剧情奖励原文，或 PoB2 活动配置中明确记录的任务奖励。 */
   questStats: z.array(z.string()).optional(),
   specialisationCount: z.number().int().nonnegative().nullable().optional(),
 });
@@ -323,7 +352,14 @@ export const OfficialPanelSchema = z.object({
 });
 export type OfficialPanel = z.infer<typeof OfficialPanelSchema>;
 
+export const WeaponSetSchema = z.union([z.literal(1), z.literal(2)]);
+export type WeaponSet = z.infer<typeof WeaponSetSchema>;
+
 export const BuildDetailSchema = BuildSummarySchema.extend({
+  activeWeaponSet: WeaponSetSchema.optional(),
+  backpack: z.array(BackpackItemSchema).optional(),
+  userSaved: z.boolean().optional(),
+  xmlWarnings: z.array(z.string()).optional(),
   gear: z.array(GearSlotSchema),
   skills: z.array(SkillGroupSchema),
   tree: TreeSummarySchema,

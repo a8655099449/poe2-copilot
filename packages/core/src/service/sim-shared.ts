@@ -1,28 +1,76 @@
-import type { DefensePanel, ToolMetaInput } from "@poe2-copilot/contracts";
+import type { BuildDetail, DefensePanel, ToolMetaInput } from "@poe2-copilot/contracts";
 import {
   type PobEngineAdapter,
   PobEngineError,
   type PobEngineStatus,
 } from "@poe2-copilot/pob-bridge";
 import { CoreError } from "../errors.js";
+import { refreshPobGearDisplay } from "../parsers/pob2/parse-pob2.js";
+import { parseWeGameSnapshot } from "../parsers/wegame/parse-wegame.js";
 import type { BuildStore } from "../store/build-store.js";
+import { wegameToPobXml } from "./wegame-pob-xml.js";
 
-export async function loadBuildXml(store: BuildStore, buildId: string): Promise<string> {
-  const detail = await store.getDetail(buildId);
-  if (detail === null) {
+export interface LoadedBuildXml {
+  xml: string;
+  detail: BuildDetail;
+  /** 转换过程中的非阻断提示（词缀未映射、符文未识别等），回传给 Agent。 */
+  hints: string[];
+  engineWarnings: string[];
+}
+
+/** 仅替换活动天赋方案的节点属性，保留装备原文及其他天赋方案。 */
+export function overrideTreeNodes(xml: string, nodes: readonly number[]): string {
+  const tree = /<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/.exec(xml);
+  if (tree === null) throw new CoreError("POB_PARSE_FAILED", "构筑缺少 Tree 天赋数据");
+  const active = Number(/\bactiveSpec\s*=\s*["'](\d+)["']/.exec(tree[1] ?? "")?.[1] ?? 1);
+  const specs = [...(tree[2] ?? "").matchAll(/<Spec\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)];
+  const spec = specs[Math.min(active, specs.length) - 1];
+  if (!spec || spec.index === undefined) {
+    throw new CoreError("POB_PARSE_FAILED", "构筑缺少活动 Spec 天赋方案");
+  }
+  const value = `nodes="${[...new Set(nodes)].join(",")}"`;
+  const tag = /\bnodes\s*=\s*(?:"[^"]*"|'[^']*')/;
+  const replacement = tag.test(spec[0])
+    ? spec[0].replace(tag, value)
+    : spec[0].replace(/\s*\/?>$/, (end) => ` ${value}${end}`);
+  const offset = tree.index + tree[0].indexOf(">") + 1 + spec.index;
+  return xml.slice(0, offset) + replacement + xml.slice(offset + spec[0].length);
+}
+
+export async function loadBuildXml(store: BuildStore, buildId: string): Promise<LoadedBuildXml> {
+  const files = await store.readBuildFiles(buildId);
+  if (files === null) {
     throw new CoreError("BUILD_NOT_FOUND", `buildId ${buildId} 不存在`);
   }
-  if (detail.sourceType === "wegame_file" || detail.sourceType === "wegame_json") {
-    throw new CoreError(
-      "UNSUPPORTED_OPERATION",
-      'WeGame 官方快照不含 PoB2 模拟所需的完整 XML；请先用 build_inspect(section="defense") 做官方面板体检，或在 PoB2 中导出 XML 后再导入',
-    );
+  const { detail, raw } = files;
+  if (detail.sourceType.startsWith("wegame_") && !detail.userSaved) {
+    const current = raw === null ? detail : { ...detail, ...parseWeGameSnapshot(raw) };
+    const { xml, warnings, activeWeaponSet } = wegameToPobXml(current);
+    const preview = warnings.slice(0, 5);
+    const rest = warnings.length - preview.length;
+    return {
+      xml,
+      detail: { ...current, activeWeaponSet },
+      engineWarnings: warnings,
+      hints:
+        warnings.length === 0
+          ? ["角色快照已在本地完整转换为 PoB2 XML，数值由内置 PoB2 引擎计算。"]
+          : [
+              `角色快照已本地转换为 PoB2 XML，${warnings.length} 条词缀/物品未能完全还原。`,
+              ...preview,
+              ...(rest > 0 ? [`其余 ${rest} 条转换提示已省略。`] : []),
+            ],
+    };
   }
-  const xml = await store.readRawXml(buildId);
-  if (xml === null) {
+  if (raw === null) {
     throw new CoreError("STORE_IO_ERROR", `buildId ${buildId} 的原始 PoB2 XML 缺失`);
   }
-  return xml;
+  return {
+    xml: raw,
+    detail: { ...detail, gear: refreshPobGearDisplay(detail.gear) },
+    hints: (detail.xmlWarnings ?? []).slice(0, 5),
+    engineWarnings: detail.xmlWarnings ?? [],
+  };
 }
 
 /** 引擎缺失返回 ENGINE_UNAVAILABLE；桥接层错误统一收口为 CoreError。 */

@@ -1,9 +1,24 @@
-import type { BuildSummary, ParsedItem } from "@poe2-copilot/contracts";
+import type {
+  AgentActivitySnapshot,
+  AgentActivityUpdate,
+  BuildDeleteOutput,
+  BuildSelectOutput,
+  BuildSummary,
+  McpClientSession,
+  ParsedItem,
+  UiAction,
+} from "@poe2-copilot/contracts";
 import { WebSocket } from "ws";
 
 export interface DaemonEventPayloads {
   build_imported: { build: BuildSummary };
-  clipboard_parsed: { item: ParsedItem; rawLength: number };
+  build_selection_changed: BuildSelectOutput;
+  build_deleted: BuildDeleteOutput;
+  clipboard_parsed: { item: ParsedItem; rawLength: number; origin?: "manual" | "read" | "watch" };
+  mcp_clients_changed: { clients: McpClientSession[] };
+  ui_action: UiAction;
+  agent_activity_snapshot: AgentActivitySnapshot;
+  agent_activity_reported: AgentActivityUpdate;
   daemon_heartbeat: { uptimeMs: number };
 }
 
@@ -34,16 +49,19 @@ export class EventHub {
     return this.clients.size;
   }
 
-  broadcast(event: DaemonEvent): void {
+  broadcast(event: DaemonEvent): number {
+    let delivered = 0;
     const message = JSON.stringify(event);
     for (const ws of this.clients) {
       if (ws.readyState !== WebSocket.OPEN) continue;
       try {
         ws.send(message);
+        delivered++;
       } catch {
         this.clients.delete(ws);
       }
     }
+    return delivered;
   }
 
   closeAll(): void {

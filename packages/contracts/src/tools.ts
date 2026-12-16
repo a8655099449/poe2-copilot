@@ -1,5 +1,9 @@
 import { z } from "zod";
+import { ReleaseVersionSchema } from "./desktop-update.js";
+import { McpClientSessionSchema, McpHttpUrlSchema } from "./mcp.js";
 import {
+  BackpackItemSchema,
+  BuildDetailSchema,
   BuildSourceTypeSchema,
   BuildSummarySchema,
   DEFAULT_REALM,
@@ -9,9 +13,13 @@ import {
   RealmSchema,
   SkillGroupSchema,
   SpiritSummarySchema,
+  TreeJewelSchema,
   TreeSummarySchema,
+  WeaponSetSchema,
 } from "./models.js";
+import { NinjaCharacterIdSchema } from "./ninja.js";
 import { DefensePanelSchema, VulnerabilitySchema } from "./sim.js";
+import { TradeRateLimitStateSchema } from "./trade.js";
 
 const RealmInputSchema = RealmSchema.default(DEFAULT_REALM);
 
@@ -30,21 +38,37 @@ export const SystemStatusOutputSchema = z.object({
   activeBuildId: z.string().nullable(),
   buildCount: z.number().int().nonnegative(),
   watcherCount: z.number().int().nonnegative(),
-  tradeRateLimitState: z.null(),
+  tradeRateLimitState: TradeRateLimitStateSchema.nullable(),
   clipboard: z.object({
     platform: z.string(),
     provider: z.string().nullable(),
     available: z.boolean(),
   }),
   dataDir: z.string(),
+  mcpClients: z.array(McpClientSessionSchema).optional(),
+  mcpHttpUrl: McpHttpUrlSchema.optional(),
+  desktopVersion: ReleaseVersionSchema.optional(),
 });
 export type SystemStatusOutput = z.infer<typeof SystemStatusOutputSchema>;
 
 // ---------------------------------------------------------------------------
 // build_import
 // ---------------------------------------------------------------------------
+export const CHARACTER_BUNDLE_FORMAT = "poe2-copilot-character";
+export const CHARACTER_SHARE_PREFIX = "POE2C1-";
+export const CHARACTER_SHARE_MAX_LENGTH = 2 * 1024 * 1024;
+
+export const CharacterBundleSchema = z.object({
+  format: z.literal(CHARACTER_BUNDLE_FORMAT),
+  version: z.literal(1),
+  character: BuildDetailSchema.omit({ buildId: true, importedAt: true, userSaved: true }),
+  xml: z.string().min(1),
+});
+export type CharacterBundle = z.infer<typeof CharacterBundleSchema>;
+
 export const BuildImportInputSchema = z.object({
-  sourceType: BuildSourceTypeSchema,
+  characterId: NinjaCharacterIdSchema.optional(),
+  sourceType: BuildSourceTypeSchema.or(z.enum(["character_bundle", "character_code"])),
   payload: z.string().min(1),
   alias: z.string().min(1).optional(),
   realm: RealmInputSchema.optional(),
@@ -60,6 +84,60 @@ export const BuildImportOutputSchema = z.object({
 export type BuildImportOutput = z.infer<typeof BuildImportOutputSchema>;
 
 // ---------------------------------------------------------------------------
+// build_save
+// ---------------------------------------------------------------------------
+export const BuildSaveInputSchema = z.object({
+  buildId: z.string().min(1),
+  mode: z.enum(["overwrite", "save_as"]),
+  alias: z.string().trim().min(1).nullable().optional(),
+  gear: z.array(GearSlotSchema).optional(),
+  activeWeaponSet: WeaponSetSchema.optional(),
+  treeHashes: z.array(z.number().int()).optional(),
+  treeJewels: z.array(TreeJewelSchema).optional(),
+  skills: z.array(SkillGroupSchema).optional(),
+  backpack: z.array(BackpackItemSchema).optional(),
+});
+export type BuildSaveInput = z.infer<typeof BuildSaveInputSchema>;
+export const BuildSaveOutputSchema = z.object({ build: BuildSummarySchema });
+export type BuildSaveOutput = z.infer<typeof BuildSaveOutputSchema>;
+
+export const BuildSelectInputSchema = z.object({
+  selection: z.enum(["active", "player"]),
+  buildId: z.string().min(1).nullable(),
+});
+export type BuildSelectInput = z.infer<typeof BuildSelectInputSchema>;
+export const BuildSelectOutputSchema = BuildSelectInputSchema;
+export type BuildSelectOutput = z.infer<typeof BuildSelectOutputSchema>;
+
+export const BuildDeleteInputSchema = z.object({
+  buildId: z.string().regex(/^build_\d+$/),
+  confirm: z.literal(true),
+});
+export type BuildDeleteInput = z.infer<typeof BuildDeleteInputSchema>;
+export const BuildDeleteOutputSchema = z.object({
+  buildId: z.string().min(1),
+  activeBuildId: z.string().nullable(),
+  playerBuildId: z.string().nullable(),
+});
+export type BuildDeleteOutput = z.infer<typeof BuildDeleteOutputSchema>;
+
+export const BuildExportInputSchema = z.object({
+  buildId: z.string().min(1),
+  detail: z.enum(["summary", "full", "share"]).optional(),
+});
+export type BuildExportInput = z.infer<typeof BuildExportInputSchema>;
+export const BuildExportOutputSchema = z.object({
+  build: BuildSummarySchema,
+  bundle: CharacterBundleSchema.optional(),
+  shareCode: z
+    .string()
+    .startsWith(CHARACTER_SHARE_PREFIX)
+    .max(CHARACTER_SHARE_MAX_LENGTH)
+    .optional(),
+});
+export type BuildExportOutput = z.infer<typeof BuildExportOutputSchema>;
+
+// ---------------------------------------------------------------------------
 // build_list
 // ---------------------------------------------------------------------------
 export const BuildListInputSchema = z.object({});
@@ -67,6 +145,7 @@ export type BuildListInput = z.infer<typeof BuildListInputSchema>;
 
 export const BuildListOutputSchema = z.object({
   activeBuildId: z.string().nullable(),
+  playerBuildId: z.string().nullable().optional(),
   totalCount: z.number().int().nonnegative(),
   builds: z.array(BuildSummarySchema),
 });
@@ -82,6 +161,7 @@ export const BUILD_INSPECT_SECTIONS = [
   "defense",
   "spirit",
   "tree",
+  "backpack",
 ] as const;
 export const BuildInspectSectionSchema = z.enum(BUILD_INSPECT_SECTIONS);
 export type BuildInspectSection = z.infer<typeof BuildInspectSectionSchema>;
@@ -97,7 +177,13 @@ export const BuildInspectOutputSchema = z.object({
   buildId: z.string().min(1),
   section: BuildInspectSectionSchema,
   summary: BuildSummarySchema.optional(),
+  activeWeaponSet: WeaponSetSchema.optional(),
+  /** WeGame 快照中的国服联赛名，仅在 summary 段且可确认时返回。 */
+  cnLeague: z.string().min(1).max(80).optional(),
+  /** WeGame 快照中的角色进度描述（如「异界T1」「第 3 章」），仅在 summary 段返回。 */
+  progressPhrase: z.string().min(1).max(80).optional(),
   gear: z.array(GearSlotSchema).optional(),
+  backpack: z.array(BackpackItemSchema).optional(),
   skills: z.array(SkillGroupSchema).optional(),
   tree: TreeSummarySchema.optional(),
   spirit: SpiritSummarySchema.optional(),
@@ -120,6 +206,7 @@ export type ClipboardParseTextInput = z.infer<typeof ClipboardParseTextInputSche
 
 export const ClipboardParseTextOutputSchema = z.object({
   item: ParsedItemSchema,
+  gear: GearSlotSchema.optional(),
   rawLength: z.number().int().nonnegative(),
 });
 export type ClipboardParseTextOutput = z.infer<typeof ClipboardParseTextOutputSchema>;

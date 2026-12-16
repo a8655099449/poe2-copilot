@@ -1,45 +1,347 @@
-import type { BuildImportOutput } from "@poe2-copilot/contracts";
-import { useEffect, useState } from "react";
+import {
+  type BackpackItem,
+  type BuildDeleteOutput,
+  BuildDeleteOutputSchema,
+  type BuildExportOutput,
+  type BuildSaveOutput,
+  type BuildSelectOutput,
+  BuildSelectOutputSchema,
+  DEFAULT_CN_TRADE_LEAGUE,
+  DEFAULT_TRADE_AFFIX_MIN_PERCENT,
+  MCP_GUIDE_PATH,
+  McpHttpUrlSchema,
+  type SimCalcStatsInput,
+  TradeItemLinkInputSchema,
+} from "@poe2-copilot/contracts";
+import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "./api/client.js";
 import { useBuildData } from "./api/useBuildData.js";
+import { useBuildSimulation } from "./api/useBuildSimulation.js";
 import { useDaemon } from "./api/useDaemon.js";
-import { EmptyState } from "./components/EmptyState.js";
+import { useDesktopUpdate } from "./api/useDesktopUpdate.js";
+import { CharacterShareDialog } from "./components/CharacterShareDialog.js";
+import { CustomItemModal } from "./components/CustomItemModal.js";
+import { DamageAnalysisDialog } from "./components/DamageAnalysisDialog.js";
+import { DesktopUpdateDialog } from "./components/DesktopUpdateDialog.js";
 import { ImportDialog } from "./components/ImportDialog.js";
+import { SurvivalAnalysisDialog } from "./components/SurvivalAnalysisDialog.js";
 import { TopBar } from "./components/TopBar.js";
-import type { ViewKey } from "./types.js";
+import { TradeItemMenuProvider } from "./components/TradeItemMenu.js";
+import {
+  type McpCopyMode,
+  type WorkbenchPanel,
+  WorkbenchTools,
+} from "./components/WorkbenchTools.js";
+import { WorkspaceSidebar } from "./components/WorkspaceSidebar.js";
+import { type BuildDraft, jewelGear, type PackTarget, packItem } from "./lib/backpack.js";
+import { characterDisplayName } from "./lib/character-display.js";
+import { useLanguage } from "./lib/i18n.js";
+import { translateClass } from "./lib/poe2-cn-dict.js";
+import type { ItemPreview, TreePreview, ViewKey } from "./types.js";
+import { type CharacterAction, CharacterSelectView } from "./views/CharacterSelectView.js";
 import { OverviewView } from "./views/OverviewView.js";
 import { TalentView } from "./views/TalentView.js";
 
-const VIEWS: readonly { key: ViewKey; label: string }[] = [
-  { key: "overview", label: "BD 构成与体检" },
-  { key: "talent", label: "天赋星图与珠宝" },
-];
+const CN_LEAGUE_STORAGE_KEY = "poe2-copilot.cn-trade-league";
+const AFFIX_MIN_PERCENT_STORAGE_KEY = "poe2-copilot.trade-affix-min-percent";
 
 export function App() {
+  const { t, game, language } = useLanguage();
   const daemon = useDaemon();
+  const desktopUpdate = useDesktopUpdate(daemon.status?.desktopVersion);
   const [view, setView] = useState<ViewKey>("overview");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showCharacters, setShowCharacters] = useState(true);
+  const [characterAction, setCharacterAction] = useState<CharacterAction | null>(null);
+  const [characterError, setCharacterError] = useState<string | null>(null);
+  const [shareCodeFallback, setShareCodeFallback] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, BuildDraft>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveAsAlias, setSaveAsAlias] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [preferredId, setPreferredId] = useState<string | null>(null);
+  const selectedId =
+    preferredId ??
+    daemon.activeBuildId ??
+    daemon.playerBuildId ??
+    daemon.builds[0]?.buildId ??
+    null;
   const [importOpen, setImportOpen] = useState(false);
+  const [analysisModal, setAnalysisModal] = useState<"damage" | "survival" | null>(null);
+  const [panel, setPanel] = useState<WorkbenchPanel | null>(null);
+  const [backpackTarget, setBackpackTarget] = useState<PackTarget | null>(null);
+  const [backpackCategory, setBackpackCategory] = useState<BackpackItem["kind"]>("gear");
   const [notice, setNotice] = useState<string | null>(null);
-  const [sampleBusy, setSampleBusy] = useState(false);
+  const [aiNotice, setAiNotice] = useState<{
+    message: string;
+    level: "info" | "warn" | "success";
+    seq: number;
+  } | null>(null);
+  const [treePreview, setTreePreview] = useState<TreePreview | null>(null);
+  const [craft, setCraft] = useState<{
+    buildId: string;
+    slot: string;
+    preview?: ItemPreview;
+    fromBackpack?: boolean;
+  } | null>(null);
   const [copyingMcp, setCopyingMcp] = useState(false);
-  const { data: viewData, reload } = useBuildData(selectedId);
+  const [tradeLeague, setTradeLeague] = useState(() => {
+    const stored = TradeItemLinkInputSchema.shape.league.safeParse(
+      localStorage.getItem(CN_LEAGUE_STORAGE_KEY),
+    );
+    return stored.success ? stored.data : "";
+  });
+  const [affixMinPercent, setAffixMinPercent] = useState(() => {
+    const raw = localStorage.getItem(AFFIX_MIN_PERCENT_STORAGE_KEY);
+    const stored = TradeItemLinkInputSchema.shape.affixMinPercent.safeParse(
+      raw?.trim() ? Number(raw) : undefined,
+    );
+    return stored.success ? stored.data : DEFAULT_TRADE_AFFIX_MIN_PERCENT;
+  });
+  const { data: viewData, reload } = useBuildData(showCharacters ? null : selectedId);
+  const effectiveTradeLeague = tradeLeague.trim() || viewData.cnLeague || DEFAULT_CN_TRADE_LEAGUE;
 
-  useEffect(() => {
-    if (daemon.builds.length === 0) {
-      setSelectedId(null);
+  const baseline: BuildDraft = {
+    activeWeaponSet: viewData.activeWeaponSet,
+    gear: viewData.gear,
+    hashes: viewData.tree?.hashes ?? [],
+    jewels: viewData.tree?.jewels ?? [],
+    skills: viewData.skills,
+    backpack: viewData.backpack,
+  };
+  const draft = selectedId ? (drafts[selectedId] ?? baseline) : baseline;
+  const draftReady = !viewData.loading && viewData.summary?.buildId === selectedId;
+  const pobEngineReady = daemon.status?.pobEngineReady ?? false;
+  const previewHashes = treePreview?.buildId === selectedId ? treePreview.nodes : draft.hashes;
+  const nodesOverride =
+    draftReady && JSON.stringify(previewHashes) !== JSON.stringify(baseline.hashes)
+      ? previewHashes
+      : undefined;
+  const gearOverride =
+    draftReady && JSON.stringify(draft.gear) !== JSON.stringify(baseline.gear)
+      ? draft.gear
+      : undefined;
+  const jewelsOverride =
+    draftReady && JSON.stringify(draft.jewels) !== JSON.stringify(baseline.jewels)
+      ? draft.jewels
+      : undefined;
+  const skillsOverride =
+    draftReady && JSON.stringify(draft.skills) !== JSON.stringify(baseline.skills)
+      ? draft.skills
+      : undefined;
+  const weaponSetOverride =
+    draftReady && draft.activeWeaponSet !== baseline.activeWeaponSet
+      ? draft.activeWeaponSet
+      : undefined;
+  const usingDraft = !!(
+    nodesOverride ||
+    gearOverride ||
+    jewelsOverride ||
+    skillsOverride ||
+    weaponSetOverride
+  );
+  const [simulationRevision, setSimulationRevision] = useState(0);
+  const refreshSimulation = () => setSimulationRevision((value) => value + 1);
+  const baselineInput = useMemo<SimCalcStatsInput | null>(
+    () =>
+      !showCharacters && selectedId && pobEngineReady
+        ? { buildId: selectedId, preset: "mapping" }
+        : null,
+    [pobEngineReady, selectedId, showCharacters],
+  );
+  const draftInput = useMemo<SimCalcStatsInput | null>(
+    () =>
+      baselineInput && usingDraft
+        ? {
+            ...baselineInput,
+            nodesOverride,
+            gearOverride,
+            jewelsOverride,
+            skillsOverride,
+            weaponSetOverride,
+          }
+        : null,
+    [
+      baselineInput,
+      usingDraft,
+      nodesOverride,
+      gearOverride,
+      jewelsOverride,
+      skillsOverride,
+      weaponSetOverride,
+    ],
+  );
+  const baselineSimulation = useBuildSimulation(baselineInput, simulationRevision + revision);
+  const draftSimulation = useBuildSimulation(draftInput, simulationRevision + revision, 350);
+  const simulation = usingDraft ? draftSimulation : baselineSimulation;
+  const activeWeaponSet = draft.activeWeaponSet ?? viewData.activeWeaponSet;
+  const activeDefense = simulation.stats ?? (usingDraft ? null : viewData.defense);
+  const openEquipmentPicker = (target: PackTarget) => {
+    setBackpackTarget(target);
+    setBackpackCategory(target.kind);
+    setPanel("backpack");
+  };
+  const dirty =
+    selectedId !== null &&
+    drafts[selectedId] !== undefined &&
+    (viewData.loading || JSON.stringify(draft) !== JSON.stringify(baseline));
+  const changeDraft = (value: BuildDraft) => {
+    if (selectedId && !saving && !viewData.loading && viewData.summary?.buildId === selectedId)
+      setDrafts((previous) => {
+        const next = { ...previous };
+        if (JSON.stringify(value) === JSON.stringify(baseline)) delete next[selectedId];
+        else next[selectedId] = value;
+        return next;
+      });
+  };
+  const pack = (item: BackpackItem) => {
+    if (selectedId && !saving && !viewData.loading && viewData.summary?.buildId === selectedId)
+      setDrafts((previous) => {
+        const current = previous[selectedId] ?? baseline;
+        return { ...previous, [selectedId]: { ...current, backpack: [...current.backpack, item] } };
+      });
+  };
+  const save = async (mode: "overwrite" | "save_as", customAlias?: string) => {
+    if (!selectedId || viewData.loading || saving || viewData.summary?.buildId !== selectedId)
+      return;
+    const alias = mode === "save_as" ? customAlias?.trim() : undefined;
+    if (mode === "save_as" && !alias) return;
+    setSaving(true);
+    const result = await api.post<BuildSaveOutput>(
+      `/api/v1/builds/${encodeURIComponent(selectedId)}/save`,
+      {
+        mode,
+        ...(alias !== undefined ? { alias } : {}),
+        ...(JSON.stringify(draft.gear) !== JSON.stringify(baseline.gear)
+          ? { gear: draft.gear }
+          : {}),
+        ...(JSON.stringify(draft.hashes) !== JSON.stringify(baseline.hashes)
+          ? { treeHashes: draft.hashes }
+          : {}),
+        ...(JSON.stringify(draft.jewels) !== JSON.stringify(baseline.jewels)
+          ? { treeJewels: draft.jewels }
+          : {}),
+        ...(JSON.stringify(draft.skills) !== JSON.stringify(baseline.skills)
+          ? { skills: draft.skills }
+          : {}),
+        ...(weaponSetOverride !== undefined ? { activeWeaponSet: weaponSetOverride } : {}),
+        backpack: draft.backpack,
+      },
+    );
+    setSaving(false);
+    if (!result.ok || !result.data) {
+      setNotice(errorText(result));
       return;
     }
-    const stillExists = daemon.builds.some((build) => build.buildId === selectedId);
-    if (!stillExists) {
-      setSelectedId(daemon.activeBuildId ?? daemon.builds[0]?.buildId ?? null);
-    }
-  }, [daemon.builds, daemon.activeBuildId, selectedId]);
+    setSaveAsAlias(null);
+    setDrafts((previous) => {
+      const next = { ...previous };
+      delete next[selectedId];
+      return next;
+    });
+    setPreferredId(result.data.build.buildId);
+    setTreePreview(null);
+    setRevision((value) => value + 1);
+    reload();
+    void daemon.refresh();
+    setNotice(mode === "save_as" ? "已另存为新方案。" : "存档已保存，PoB2 数据已同步。");
+  };
 
-  // 导入完成后服务端 activeBuild 会切换；构建列表刷新存在竞态，必须跟随服务端 active 选中新角色。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 重复 AI 定位指令和角色切换也需要滚动
   useEffect(() => {
-    if (daemon.activeBuildId !== null) setSelectedId(daemon.activeBuildId);
-  }, [daemon.activeBuildId]);
+    if (!showCharacters && view === "talent") {
+      document.getElementById("talent-section")?.scrollIntoView({ behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [showCharacters, view, selectedId, daemon.uiAction?.seq, viewData.summary?.buildId]);
+
+  // 外部导入时跟随服务端的激活构筑；AI 显式选中的构筑不被异步列表刷新覆盖。
+  useEffect(() => {
+    if (daemon.lastEvent?.type === "build_deleted") {
+      const deleted = BuildDeleteOutputSchema.safeParse(daemon.lastEvent.payload);
+      if (deleted.success) {
+        const { buildId } = deleted.data;
+        setPreferredId((id) => (id === buildId ? null : id));
+        setDrafts((previous) => {
+          if (previous[buildId] === undefined) return previous;
+          const next = { ...previous };
+          delete next[buildId];
+          return next;
+        });
+        setTreePreview((preview) => (preview?.buildId === buildId ? null : preview));
+        setCraft((preview) => (preview?.buildId === buildId ? null : preview));
+      }
+    }
+    const selection =
+      daemon.lastEvent?.type === "build_selection_changed"
+        ? BuildSelectOutputSchema.safeParse(daemon.lastEvent.payload)
+        : null;
+    if (
+      daemon.lastEvent?.type === "build_imported" ||
+      (selection?.success && selection.data.selection === "active")
+    ) {
+      setPreferredId(null);
+      reload();
+      setTreePreview(null);
+      setCraft(null);
+    }
+  }, [daemon.lastEvent, reload]);
+
+  const { uiAction, refresh } = daemon;
+  useEffect(() => {
+    if (uiAction === null) return;
+    const { seq } = uiAction;
+    if ("buildId" in uiAction && uiAction.buildId !== undefined) {
+      setPreferredId(uiAction.buildId);
+      // MCP 可能刚导入构筑，主动同步列表，保留视图指令指定的 ID。
+      void refresh();
+    }
+    switch (uiAction.type) {
+      case "focus_view":
+        setShowCharacters(false);
+        setImportOpen(false);
+        setPanel(null);
+        if (uiAction.view !== undefined) setView(uiAction.view);
+        setTreePreview((previous) =>
+          uiAction.view === "overview" ||
+          (uiAction.buildId !== undefined && previous?.buildId !== uiAction.buildId)
+            ? null
+            : previous,
+        );
+        setCraft(null);
+        setAiNotice({ message: uiAction.message ?? "已切换至推荐视图。", level: "info", seq });
+        break;
+      case "preview_tree":
+        setShowCharacters(false);
+        setImportOpen(false);
+        setPanel(null);
+        setView("talent");
+        setCraft(null);
+        setTreePreview(uiAction);
+        setAiNotice({
+          message: uiAction.summary ?? "正在预览推荐天赋路线（仅临时沙盒）。",
+          level: "info",
+          seq,
+        });
+        break;
+      case "preview_item":
+        setShowCharacters(false);
+        setImportOpen(false);
+        setPanel(null);
+        setView("overview");
+        setTreePreview(null);
+        setCraft({ buildId: uiAction.buildId, slot: uiAction.slot, preview: uiAction });
+        setAiNotice({
+          message: uiAction.message ?? `正在模拟 ${uiAction.slot} 的推荐装备。`,
+          level: "info",
+          seq,
+        });
+        break;
+      case "notify":
+        setAiNotice({ message: uiAction.message, level: uiAction.level ?? "info", seq });
+        break;
+    }
+  }, [uiAction, refresh]);
 
   useEffect(() => {
     if (notice === null) return;
@@ -51,165 +353,503 @@ export function App() {
 
   const handleImported = (buildId: string): void => {
     setImportOpen(false);
-    setSelectedId(buildId);
+    setPreferredId(buildId);
     setView("overview");
-    setNotice("角色导入成功，已切换为当前构筑。");
+    setTreePreview(null);
+    setCraft(null);
+    setShowCharacters(true);
+    setCharacterError(null);
+    setNotice("角色已创建。");
     void daemon.refresh();
   };
 
-  const quickSample = async (file: string, label: string): Promise<void> => {
-    setSampleBusy(true);
-    try {
-      const response = await fetch(file);
-      if (!response.ok) throw new Error(`内置样本加载失败（${response.status}）`);
-      const payload = await response.text();
-      const result = await api.post<BuildImportOutput>("/api/v1/builds/import", {
-        sourceType: "wegame_json",
-        payload,
-        alias: label,
-      });
-      if (result.ok && result.data !== undefined) {
-        handleImported(result.data.build.buildId);
-      } else {
-        setNotice(`样本导入失败：${errorText(result)}`);
-      }
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "样本导入失败");
-    } finally {
-      setSampleBusy(false);
-    }
+  const openCharacters = () => {
+    setShowCharacters(true);
+    setPanel(null);
+    setTreePreview(null);
+    setCraft(null);
   };
 
-  const shareImport = async (url: string): Promise<void> => {
-    setSampleBusy(true);
-    try {
-      const result = await api.post<BuildImportOutput>("/api/v1/builds/import", {
-        sourceType: "wegame_share",
-        payload: url,
-      });
-      if (result.ok && result.data !== undefined) {
-        handleImported(result.data.build.buildId);
-        setNotice("WeGame 分享链接导入成功（零 Cookie 匿名拉取）。");
+  const selectCharacter = async (selection: "active" | "player", id: string) => {
+    if (characterAction) return;
+    const buildId = selection === "player" && daemon.playerBuildId === id ? null : id;
+    setCharacterAction({ buildId: id, kind: selection === "active" ? "select" : "player" });
+    setCharacterError(null);
+    const result = await api.post<BuildSelectOutput>("/api/v1/builds/select", {
+      selection,
+      buildId,
+    });
+    if (!result.ok || !result.data) {
+      setCharacterError(errorText(result) || "角色选择保存失败。");
+    } else {
+      await daemon.refresh();
+      if (selection === "active") {
+        setPreferredId(null);
+        setView("overview");
+        setTreePreview(null);
+        setCraft(null);
+        setShowCharacters(false);
       } else {
-        setNotice(`分享链接导入失败：${errorText(result)}`);
+        setNotice(buildId === null ? "已取消玩家角色标记。" : "已设为玩家角色。");
       }
-    } finally {
-      setSampleBusy(false);
     }
+    setCharacterAction(null);
   };
 
-  const copyMcpConfig = async (): Promise<void> => {
+  const shareCharacter = async (buildId: string) => {
+    if (characterAction) return;
+    setCharacterAction({ buildId, kind: "share" });
+    setCharacterError(null);
+    const result = await api.post<BuildExportOutput>("/api/v1/builds/export", {
+      buildId,
+      detail: "share",
+    });
+    const code = result.data?.shareCode;
+    if (!result.ok || !code) {
+      setCharacterError(errorText(result) || "角色分享码生成失败。");
+    } else {
+      try {
+        await navigator.clipboard.writeText(code);
+        setNotice("角色分享码已复制。");
+      } catch {
+        setShareCodeFallback(code);
+      }
+    }
+    setCharacterAction(null);
+  };
+
+  const deleteCharacter = async (buildId: string): Promise<string | null> => {
+    setCharacterAction({ buildId, kind: "delete" });
+    setCharacterError(null);
+    const result = await api.post<BuildDeleteOutput>("/api/v1/builds/delete", {
+      buildId,
+      confirm: true,
+    });
+    if (result.ok && result.data) {
+      setPreferredId((id) => (id === buildId ? null : id));
+      setDrafts((previous) => {
+        const next = { ...previous };
+        delete next[buildId];
+        return next;
+      });
+      await daemon.refresh();
+      setNotice(result.hints?.[0] ?? "角色已删除。");
+    }
+    setCharacterAction(null);
+    return result.ok ? null : errorText(result) || t("角色删除失败。");
+  };
+
+  const copyMcpConfig = async (mode: McpCopyMode): Promise<void> => {
     setCopyingMcp(true);
     try {
-      const result = await api.get<{ mcpServers: Record<string, unknown> }>(
-        "/api/v1/system/mcp-config",
-      );
-      if (!result.ok || result.data === undefined) {
-        setNotice(`读取 MCP 配置失败：${errorText(result)}`);
+      const httpUrl = McpHttpUrlSchema.safeParse(daemon.status?.mcpHttpUrl);
+      if (mode === "workbuddy" && !httpUrl.success) {
+        setNotice("本机 MCP 服务尚未就绪，请刷新数据后重试。");
         return;
       }
-      await navigator.clipboard.writeText(JSON.stringify(result.data, null, 2));
-      setNotice("MCP 配置已复制，可直接粘贴到 AGY / Codex 的 MCP 设置。");
+      const useHttp = mode !== "stdio" && httpUrl.success;
+      let config: { mcpServers: Record<string, unknown> };
+      if (useHttp) {
+        config = {
+          mcpServers: { "poe2-copilot": { type: "streamableHttp", url: httpUrl.data } },
+        };
+      } else {
+        const result = await api.get<typeof config>("/api/v1/system/mcp-config");
+        if (!result.ok || result.data === undefined) {
+          setNotice(`读取 MCP 配置失败：${errorText(result)}`);
+          return;
+        }
+        config = result.data;
+      }
+      const json = JSON.stringify(config, null, 2);
+      if (mode === "guide") {
+        const guideUrl = new URL(
+          MCP_GUIDE_PATH,
+          httpUrl.success ? httpUrl.data : window.location.href,
+        );
+        await navigator.clipboard.writeText(
+          [
+            "请先阅读 PoE2 Copilot MCP 使用指南",
+            guideUrl.href,
+            "",
+            "然后使用下方配置接入 MCP。连接后调用 system_status 和 build_list 验证连接。若无法读取本机文档，接入后通过 tools/list 查看工具和参数。连接失败时请说明卡在哪一步。",
+            "",
+            "```json",
+            json,
+            "```",
+          ].join("\n"),
+        );
+        setNotice("AI 接入说明已复制，可直接粘贴到 AI 对话。");
+      } else {
+        await navigator.clipboard.writeText(json);
+        setNotice(
+          mode === "workbuddy"
+            ? "配置已复制。请在 WorkBuddy 的「自定义连接器 → 配置 MCP」中粘贴并启用。"
+            : "stdio 配置已复制，可粘贴到支持 stdio 的 MCP 设置。",
+        );
+      }
     } catch {
-      setNotice("复制失败：浏览器剪贴板不可用，请改用 CLI 中的 poe2 system status 查看路径。");
+      setNotice("复制失败，请检查剪贴板权限后重试。");
     } finally {
       setCopyingMcp(false);
     }
   };
 
   return (
-    <div className="min-h-screen">
-      <TopBar
-        status={daemon.status}
-        builds={daemon.builds}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        wsConnected={daemon.wsConnected}
-        onOpenImport={() => setImportOpen(true)}
-        onCopyMcp={() => void copyMcpConfig()}
-        copying={copyingMcp}
-      />
+    <TradeItemMenuProvider league={effectiveTradeLeague} affixMinPercent={affixMinPercent}>
+      <div className="min-h-screen pl-(--sidebar-width) [--sidebar-width:60px]">
+        <WorkspaceSidebar
+          activity={daemon.agentActivity}
+          connected={daemon.wsConnected}
+          homeActive={!showCharacters && view === "overview"}
+          charactersActive={showCharacters}
+          onCharacters={openCharacters}
+          settingsOpen={panel === "settings"}
+          backpackOpen={panel === "backpack"}
+          onBackpack={() => {
+            setBackpackTarget(null);
+            setPanel("backpack");
+          }}
+          updateAvailable={desktopUpdate.update?.status === "available"}
+          updateReadyVersion={
+            desktopUpdate.installer.status === "ready" ? desktopUpdate.installer.version : null
+          }
+          onRestartUpdate={desktopUpdate.install}
+          onSettings={() => setPanel("settings")}
+          onHome={() => {
+            if (selectedId === null) {
+              openCharacters();
+              return;
+            }
+            setShowCharacters(false);
+            setView("overview");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+        <TopBar
+          inCharacterSelect={showCharacters}
+          selected={selectedBuild}
+          onCharacters={openCharacters}
+          dirty={dirty}
+          saving={saving || viewData.loading}
+          onSave={() => void save("overwrite")}
+          onSaveAs={() =>
+            setSaveAsAlias(
+              t(
+                "{0} - 新方案",
+                viewData.summary
+                  ? characterDisplayName(viewData.summary, game, language)
+                  : t("角色"),
+              ),
+            )
+          }
+          official={viewData.officialPanel}
+          defense={activeDefense}
+          pobEngineReady={pobEngineReady}
+          usingDraft={usingDraft}
+          simulation={simulation}
+          onOpenDamage={() => setAnalysisModal("damage")}
+          onOpenSurvival={() => setAnalysisModal("survival")}
+        />
 
-      <main className="mx-auto max-w-[1440px] px-4 pb-10 pt-4">
-        {daemon.builds.length === 0 ? (
-          <EmptyState
-            daemonError={daemon.error}
-            busy={sampleBusy}
-            onQuickSample={(file, label) => void quickSample(file, label)}
-            onOpenImport={() => setImportOpen(true)}
-            onShareImport={(url) => void shareImport(url)}
-          />
-        ) : (
-          <>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gold-dim/20 pb-1">
-              <nav className="flex gap-1">
-                {VIEWS.map((entry) => (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    className={`poe-tab ${view === entry.key ? "poe-tab-active" : ""}`}
-                    onClick={() => setView(entry.key)}
-                  >
-                    {entry.label}
-                  </button>
-                ))}
-              </nav>
-              <div className="flex items-center gap-2">
-                {viewData.loading && <span className="text-[11px] text-gold">加载中...</span>}
+        <div className="mx-auto max-w-[1568px]">
+          <main className="min-w-0 px-3 pb-20 pt-3 sm:px-4">
+            {aiNotice !== null && (
+              <div
+                key={aiNotice.seq}
+                role="status"
+                className={`mb-4 flex items-start gap-3 rounded border px-4 py-3 text-sm ${aiNotice.level === "warn" ? "border-orange-500/50 bg-orange-950/40 text-orange-200" : aiNotice.level === "success" ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-200" : "border-cyan-500/50 bg-cyan-950/40 text-cyan-200"} ${uiAction?.type === "notify" && (craft !== null || importOpen) ? "fixed right-4 top-[calc(1rem+env(titlebar-area-height,0px))] z-[200] max-w-[min(480px,90vw)] backdrop-blur-xl shadow-xl" : ""}`}
+              >
+                <span className="flex-1 whitespace-pre-wrap break-words">
+                  <b>{t("AI 助手：")}</b>
+                  {t(aiNotice.message)}
+                </span>
                 <button
                   type="button"
-                  className="poe-btn"
-                  onClick={() => {
-                    void daemon.refresh();
-                    reload();
-                  }}
+                  className="poe-btn shrink-0"
+                  aria-label={t("关闭 AI 通知")}
+                  onClick={() => setAiNotice(null)}
                 >
-                  刷新数据
+                  {t("关闭 ×")}
                 </button>
               </div>
-            </div>
-
-            {viewData.error !== null && (
-              <div className="mb-3 rounded border border-red-500/40 bg-red-950/30 px-3 py-2 text-[11px] text-red-300">
-                {viewData.error}
-              </div>
             )}
-
-            {selectedBuild === null ? (
-              <div className="poe-card p-6 text-center text-xs text-slate-500">
-                请选择需要查看的角色。
-              </div>
-            ) : view === "overview" ? (
-              <OverviewView
-                build={selectedBuild}
-                data={viewData}
-                lastEvent={daemon.lastEvent}
-                pobEngineReady={daemon.status?.pobEngineReady ?? false}
+            {showCharacters ? (
+              <CharacterSelectView
+                builds={daemon.builds}
+                selectedId={selectedId}
+                playerBuildId={daemon.playerBuildId}
+                draftIds={Object.keys(drafts)}
+                error={characterError ? t(characterError) : daemon.error ? t(daemon.error) : null}
+                loading={daemon.status === null && daemon.error === null}
+                pending={characterAction}
+                onCreate={() => setImportOpen(true)}
+                onSelect={(id) => void selectCharacter("active", id)}
+                onPlayer={(id) => void selectCharacter("player", id)}
+                onShare={(id) => void shareCharacter(id)}
+                onDelete={deleteCharacter}
               />
             ) : (
-              <TalentView
-                tree={viewData.tree}
-                official={viewData.officialPanel}
-                buildId={selectedBuild.buildId}
-                pobEngineReady={daemon.status?.pobEngineReady ?? false}
-                isPob2Build={!selectedBuild.sourceType.startsWith("wegame")}
-              />
+              <>
+                {viewData.loading && <p className="mb-2 text-xs text-gold">{t("加载中...")}</p>}
+
+                {viewData.error !== null && (
+                  <div className="mb-3 rounded border border-red-500/40 bg-red-950/30 px-3 py-2 text-[11px] text-red-300">
+                    {t(viewData.error)}
+                  </div>
+                )}
+
+                {selectedBuild === null ? (
+                  <div className="poe-card-frame p-6 text-center text-xs text-slate-500">
+                    {t("请选择需要查看的角色。")}
+                  </div>
+                ) : (
+                  <div inert={viewData.loading || saving}>
+                    <OverviewView
+                      key={`${selectedBuild.buildId}:${revision}`}
+                      draft={draft}
+                      onChange={changeDraft}
+                      build={selectedBuild}
+                      data={viewData}
+                      onSelect={openEquipmentPicker}
+                      simulation={simulation}
+                      usingDraft={usingDraft}
+                      pobEngineReady={pobEngineReady}
+                      onRefreshSimulation={refreshSimulation}
+                      onOpenDamageAnalysis={() => setAnalysisModal("damage")}
+                      onOpenSurvivalAnalysis={() => setAnalysisModal("survival")}
+                    />
+                    <section
+                      id="talent-section"
+                      aria-label={t("天赋与珠宝")}
+                      className="mt-3 lg:scroll-mt-20"
+                    >
+                      <TalentView
+                        key={`${selectedBuild.buildId}:${revision}`}
+                        draftHashes={
+                          viewData.loading ||
+                          JSON.stringify(draft.hashes) === JSON.stringify(baseline.hashes)
+                            ? null
+                            : draft.hashes
+                        }
+                        draftJewels={draft.jewels}
+                        onRemoveJewel={(jewel) =>
+                          changeDraft({
+                            ...draft,
+                            jewels: draft.jewels.filter((entry) => entry !== jewel),
+                            backpack: [
+                              ...draft.backpack,
+                              packItem(jewelGear(jewel), "unequipped", "jewel"),
+                            ],
+                          })
+                        }
+                        onHashesChange={(hashes, removed) => {
+                          setTreePreview(null);
+                          changeDraft({
+                            ...draft,
+                            hashes: hashes ?? baseline.hashes,
+                            jewels: draft.jewels.filter((jewel) => !removed.includes(jewel)),
+                            backpack: [
+                              ...draft.backpack,
+                              ...removed.map((jewel) =>
+                                packItem(jewelGear(jewel), "unequipped", "jewel"),
+                              ),
+                            ],
+                          });
+                        }}
+                        tree={viewData.tree}
+                        baselineSimulation={baselineSimulation}
+                        simulation={simulation}
+                        usingDraft={usingDraft}
+                        refreshSimulation={refreshSimulation}
+                        buildId={selectedBuild.buildId}
+                        buildLevel={selectedBuild.level}
+                        sourceType={selectedBuild.sourceType}
+                        progressPhrase={viewData.progressPhrase}
+                        officialSpirit={
+                          viewData.officialPanel?.spirit ?? viewData.spirit?.max ?? null
+                        }
+                        ascendancy={translateClass(selectedBuild.ascendancy)}
+                        onDismissPreview={() => setTreePreview(null)}
+                        pobEngineReady={daemon.status?.pobEngineReady ?? false}
+                        preview={
+                          treePreview?.buildId === selectedBuild.buildId ? treePreview : null
+                        }
+                        onSelectJewel={(slot) => openEquipmentPicker({ kind: "jewel", slot })}
+                      />
+                    </section>
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-      </main>
-
-      <ImportDialog
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onImported={handleImported}
-      />
-
-      {notice !== null && (
-        <div className="fixed bottom-5 right-5 z-50 rounded border border-gold-dim/60 bg-panel px-4 py-2.5 text-xs text-slate-200 shadow-xl">
-          {notice}
+          </main>
         </div>
-      )}
-    </div>
+
+        <WorkbenchTools
+          desktopUpdate={desktopUpdate}
+          panel={panel}
+          onPanelChange={setPanel}
+          status={daemon.status}
+          wsConnected={daemon.wsConnected}
+          mcpClients={daemon.mcpClients}
+          copying={copyingMcp}
+          notice={notice}
+          tradeLeague={tradeLeague}
+          affixMinPercent={affixMinPercent}
+          onAffixMinPercentChange={(percent) => {
+            setAffixMinPercent(percent);
+            localStorage.setItem(AFFIX_MIN_PERCENT_STORAGE_KEY, String(percent));
+          }}
+          onTradeLeagueChange={(league) => {
+            setTradeLeague(league);
+            localStorage.setItem(CN_LEAGUE_STORAGE_KEY, league.trim());
+          }}
+          onCopyMcp={(transport) => void copyMcpConfig(transport)}
+          onRefresh={() => {
+            void daemon.refresh();
+            reload();
+          }}
+          buildId={selectedBuild?.buildId ?? null}
+          buildReady={!viewData.loading && !saving && viewData.summary?.buildId === selectedId}
+          data={viewData}
+          draft={draft}
+          backpackTarget={backpackTarget}
+          backpackCategory={backpackCategory}
+          onTargetSelected={() => {
+            setBackpackTarget(null);
+            setPanel(null);
+          }}
+          lastEvent={daemon.lastEvent}
+          onChange={changeDraft}
+          onPack={pack}
+          onOpenCraft={(slot) => {
+            if (selectedBuild !== null) {
+              setPanel(null);
+              setCraft({ buildId: selectedBuild.buildId, slot, fromBackpack: true });
+            }
+          }}
+        />
+
+        <ImportDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onImported={handleImported}
+        />
+        <DamageAnalysisDialog
+          open={analysisModal === "damage" && !showCharacters && selectedBuild !== null}
+          onClose={() => setAnalysisModal(null)}
+          weaponSet={activeWeaponSet}
+          official={viewData.officialPanel}
+          pobEngineReady={pobEngineReady}
+          usingDraft={usingDraft}
+          simulation={simulation}
+          onRefresh={refreshSimulation}
+        />
+        <SurvivalAnalysisDialog
+          open={analysisModal === "survival" && !showCharacters && selectedBuild !== null}
+          onClose={() => setAnalysisModal(null)}
+          weaponSet={activeWeaponSet}
+          official={viewData.officialPanel}
+          defense={activeDefense}
+          spirit={usingDraft ? null : viewData.spirit}
+          characterStats={simulation.stats?.characterStats}
+          vulnerabilities={usingDraft ? [] : viewData.vulnerabilities}
+          pobEngineReady={pobEngineReady}
+          usingDraft={usingDraft}
+          simulation={simulation}
+          onRefresh={refreshSimulation}
+        />
+        {shareCodeFallback !== null && (
+          <CharacterShareDialog
+            code={shareCodeFallback}
+            onClose={() => setShareCodeFallback(null)}
+          />
+        )}
+
+        {craft !== null && craft.buildId === selectedId && (
+          <CustomItemModal
+            key={`${craft.buildId}:${craft.preview?.seq ?? "manual"}:${craft.slot}`}
+            buildId={craft.buildId}
+            pobEngineReady={daemon.status?.pobEngineReady ?? false}
+            initialSlot={craft.slot}
+            preview={craft.preview ?? null}
+            onPack={(item) => {
+              pack(item);
+              if (craft.fromBackpack) {
+                setBackpackCategory(item.kind);
+                setCraft(null);
+                setPanel("backpack");
+              }
+            }}
+            working={draft}
+            fixedSlot={craft.fromBackpack === true && backpackTarget !== null}
+            onClose={() => {
+              setCraft(null);
+              if (craft.fromBackpack) setPanel("backpack");
+            }}
+          />
+        )}
+
+        {saveAsAlias !== null && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/75 p-4">
+            <form
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("另存为新方案")}
+              className="poe-card-frame max-h-[90dvh] w-full max-w-md overflow-y-auto shadow-2xl"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save("save_as", saveAsAlias);
+              }}
+            >
+              <div className="poe-card-title justify-between">
+                <span>{t("另存为新方案")}</span>
+                <button type="button" className="poe-btn" onClick={() => setSaveAsAlias(null)}>
+                  {t("取消")}
+                </button>
+              </div>
+              <div className="space-y-3 p-4 text-xs">
+                <p className="text-slate-400">
+                  {t("将当前装备、天赋、珠宝与背包状态另存为一条独立角色存档，不覆盖原构筑。")}
+                </p>
+                <label className="block space-y-1">
+                  <span className="text-slate-300">{t("新方案别名")}</span>
+                  <input
+                    type="text"
+                    value={saveAsAlias}
+                    onChange={(event) => setSaveAsAlias(event.target.value)}
+                    className="poe-input"
+                    placeholder={t("例如：血法师 - 暴击暴伤方案")}
+                  />
+                </label>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button type="button" className="poe-btn" onClick={() => setSaveAsAlias(null)}>
+                    {t("取消")}
+                  </button>
+                  <button
+                    type="submit"
+                    className="poe-btn-gold"
+                    disabled={saving || saveAsAlias.trim().length === 0}
+                  >
+                    {saving ? t("保存中...") : t("确认另存为")}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {notice !== null && panel === null && (
+          <div className="fixed bottom-5 right-20 z-50 max-w-[calc(100vw-6rem)] rounded border border-gold-dim/60 bg-panel px-4 py-2.5 text-xs text-slate-200 shadow-xl">
+            {t(notice)}
+          </div>
+        )}
+        <DesktopUpdateDialog
+          update={desktopUpdate.prompt}
+          state={desktopUpdate}
+          onDismiss={desktopUpdate.dismissPrompt}
+        />
+      </div>
+    </TradeItemMenuProvider>
   );
 }

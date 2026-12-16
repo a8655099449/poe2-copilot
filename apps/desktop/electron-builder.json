@@ -1,0 +1,38 @@
+{
+  "appId": "local.poe2.copilot",
+  "productName": "PoE2 Copilot",
+  "asar": true,
+  "directories": { "output": "release" },
+  "files": ["dist/**/*", "package.json"],
+  "extraResources": [
+    { "from": "../../vendor/pob2-slim", "to": "vendor/pob2" },
+    { "from": "../../vendor/luajit", "to": "vendor/luajit" },
+    { "from": "../../packages/pob-bridge/lua", "to": "vendor/bridge/lua" },
+    { "from": "../web/dist", "to": "web" },
+    { "from": "assets/app.ico", "to": "app.ico" },
+    {
+      "from": "../../fixtures/pob2/stat_weights_custom_mods.xml",
+      "to": "smoke/stat_weights_custom_mods.xml"
+    }
+  ],
+  "win": { "target": ["nsis", "portable"], "icon": "assets/app.ico" },
+  "appx": {
+    "identityName": "kuangwei.Poe2Copilot",
+    "publisher": "CN=7154B074-9BB6-4EB4-93BA-542AD72EF244",
+    "publisherDisplayName": "kuangwei",
+    "applicationId": "Poe2Copilot",
+    "displayName": "PoE2 Copilot",
+    "languages": ["zh-CN", "en-US"],
+    "backgroundColor": "#0b0d12",
+    "artifactName": "PoE2-Copilot-${version}-${arch}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "installerIcon": "assets/app.ico",
+    "uninstallerIcon": "assets/app.ico",
+    "installerHeader": "assets/installer-header.bmp",
+    "installerSidebar": "assets/installer-sidebar.bmp",
+    "runAfterFinish": true,
+    "artifactName": "PoE2-Copilot-Setup-${version}-${arch}.${ext}"
+  }
+}

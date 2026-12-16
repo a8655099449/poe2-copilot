@@ -9,9 +9,12 @@
     "includes": [
       "packages/**",
       "apps/**",
+      "scripts/**",
       "!**/dist",
       "!**/node_modules",
-      "!apps/web/public/tree/*.json"
+      "!apps/web/public/tree/*.json",
+      "!apps/web/public/locales/game-en.json",
+      "!**/data/dict/*.json"
     ]
   },
   "formatter": {

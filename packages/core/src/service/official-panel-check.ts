@@ -38,7 +38,7 @@ export function assessOfficialPanel(
       code: "resist_below_cap",
       severity: severityForGap(gap),
       label: `${label}未达 ${RESIST_CAP}% 上限`,
-      detail: `WeGame 官方面板 ${label}=${resist}%，距离上限还差 ${gap} 个百分点；T${targetTier} 异界地图元素伤害会显著放大该缺口。`,
+      detail: `官方面板 ${label}=${resist}%，距离上限还差 ${gap} 个百分点；T${targetTier} 异界地图元素伤害会显著放大该缺口。`,
       metric: resist,
       threshold: RESIST_CAP,
     });
@@ -69,7 +69,7 @@ export function assessOfficialPanel(
   }
 
   const hints = [
-    "本结论来自 WeGame 官方面板（meta.source=local_store），不含一击线 Max Hit 与精确 EHP；安装 Headless PoB2 并导入 XML 后可解锁精确模拟。",
+    "本结论来自官方面板（meta.source=local_store），不含一击线 Max Hit 与精确 EHP；安装 Headless PoB2 并导入 XML 后可解锁精确模拟。",
   ];
   if (missingElements.length > 0) {
     hints.push(

@@ -15,6 +15,8 @@ export interface LayoutNode {
   isAscendancyStart: boolean;
   isClassStart: boolean;
   hideConnection: boolean;
+  isFree?: boolean;
+  isMultipleChoiceOption?: boolean;
   x: number;
   y: number;
 }
@@ -66,20 +68,32 @@ export interface AscendancyHud {
   specialisation: number | null;
 }
 
-/** 职业 → 本地 class* 立绘雪碧图；决斗者/暗影等缺图职业回落到同起始点职业。 */
+/** 职业 → 本地 class* 立绘雪碧图；未发布职业回落到同起始点职业。 */
 const CLASS_SPRITE_KEY: Readonly<Record<string, string>> = {
   野蛮人: "classWarrior",
+  Marauder: "classWarrior",
   战士: "classWarrior",
+  Warrior: "classWarrior",
   女巫: "classWitch",
+  Witch: "classWitch",
   魔巫: "classSorceress",
+  Sorceress: "classSorceress",
   游侠: "classRanger",
+  Ranger: "classRanger",
   女猎手: "classHuntress",
-  决斗者: "classRanger",
+  Huntress: "classHuntress",
+  决斗者: "classDuelist",
+  Duelist: "classDuelist",
   佣兵: "classMercenary",
-  暗影: "classMonk",
+  Mercenary: "classMercenary",
+  暗影: "classShadow",
+  Shadow: "classShadow",
   行者: "classMonk",
+  Monk: "classMonk",
   圣堂武僧: "classDruid",
+  Templar: "classDruid",
   德鲁伊: "classDruid",
+  Druid: "classDruid",
 };
 
 const ART_RADIUS = 760;
@@ -144,7 +158,8 @@ function parseAscendancyMeta(json: Record<string, unknown>): Map<string, AscMeta
         name: readString(asc.name) ?? id,
         className,
         spriteKey,
-        tile: `Class${index}`,
+        // Class0 是基础职业，升华按数据中的顺序从 Class1 开始。
+        tile: `Class${index + 1}`,
         ox: readNumber(asc.offsetX) ?? 0,
         oy: readNumber(asc.offsetY) ?? 0,
       });
@@ -167,10 +182,11 @@ function parseNodes(json: Record<string, unknown>): Map<number, LayoutNode> {
     const flavour = Array.isArray(record.flavourText)
       ? record.flavourText.find((entry): entry is string => typeof entry === "string")
       : null;
+    const rawName = readString(record.name);
     nodes.set(skill, {
       skill,
       id: readString(record.id) ?? String(skill),
-      name: readString(record.name) ?? "",
+      name: rawName === null ? "" : stripKeywordMarkup(rawName),
       stats: readStats(record.stats),
       flavour: flavour === undefined || flavour === null ? null : stripKeywordMarkup(flavour),
       icon: readString(record.icon),
@@ -182,6 +198,8 @@ function parseNodes(json: Record<string, unknown>): Map<number, LayoutNode> {
       isAscendancyStart: record.isAscendancyStart === true,
       isClassStart: Array.isArray(record.classStartIndex),
       hideConnection: record.hideConnection === true,
+      ...(record.isFree === true || record.isFreeAllocate === true ? { isFree: true } : {}),
+      ...(record.isMultipleChoiceOption === true ? { isMultipleChoiceOption: true } : {}),
       x,
       y,
     });
@@ -345,7 +363,16 @@ export function ascendancyHudOf(
   if (art === null) return null;
   let count = 0;
   for (const id of allocated) {
-    if (layout.nodes.get(id)?.ascendancyId === art.id) count += 1;
+    const node = layout.nodes.get(id);
+    if (
+      node?.ascendancyId === art.id &&
+      !node.isAscendancyStart &&
+      !node.isClassStart &&
+      node.isFree !== true &&
+      node.isMultipleChoiceOption !== true
+    ) {
+      count += 1;
+    }
   }
   return { name: art.name, allocated: count, hashes: allocated.size, specialisation };
 }

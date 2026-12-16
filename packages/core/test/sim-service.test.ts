@@ -4,13 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  BuildStore,
   type CoreServiceOptions,
   createPoe2CoreService,
+  encodePobCode,
+  parsePobXml,
   StaticClipboardProvider,
 } from "@poe2-copilot/core";
 import type { PobRuntimeDetection } from "@poe2-copilot/pob-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MockPobEngineAdapter, mockPanel } from "../../pob-bridge/test/mock-adapter.js";
+import { overrideTreeNodes } from "../src/service/sim-shared.js";
 
 const FIXTURES = new URL("../../../fixtures/", import.meta.url);
 
@@ -69,6 +73,158 @@ async function importBuild(service: ReturnType<typeof createPoe2CoreService>): P
 }
 
 describe("sim_calc_stats", () => {
+  it("读取活动武器组，草稿切换时只改活动装备方案，保存后保留选择", async () => {
+    const engine = new MockPobEngineAdapter({ panel: mockPanel({ weaponSetUsed: 2 }) });
+    const service = makeService(engine);
+    const imported = await service.buildImport({
+      sourceType: "xml_file",
+      payload: fixturePath("pob2/weapon_sets_and_charm_mods.xml"),
+    });
+    const buildId = imported.data?.build.buildId ?? "";
+    expect(imported.ok).toBe(true);
+    const store = new BuildStore(tempDir);
+    const detail = await store.getDetail(buildId);
+    if (!detail) throw new Error("缺少构筑详情");
+    await store.updateDetail({ ...detail, activeWeaponSet: undefined });
+    expect(
+      (await service.buildInspect({ buildId, section: "summary" })).data?.activeWeaponSet,
+    ).toBe(2);
+    const gear = detail.gear.filter((item) => item.slot !== "Weapon 1");
+    const draft = await service.simCalcStats({
+      buildId,
+      preset: "mapping",
+      weaponSetOverride: 1,
+      gearOverride: gear,
+    });
+    expect(draft.data?.weaponSetUsed).toBe(2);
+    const xml = engine.calls[0]?.request.buildXml ?? "";
+    expect(parsePobXml(xml).activeWeaponSet).toBe(1);
+    expect(parsePobXml(xml).gear.map((item) => item.slot)).toEqual(["Belt", "Charm 2"]);
+    expect(xml).toContain('<ItemSet id="4" useSecondWeaponSet="true"');
+    expect(parsePobXml((await store.readRawXml(buildId)) ?? "").activeWeaponSet).toBe(2);
+    expect((await service.buildSave({ buildId, mode: "overwrite", activeWeaponSet: 1 })).ok).toBe(
+      true,
+    );
+    expect(parsePobXml((await store.readRawXml(buildId)) ?? "").activeWeaponSet).toBe(1);
+    expect(
+      (await service.buildInspect({ buildId, section: "summary" })).data?.activeWeaponSet,
+    ).toBe(1);
+  });
+
+  it("旧忍者网存档按原始技能组读取，与模拟和保存使用同一组索引", async () => {
+    const engine = new MockPobEngineAdapter();
+    const service = makeService(engine);
+    const xml = readFileSync(fixturePath("pob2/ninja_skill_groups.xml"), "utf8");
+    const imported = await service.buildImport({
+      sourceType: "poe_ninja_json",
+      payload: JSON.stringify({ pathOfBuildingExport: encodePobCode(xml) }),
+    });
+    const buildId = imported.data?.build.buildId ?? "";
+    expect(imported.ok, JSON.stringify(imported.error)).toBe(true);
+    const store = new BuildStore(tempDir);
+    const detail = await store.getDetail(buildId);
+    if (!detail) throw new Error("缺少构筑详情");
+    await store.updateDetail({
+      ...detail,
+      userSaved: true,
+      mainSkill: null,
+      skills: detail.skills.map(({ label, enabled, mainSkill, gems }) => ({
+        label,
+        enabled,
+        mainSkill,
+        gems,
+      })),
+    });
+    const read = await service.buildInspect({ buildId, section: "skills", slot: "*" });
+    const skills = read.data?.skills;
+    const main = skills?.find((group) => group.isMain);
+    if (!skills || !main) throw new Error("缺少主技能");
+    expect(main).toMatchObject({ mainSkill: "Twister", pobIndex: 4 });
+    expect(
+      (await service.buildInspect({ buildId, section: "summary" })).data?.summary?.mainSkill,
+    ).toBe("Twister");
+    const updated = skills.map((group) =>
+      group !== main ? group : { ...group, gems: group.gems.filter((gem) => !gem.support) },
+    );
+    const simulation = await service.simCalcStats({
+      buildId,
+      preset: "mapping",
+      skillsOverride: updated,
+    });
+    expect(simulation.ok, JSON.stringify(simulation.error)).toBe(true);
+    const draftXml = engine.calls[0]?.request.buildXml ?? "";
+    expect(parsePobXml(draftXml).skills.find((group) => group.isMain)?.mainSkill).toBe("Twister");
+    expect(draftXml).toContain('label="Thorns"');
+    expect(draftXml).toContain('label="Legacy inactive set"');
+    expect(readFileSync(join(tempDir, `${buildId}.xml`), "utf8")).toBe(xml);
+    const saved = await service.buildSave({ buildId, mode: "overwrite", skills: updated });
+    expect(saved.data?.build.mainSkill).toBe("Twister");
+    const savedGroups = (await store.getDetail(buildId))?.skills;
+    expect(savedGroups?.map((group) => group.pobIndex)).toEqual([1, 2, 3, 4]);
+    expect(savedGroups?.find((group) => group.isMain)?.gems).toHaveLength(2);
+  });
+
+  it("覆盖指定活动方案和空节点集合，保留其他方案及原始存档", async () => {
+    const engine = new MockPobEngineAdapter();
+    const service = makeService(engine);
+    const buildId = await importBuild(service);
+    const original = readFileSync(join(tempDir, `${buildId}.xml`), "utf8");
+    const result = await service.simCalcStats({
+      buildId,
+      preset: "mapping",
+      nodesOverride: [32763, 101],
+    });
+    expect(result.ok).toBe(true);
+    expect(engine.calls[0]?.request.buildXml).toContain('nodes="32763,101"');
+    await service.simCalcStats({ buildId, preset: "mapping", nodesOverride: [] });
+    expect(engine.calls[1]?.request.buildXml).toContain('nodes=""');
+    expect(readFileSync(join(tempDir, `${buildId}.xml`), "utf8")).toBe(original);
+    expect(
+      overrideTreeNodes('<Tree activeSpec="2"><Spec nodes="1"/><Spec nodes="2"/></Tree>', [3]),
+    ).toBe('<Tree activeSpec="2"><Spec nodes="1"/><Spec nodes="3"/></Tree>');
+  });
+  it("临时卸下装备和珠宝并改天赋，保留存档和非活动方案", async () => {
+    const engine = new MockPobEngineAdapter();
+    const service = makeService(engine);
+    const xml = readFileSync(fixturePath("pob2/sample_build.xml"), "utf8")
+      .replace(
+        'nodes="101,202,303,404,505" />',
+        'id="1" nodes="101,202,303,404,505"><Sockets><Socket nodeId="101" itemId="4"/></Sockets></Spec><Spec id="2" nodes="404"/>',
+      )
+      .replace(
+        '<Items activeItemSet="1">',
+        '<Items activeItemSet="1"><Item id="4">Rarity: RARE\nTest Jewel\nRuby\nImplicits: 0\n10% increased Fire Damage</Item>',
+      )
+      .replace(
+        "</ItemSet>",
+        '</ItemSet><ItemSet id="2"><Slot name="Weapon 1" itemId="1"/></ItemSet>',
+      )
+      .replace("+65 最大能量护盾", '<ModRange id="1" range="0.75"/>\n+65 最大能量护盾');
+    const imported = await service.buildImport({ sourceType: "raw_xml", payload: xml });
+    const buildId = imported.data?.build.buildId ?? "";
+    expect(imported.ok).toBe(true);
+    const path = join(tempDir, `${buildId}.xml`);
+    const savedXml = readFileSync(path, "utf8");
+    const saved = parsePobXml(savedXml);
+    expect(saved.tree.jewels?.map((jewel) => jewel.jewelName)).toEqual(["Test Jewel"]);
+    const result = await service.simCalcStats({
+      buildId,
+      preset: "mapping",
+      gearOverride: saved.gear.filter((item) => item.slot !== "Weapon 1"),
+      jewelsOverride: [],
+      nodesOverride: [101, 202],
+    });
+    expect(result.ok, JSON.stringify(result.error)).toBe(true);
+    const previewXml = engine.calls[0]?.request.buildXml ?? "";
+    const preview = parsePobXml(previewXml);
+    expect(preview.gear).toEqual(saved.gear.filter((item) => item.slot !== "Weapon 1"));
+    expect(preview.tree.hashes).toEqual([101, 202]);
+    expect(preview.tree.jewels ?? []).toEqual([]);
+    expect(previewXml).toContain('物品等级: 72\n--------\n<ModRange id="1" range="0.75"/>\n+65');
+    expect(previewXml).toContain('<Spec id="2" nodes="404"/>');
+    expect(previewXml).toContain('<ItemSet id="2"><Slot name="Weapon 1" itemId="1"/></ItemSet>');
+    expect(readFileSync(path, "utf8")).toBe(savedXml);
+  });
   it("返回 pob_engine 面板并附带引擎版本", async () => {
     const engine = new MockPobEngineAdapter();
     const service = makeService(engine);
@@ -83,6 +239,32 @@ describe("sim_calc_stats", () => {
     expect(result.meta.source).toBe("pob_engine");
     expect(result.meta.engineVersion).toBe("mock-pob-2.0.0");
     expect(result.hints ?? []).toHaveLength(0);
+  });
+
+  it("临时移除辅助宝石，保留其他技能及原始 XML", async () => {
+    const engine = new MockPobEngineAdapter();
+    const service = makeService(engine);
+    const buildId = await importBuild(service);
+    const path = join(tempDir, `${buildId}.xml`);
+    const xml = readFileSync(path, "utf8");
+    const saved = parsePobXml(xml);
+    const groups = saved.skills.map((group, index) =>
+      index === 0 ? { ...group, gems: group.gems.filter((gem) => !gem.support) } : group,
+    );
+    expect(groups[0]?.gems.length).toBeLessThan(saved.skills[0]?.gems.length ?? 0);
+    const result = await service.simCalcStats({
+      buildId,
+      preset: "mapping",
+      skillsOverride: groups,
+    });
+    expect(result.ok, JSON.stringify(result.error)).toBe(true);
+    const previewXml = engine.calls[0]?.request.buildXml ?? "";
+    expect(parsePobXml(previewXml).skills).toEqual(groups);
+    expect(previewXml).toContain('gemId="Metadata/Items/Gems/SkillGemLightningArrow"');
+    expect(readFileSync(path, "utf8")).toBe(xml);
+    const stored = await service.buildSave({ buildId, mode: "overwrite", skills: groups });
+    expect(stored.ok, JSON.stringify(stored.error)).toBe(true);
+    expect(parsePobXml(readFileSync(path, "utf8")).skills).toEqual(groups);
   });
 
   it("叠加假设 mapMods 不污染已保存的基准 Build", async () => {

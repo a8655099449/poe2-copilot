@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build className="Warrior" level="65" />
+  <Tree activeSpec="1">
+    <Spec id="1" nodes="1,2" />
+  </Tree>
+  <Config activeConfigSet="3">
+    <ConfigSet id="1" title="备用">
+      <Input name="questAct 3Venom CryptsVenom Draught" string="25% increased Mana Regeneration Rate" />
+      <Input name="questInterlude 3Kriar VillageLythara" boolean="true" />
+    </ConfigSet>
+    <ConfigSet id="3" title="当前">
+      <Input name="questAct 2Valley of the TitansMedallion" string="30% increased Charm Effect Duration&#10;&#9;+1 Charm Slot" />
+      <Input name="questAct 1FreythornKing In The Mists" boolean="true" />
+      <Input name="questAct 3Azak BogIgnagduk" boolean="true" />
+      <Input name="questInterlude 3Kriar VillageLythara" boolean="false" />
+      <Input name="questInterlude 2QimahSeven Pillars" string="None" />
+      <Input name="enemyLevel" number="82" />
+    </ConfigSet>
+  </Config>
+</PathOfBuilding2>

@@ -1,36 +1,20 @@
+import {
+  CharacterStatsSchema,
+  CombatDetailsSchema,
+  DefensePanelSchema,
+  WeaponSetSchema,
+} from "@poe2-copilot/contracts";
 import { z } from "zod";
 import type { CalcStatsResult, DiffItemResult, StatWeightsResult } from "./types.js";
 
 const nullableNumber = z.number().nullable();
 
-export const EnginePanelSchema = z.object({
+export const EnginePanelSchema = DefensePanelSchema.extend({
+  engineWarnings: z.array(z.string()).optional(),
   fullDps: nullableNumber,
-  ehp: nullableNumber,
-  maxHit: z.object({
-    phys: nullableNumber,
-    fire: nullableNumber,
-    cold: nullableNumber,
-    lightning: nullableNumber,
-    chaos: nullableNumber,
-  }),
-  resists: z.object({
-    fire: nullableNumber,
-    cold: nullableNumber,
-    lightning: nullableNumber,
-    chaos: nullableNumber,
-    maxFire: nullableNumber,
-    maxCold: nullableNumber,
-    maxLightning: nullableNumber,
-    maxChaos: nullableNumber,
-  }),
-  spirit: z.object({
-    used: z.number().int().nullable(),
-    max: z.number().int().nullable(),
-  }),
-  recovery: z.object({
-    lifePerSecond: nullableNumber,
-    esPerSecond: nullableNumber,
-  }),
+  characterStats: CharacterStatsSchema.optional(),
+  combatDetails: CombatDetailsSchema.optional(),
+  weaponSetUsed: WeaponSetSchema.optional(),
 });
 
 export const DiffItemResultSchema = z.object({
@@ -47,6 +31,7 @@ export const DiffItemResultSchema = z.object({
 });
 
 export const StatWeightsResultSchema = z.object({
+  engineWarnings: z.array(z.string()).optional(),
   baseline: z.object({
     fullDps: nullableNumber,
     ehp: nullableNumber,
@@ -62,6 +47,11 @@ export const StatWeightsResultSchema = z.object({
 });
 
 export const PingResultSchema = z.object({
+  version: z.string().nullable(),
+});
+
+export const WarmupResultSchema = z.object({
+  ready: z.boolean(),
   version: z.string().nullable(),
 });
 

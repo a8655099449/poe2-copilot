@@ -1,0 +1,24 @@
+{
+  "name": "@poe2-copilot/trade",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "官方市集合规客户端：集中式限流、国服/国际服 trade2 查询与 L0 网页直达降级",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@poe2-copilot/contracts": "workspace:*"
+  }
+}

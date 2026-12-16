@@ -1,3 +1,5 @@
+import { POE2_GAME_VERSION } from "@poe2-copilot/contracts";
+
 /** WeGame 天赋雪碧图图集解析与离线图片缓存（/tree/sprites/*.webp）。 */
 
 export interface SpriteRect {
@@ -36,7 +38,7 @@ export function parseSpriteAtlas(json: unknown): SpriteAtlas | null {
   if (root === null) return null;
   const atlas: Record<string, SpriteSheet> = {};
   for (const [key, value] of Object.entries(root)) {
-    const versioned = asRecord(asRecord(value)?.["0.5"]) ?? asRecord(value);
+    const versioned = asRecord(asRecord(value)?.[POE2_GAME_VERSION]) ?? asRecord(value);
     if (versioned === null) continue;
     const filename = readString(versioned.filename);
     if (filename === null) continue;

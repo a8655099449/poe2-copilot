@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build targetVersion="0_1" className="Warrior" level="50" mainSocketGroup="1" viewMode="TREE"/>
+  <Items activeItemSet="1" useSecondWeaponSet="false">
+    <Item id="1">
+Rarity: RARE
+Golden Test Mace
+Leaden Greathammer
+Quality: 20
+Implicits: 0
+100% increased Physical Damage
+    </Item>
+    <ItemSet id="1" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="1"/>
+    </ItemSet>
+  </Items>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" mainActiveSkill="1" includeInFullDPS="true">
+        <Gem nameSpec="Rolling Slam" enabled="true" level="15" quality="0"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Tree activeSpec="1">
+    <Spec treeVersion="0_5" classId="6" classInternalId="6" ascendClassId="0" nodes=""/>
+  </Tree>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1" title="Default">
+      <CustomModifierBlock title="Baseline" enabled="true">100% increased Attack Speed
++100 to maximum Life</CustomModifierBlock>
+      <CustomModifierBlock title="Disabled" enabled="false">+9999 to maximum Life</CustomModifierBlock>
+    </ConfigSet>
+  </Config>
+</PathOfBuilding2>

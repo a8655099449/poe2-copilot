@@ -87,4 +87,58 @@ powershell -ExecutionPolicy Bypass -File scripts/setup-pob2.ps1 -CheckOnly
 ```
 
 > M1.2 已交付：ToolResult 契约、国服剪贴板解析器（含换界石高危词缀标签）、PoB2 XML/分享码解析、本地 BuildStore、`@poe2-copilot/pob-bridge`（常驻 LuaJIT 子进程、按行 JSON-RPC、超时熔断、崩溃重启、运行时探测）、4 个 `sim_*` 精确模拟接口、`system_doctor`、`lua/headless_bridge.lua`、`scripts/setup-pob2.ps1`，CLI 11 个子命令与 11 个同源 MCP Tools。
-> 引擎未安装时 `system_status` 返回 `pobEngineReady: false`，`sim_*` 诚实返回 `ENGINE_UNAVAILABLE`（绝不编造数值）。daemon/web 与真实市集网络请求仍属后续阶段。
+> 引擎未安装时 `system_status` 返回 `pobEngineReady: false`，`sim_*` 诚实返回 `ENGINE_UNAVAILABLE`（绝不编造数值）。daemon/web 与市集只读功能的当前用法见下方增量章节。
+
+## PoB2、三服市集及 Electron（2026-12）
+
+### 本机引擎初始化与瘦身
+
+Windows 已有 LuaJIT/PoB2 时直接运行：
+
+```powershell
+node scripts/pack-engine.mjs --zip
+pnpm build
+node packages/cli/dist/index.js system doctor --json
+```
+
+首次安装使用 Visual Studio Developer Command Prompt（需 C++ 工具链、Git、网络）：
+
+```powershell
+node scripts/pack-engine.mjs --bootstrap --zip
+```
+
+脚本仅在缺少目录时拉取上游 PoB2/LuaJIT，缺少 LuaJIT 时从官方 LuaJIT 源码编译 Windows exe/dll；已有 vendor 不覆盖。保留无头计算必需 Lua、数据、树和许可证，剔除 GUI 纹理等，产出 `vendor/pob2-slim` 与约 7 MB 的压缩包 `vendor/pob2-slim.zip`（解压数据约 46 MiB，不能直接以压缩大小计算内存占用）。首次运行可用 `POE2_POB_DIR` 指向精简目录验证，不修改原始 vendor。词库来源及更新方式见 [third-party-notices](docs/third-party-notices.md)。
+
+### 只读市集配置
+
+默认国服；`realm=cn|intl|tw` 对应国服、国际服、台服市集。联赛名按所选区服准确输入；永久联赛默认显示“标准”/“Standard”/“標準”，不硬编码过期赛季。可选环境变量：`POE2_CN_POESESSID`、`POB2_POESESSID`、`POE2_TW_POESESSID`，不传 Lua、不进日志或浏览器。无有效 Cookie 时返回带 `?q=` JSON 的 L0 官方搜索链接；匿名 Weighted Sum 的基础复杂度已超过 45，故不发送超预算请求，认证请求上限 160。所有查询强制一口价 securable、遵守官方限流。台服繁中挂单若没有可靠简中/英文映射会显式跳过。
+
+汇率按本机明确输入的“每 1 神圣石兑换多少崇高/混沌石”折算；未知汇率不臆造：
+
+```powershell
+node packages/cli/dist/index.js trade rank --build build_020 --slot "Ring 1" --league "奥杜尔秘符" --realm cn --max-price 5 --exalted-per-divine <实际汇率> --chaos-per-divine <实际汇率> --json
+```
+
+也可设置 `POE2_EXALTED_PER_DIVINE` / `POE2_CHAOS_PER_DIVINE`。输出 `priceDiv`、每神圣石收益评分与抗性策略权重；手工交易。
+
+### Agent Skill 与桌面端
+
+```powershell
+pnpm build
+node packages/cli/dist/index.js setup --global --json
+pnpm --filter @poe2-copilot/desktop start
+pnpm pack:desktop
+```
+
+setup 将 Skill 同步到 ~/.agents、~/.claude、~/.codex、~/.gemini 下的 skills/poe2-copilot，原有目录先做时间戳备份。Electron 单实例支持 Alt+D 呼出或隐藏，用户角色保存在 Electron userData/builds 中，PoB 用户设置保存在 userData/pob 中。
+
+安装包位于 `apps/desktop/release/installers/`。桌面端启动时开放本机 MCP HTTP，默认地址为 `http://127.0.0.1:18889/mcp`。可在设置中查看实际地址、复制 stdio 配置或检查更新。构建和发布流程见 [Electron 桌面端文档](apps/desktop/README.md)。
+
+打包脚本会以独立临时数据运行打包程序自检，覆盖 Web、MCP 握手、PoB2 黄金构筑和 AI 活动上报。本地代码与守护服务还可通过以下命令验证。
+
+```powershell
+pnpm verify
+node scripts/verify-daemon.mjs
+```
+
+注意：WeGame 快照不保留全部战斗配置，官方当前技能估计与 PoB2 FullDPS 不是同一口径。转换及引擎不支持的词条均显式暴露，不能承诺任意版本的无损还原。

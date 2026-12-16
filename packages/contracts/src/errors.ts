@@ -5,6 +5,7 @@ import { z } from "zod";
  * 其余为 M1.1 落地时新增并已回写文档的工程错误码。
  */
 export const ERROR_CODES = [
+  "NINJA_HAR_INVALID",
   "BUILD_NOT_FOUND",
   "POB_PARSE_FAILED",
   "CLIPBOARD_NOT_POE2_ITEM",
@@ -24,6 +25,7 @@ export const ErrorCodeSchema = z.enum(ERROR_CODES);
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export const ErrorCode = {
+  NINJA_HAR_INVALID: "NINJA_HAR_INVALID",
   BUILD_NOT_FOUND: "BUILD_NOT_FOUND",
   POB_PARSE_FAILED: "POB_PARSE_FAILED",
   CLIPBOARD_NOT_POE2_ITEM: "CLIPBOARD_NOT_POE2_ITEM",
@@ -45,6 +47,12 @@ export interface ErrorCodeDefault {
 }
 
 export const ERROR_CATALOG: Readonly<Record<ErrorCode, ErrorCodeDefault>> = {
+  NINJA_HAR_INVALID: {
+    retryable: false,
+    description: "未找到可解析的忍者网榜单或角色响应",
+    suggestedNextAction:
+      "请在榜单或角色页面加载完成后重新导出含响应正文的 HAR，再调用 ninja_import_har。",
+  },
   BUILD_NOT_FOUND: {
     retryable: false,
     description: "指定的 buildId 不存在",

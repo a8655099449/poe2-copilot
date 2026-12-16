@@ -1,0 +1,620 @@
+{
+  "rules": [
+    [
+      "^Gain (\\d+(?:\\.\\d+)?)% of Damage as Extra Fire Damage$",
+      "获得相当于伤害 $1% 的额外火焰伤害"
+    ],
+    [
+      "^Gain (\\d+(?:\\.\\d+)?)% of Damage as Extra Cold Damage$",
+      "获得相当于伤害 $1% 的额外冰霜伤害"
+    ],
+    [
+      "^Gain (\\d+(?:\\.\\d+)?)% of Damage as Extra Lightning Damage$",
+      "获得相当于伤害 $1% 的额外闪电伤害"
+    ],
+    [
+      "^Gain (\\d+(?:\\.\\d+)?)% of Damage as Extra Chaos Damage$",
+      "获得相当于伤害 $1% 的额外混沌伤害"
+    ],
+    [
+      "^Gain (\\d+(?:\\.\\d+)?)% of Damage as Extra Physical Damage$",
+      "获得相当于伤害 $1% 的额外物理伤害"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% reduced Duration of Ignite, Shock and Chill on Enemies$",
+      "敌人身上的点燃、感电与冰缓持续时间缩短 $1%"
+    ],
+    [
+      "^Enemies take (\\d+(?:\\.\\d+)?)% increased Damage for each Elemental Ailment type affecting them$",
+      "敌人每受到一种元素异常状态影响，受到的伤害提高 $1%"
+    ],
+    [
+      "^Creates Ignited Ground for (\\d+) seconds when used, Igniting enemies as though dealing Fire damage equal to (\\d+)% of your maximum Life$",
+      "使用时制造持续 $1 秒的燃烧地面，按你最大生命的 $2% 火焰伤害点燃敌人"
+    ],
+    [
+      "^Possessed by Spirit Of The Wolf for (\\d+) seconds on use$",
+      "使用时被狼灵附体，持续 $1 秒"
+    ],
+    [
+      "^Create a Fragment of Divinity in your Presence every (\\d+) seconds$",
+      "每 $1 秒在你的在场范围内创造一个神性残片"
+    ],
+    [
+      "^Notable Passive Skills in Radius also grant (\\d+(?:\\.\\d+)?)% increased Critical Damage Bonus with Spears$",
+      "范围内的核心天赋同时提供 战矛暴击伤害加成提高 $1%"
+    ],
+    [
+      "^Notable Passive Skills in Radius also grant (\\d+(?:\\.\\d+)?)% increased Critical Damage Bonus for Attack Damage$",
+      "范围内的核心天赋同时提供 攻击暴击伤害加成提高 $1%"
+    ],
+    [
+      "^Notable Passive Skills in Radius also grant (\\d+(?:\\.\\d+)?)% increased Projectile Speed$",
+      "范围内的核心天赋同时提供 投射物速度提高 $1%"
+    ],
+    [
+      "^Notable Passive Skills in Radius also grant (\\d+(?:\\.\\d+)?)% increased Critical Hit Chance for Attacks$",
+      "范围内的核心天赋同时提供 攻击暴击率提高 $1%"
+    ],
+    [
+      "^Mark Skills have (\\d+(?:\\.\\d+)?)% increased Use Speed$",
+      "印记技能的使用速度提高 $1%"
+    ],
+    [
+      "^50% of your Base Life Regeneration is granted to Allies in your Presence$",
+      "你 50% 的基础生命再生同时作用于你身边的友军"
+    ],
+    [
+      "^Allies in your Presence deal (\\d+) to (\\d+) added Attack Cold Damage$",
+      "在场的友军附加 $1 - $2 攻击冰霜伤害"
+    ],
+    [
+      "^Minions have (\\d+(?:\\.\\d+)?)% increased Cooldown Recovery Rate for Command Skills$",
+      "召唤生物的指令技能冷却回复速度提高 $1%"
+    ],
+    [
+      "^Minions deal (\\d+(?:\\.\\d+)?)% increased Damage$",
+      "召唤生物的伤害提高 $1%"
+    ],
+    [
+      "^Recover (\\d+(?:\\.\\d+)?) Life when Used$",
+      "使用时恢复 $1 生命"
+    ],
+    [
+      "^Recover (\\d+(?:\\.\\d+)?) Mana when Used$",
+      "使用时恢复 $1 魔力"
+    ],
+    [
+      "^Gains (\\d+(?:\\.\\d+)?) Charges per Second$",
+      "每秒获得 $1 充能"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Charges$",
+      "充能次数提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% more Recovery if used while on Low Mana$",
+      "低魔力状态下使用时恢复效果总增 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Amount Recovered$",
+      "回复量提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Charm Charges gained$",
+      "咒符充能获取提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Flask Charges gained$",
+      "药剂充能获取提高 $1%"
+    ],
+    [
+      "^Every 5 Rage also grants (\\d+(?:\\.\\d+)?)% of Damage taken Recouped as Life$",
+      "每 5 点盛怒提供 $1% 所受伤害吸纳为生命"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% chance to gain an additional random Charge when you gain a Charge$",
+      "获得能量球时有 $1% 的几率额外获得 1 个随机能量球"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% Chance to gain a Charge when you kill an enemy$",
+      "击败敌人时有 $1% 的几率获得一个能量球"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Experience gain$",
+      "经验获取提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Rarity of Items found$",
+      "物品稀有度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?) Life Regeneration per second$",
+      "生命每秒再生 $1"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?) to (\\d+(?:\\.\\d+)?) Physical Thorns damage$",
+      "$1 - $2 物理荆棘伤害"
+    ],
+    [
+      "^\\+(\\d+(?:\\.\\d+)?)% of Armour also applies to Elemental Damage$",
+      "+$1% 的护甲同样作用于元素伤害"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% additional Physical Damage Reduction$",
+      "额外物理伤害减免 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Spirit$",
+      "精魂提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Energy Shield Recharge Rate$",
+      "能量护盾充能率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Evasion Rating$",
+      "闪避值提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Armour$",
+      "护甲提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Energy Shield$",
+      "能量护盾提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Armour, Evasion and Energy Shield$",
+      "护甲、闪避与能量护盾提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% chance to cause Bleeding on Hit$",
+      "击中时有 $1% 的几率造成流血"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Melee Strike Range with this weapon$",
+      "该武器的近战打击范围提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased effect of Socketed Augment Items$",
+      "镶嵌的增幅器物品效果提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Explicit Speed Modifier magnitudes$",
+      "外显速度词缀数值提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Skill Effect Duration$",
+      "技能效果持续时间提高 $1%"
+    ],
+    [
+      "^Gain (\\d+(?:\\.\\d+)?)% of Damage as Extra Damage of all Elements$",
+      "获得相当于伤害 $1% 的全元素额外伤害"
+    ],
+    [
+      "^\\+(\\d+(?:\\.\\d+)?)% to Critical Hit Chance$",
+      "+$1% 暴击率"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Critical Hit Chance$",
+      "暴击率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Critical Hit Chance for Attacks$",
+      "攻击暴击率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Critical Spell Damage Bonus$",
+      "法术暴击伤害加成提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Critical Damage Bonus$",
+      "暴击伤害加成提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Physical Damage$",
+      "物理伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Elemental Damage$",
+      "元素伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Projectile Damage$",
+      "投射物伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Projectile Speed$",
+      "投射物速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Cast Speed$",
+      "施法速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)% increased Attack Speed$",
+      "攻击速度提高 $1%"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Maximum Life$",
+      "$1 最大生命"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Maximum Mana$",
+      "$1 最大魔力"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Maximum Energy Shield$",
+      "$1 最大能量护盾"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Spirit$",
+      "$1 精魂"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Spirit$",
+      "精魂提高 $1%"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)%\\s+to Fire Resistance$",
+      "$1% 火焰抗性"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)%\\s+to Cold Resistance$",
+      "$1% 冰霜抗性"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)%\\s+to Lightning Resistance$",
+      "$1% 闪电抗性"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)%\\s+to Chaos Resistance$",
+      "$1% 混沌抗性"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)%\\s+to all Elemental Resistances$",
+      "$1% 所有元素抗性"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Strength$",
+      "$1 力量"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Dexterity$",
+      "$1 敏捷"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Intelligence$",
+      "$1 智力"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to all Attributes$",
+      "$1 全属性"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Movement Speed$",
+      "移动速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Attack Speed$",
+      "攻击速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Cast Speed$",
+      "施法速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Skill Speed$",
+      "技能速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Armour$",
+      "护甲提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Evasion Rating$",
+      "闪避值提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Energy Shield$",
+      "能量护盾提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Armour and Evasion$",
+      "护甲与闪避提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Armour and Energy Shield$",
+      "护甲与能量护盾提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Evasion and Energy Shield$",
+      "闪避与能量护盾提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Armour, Evasion and Energy Shield$",
+      "护甲、闪避与能量护盾提高 $1%"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Armour$",
+      "$1 护甲"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Evasion Rating$",
+      "$1 闪避值"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)\\s+to Accuracy Rating$",
+      "$1 命中值"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Energy Shield Recharge Rate$",
+      "能量护盾充能速率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Life Regeneration rate$",
+      "生命再生速率提高 $1%"
+    ],
+    [
+      "^Regenerate\\s+(\\d+(?:\\.\\d+)?)\\s+Life per second$",
+      "每秒再生 $1 生命"
+    ],
+    [
+      "^Regenerate\\s+(\\d+(?:\\.\\d+)?)%\\s+of Life per second$",
+      "每秒再生 $1% 生命"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Mana Regeneration Rate$",
+      "魔力再生速率提高 $1%"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Melee Skills$",
+      "所有近战技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Spell Skills$",
+      "所有法术技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Projectile Skills$",
+      "所有投射物技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Minion Skills$",
+      "所有召唤物技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Fire Skills$",
+      "所有火焰技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Cold Skills$",
+      "所有冰霜技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Lightning Skills$",
+      "所有闪电技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Chaos Skills$",
+      "所有混沌技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Physical Skills$",
+      "所有物理技能等级 $1"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Level of all Skills$",
+      "所有技能等级 $1"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Stun Threshold$",
+      "晕眩门槛提高 $1%"
+    ],
+    [
+      "^([+-]?\\d+)\\s+to Stun Threshold$",
+      "$1 晕眩门槛"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Block chance$",
+      "格挡几率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Rarity of Items found$",
+      "物品稀有度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Physical Damage$",
+      "物理伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Elemental Damage$",
+      "元素伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Elemental Damage with Attacks$",
+      "攻击元素伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Projectile Damage$",
+      "投射物伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Projectile Speed$",
+      "投射物速度提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Spell Damage$",
+      "法术伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Fire Damage$",
+      "火焰伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Cold Damage$",
+      "冰霜伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Lightning Damage$",
+      "闪电伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Chaos Damage$",
+      "混沌伤害提高 $1%"
+    ],
+    [
+      "^([+-]?\\d+(?:\\.\\d+)?)%\\s+to Critical Hit Chance$",
+      "$1% 暴击几率"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Critical Hit Chance(?:\\s+for Attacks)?$",
+      "暴击几率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Critical Damage Bonus$",
+      "暴击伤害加成提高 $1%"
+    ],
+    [
+      "^Gain\\s+(\\d+(?:\\.\\d+)?)%\\s+of Damage as Extra Fire Damage$",
+      "获得相当于伤害 $1% 的额外火焰伤害"
+    ],
+    [
+      "^Gain\\s+(\\d+(?:\\.\\d+)?)%\\s+of Damage as Extra Cold Damage$",
+      "获得相当于伤害 $1% 的额外冰霜伤害"
+    ],
+    [
+      "^Gain\\s+(\\d+(?:\\.\\d+)?)%\\s+of Damage as Extra Lightning Damage$",
+      "获得相当于伤害 $1% 的额外闪电伤害"
+    ],
+    [
+      "^Gain\\s+(\\d+(?:\\.\\d+)?)%\\s+of Damage as Extra Chaos Damage$",
+      "获得相当于伤害 $1% 的额外混沌伤害"
+    ],
+    [
+      "^Gain\\s+(\\d+(?:\\.\\d+)?)%\\s+of Damage as Extra Damage of all Elements$",
+      "获得相当于伤害 $1% 的额外全元素伤害"
+    ],
+    [
+      "^Adds\\s+(\\d+)\\s+to\\s+(\\d+)\\s+Physical Damage(?:\\s+to Attacks)?$",
+      "附加 $1 - $2 物理伤害"
+    ],
+    [
+      "^Adds\\s+(\\d+)\\s+to\\s+(\\d+)\\s+Fire Damage(?:\\s+to Attacks)?$",
+      "附加 $1 - $2 火焰伤害"
+    ],
+    [
+      "^Adds\\s+(\\d+)\\s+to\\s+(\\d+)\\s+Cold Damage(?:\\s+to Attacks)?$",
+      "附加 $1 - $2 冰霜伤害"
+    ],
+    [
+      "^Adds\\s+(\\d+)\\s+to\\s+(\\d+)\\s+Lightning Damage(?:\\s+to Attacks)?$",
+      "附加 $1 - $2 闪电伤害"
+    ],
+    [
+      "^Adds\\s+(\\d+)\\s+to\\s+(\\d+)\\s+Chaos Damage(?:\\s+to Attacks)?$",
+      "附加 $1 - $2 混沌伤害"
+    ],
+    [
+      "^Leeches\\s+(\\d+(?:\\.\\d+)?)%\\s+of Physical Damage as Life$",
+      "偷取物理伤害的 $1% 作为生命"
+    ],
+    [
+      "^Leeches\\s+(\\d+(?:\\.\\d+)?)%\\s+of Physical Damage as Mana$",
+      "偷取物理伤害的 $1% 作为魔力"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)\\s+Life gained on Kill$",
+      "击杀时获得 $1 生命"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)\\s+Mana gained on Kill$",
+      "击杀时获得 $1 魔力"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Experience gain$",
+      "经验获取提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+reduced Attribute Requirements$",
+      "属性需求降低 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Light Radius$",
+      "照亮范围提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Skill Effect Duration$",
+      "技能效果持续时间提高 $1%"
+    ],
+    [
+      "^Has\\s+(\\d+)\\s+Charm Slots?$",
+      "拥有 $1 个咒符栏位"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Charges gained$",
+      "充能获取提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+reduced Charges (?:used|per use)$",
+      "每次使用消耗充能降低 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Recovery rate$",
+      "回复速率提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+reduced Amount Recovered$",
+      "回复量降低 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Duration$",
+      "持续时间提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+reduced Duration of Ignite, Shock and Chill on Enemies$",
+      "敌人身上的点燃、感电与冰缓持续时间降低 $1%"
+    ],
+    [
+      "^Enemies take\\s+(\\d+(?:\\.\\d+)?)%\\s+increased Damage for each Elemental Ailment type among.*$",
+      "敌人每带有一种元素异常状态，受到的伤害提高 $1%"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+increased Damage for each type of Elemental Ailment on Enemy$",
+      "敌人身上每种元素异常状态使伤害提高 $1%"
+    ],
+    [
+      "^When you kill a Rare monster, you gain its Modifiers for\\s+(\\d+)\\s+seconds$",
+      "击败稀有怪物时获得其词缀，持续 $1 秒"
+    ],
+    [
+      "^Gain Deflection Rating equal to\\s+(\\d+(?:\\.\\d+)?)%\\s+of Evasion Rating$",
+      "获得相当于闪避值 $1% 的偏斜值"
+    ],
+    [
+      "^Grants\\s+(\\d+)\\s+additional Skill Slot$",
+      "额外获得 $1 个技能槽位"
+    ],
+    [
+      "^Grants Onslaught during effect$",
+      "药剂持续期间获得猛攻"
+    ],
+    [
+      "^Grants Skill:\\s+Level\\s+(\\d+)\\s+(.+)$",
+      "赋予技能：$1 级 $2"
+    ],
+    [
+      "^Grants Skill:\\s+(.+)$",
+      "赋予技能：$1"
+    ],
+    [
+      "^Limited to:\\s+(\\d+)$",
+      "仅限：$1"
+    ],
+    [
+      "^Ward:\\s+(\\d+)$",
+      "守护：$1"
+    ]
+  ]
+}

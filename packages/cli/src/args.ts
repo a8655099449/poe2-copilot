@@ -5,7 +5,16 @@ export interface ParsedArgs {
   flags: Record<string, FlagValue>;
 }
 
-const BOOLEAN_FLAGS = new Set(["json", "raw", "help", "version"]);
+const BOOLEAN_FLAGS = new Set([
+  "json",
+  "raw",
+  "help",
+  "version",
+  "global",
+  "full",
+  "clear",
+  "share",
+]);
 
 export class ArgParseError extends Error {}
 

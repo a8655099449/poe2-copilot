@@ -1,162 +1,243 @@
 import type { SkillGem, SkillGroup } from "@poe2-copilot/contracts";
-import { type MouseEvent, useState } from "react";
+import type { MouseEvent } from "react";
+import type { PackTarget } from "../lib/backpack.js";
+import { useLanguage } from "../lib/i18n.js";
+import { lookupGemIcon } from "../lib/poe2-cn-dict.js";
+import { type SkillGroupRow, skillGroupRows } from "../lib/skill-groups.js";
+import { GameIcon } from "./GameIcon.js";
 import { GemTooltip } from "./GemTooltip.js";
+import { ItemPopover, useItemPreview } from "./ItemPopover.js";
+import { useTradeItemMenu } from "./TradeItemMenu.js";
 
 interface SkillsListPanelProps {
   skills: SkillGroup[];
   mainSkill: string | null;
-}
-
-interface GemHover {
-  gem: SkillGem;
-  x: number;
-  y: number;
+  onSelect(target: PackTarget): void;
+  onRemove(group: number, gem: number): void;
 }
 
 const SUPPORT_CENTERS = ["49.05%", "58.90%", "68.75%", "78.60%", "88.49%"] as const;
 
 function gemLevel(gem: SkillGem): string {
-  if (gem.levelText !== null && gem.levelText !== undefined) return gem.levelText;
-  return gem.level !== null ? String(gem.level) : "?";
+  return gem.levelText ?? (gem.level !== null ? String(gem.level) : "?");
 }
 
-function GemCircle({
+function GemSlot({
   gem,
-  main,
-  onHover,
-  onLeave,
+  className,
+  onShow,
+  onHide,
+  onToggle,
+  onContextMenu,
 }: {
   gem: SkillGem;
-  main?: boolean;
-  onHover(gem: SkillGem, event: MouseEvent<HTMLElement>): void;
-  onLeave(): void;
+  className: string;
+  onShow(gem: SkillGem, anchor: HTMLElement): void;
+  onHide(): void;
+  onToggle(gem: SkillGem, anchor: HTMLElement): void;
+  onContextMenu(event: MouseEvent<HTMLButtonElement>): void;
 }) {
-  const icon = gem.gemSkillIcon ?? gem.icon ?? null;
+  const { game } = useLanguage();
+  const label = game.gem(gem.name);
   return (
     <button
       type="button"
-      onMouseEnter={(event) => onHover(gem, event)}
-      onMouseMove={(event) => onHover(gem, event)}
-      onMouseLeave={onLeave}
-      aria-label={gem.name}
-      className={`relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden rounded-full border bg-black/55 transition-transform hover:scale-110 ${
-        main ? "border-gold/75 shadow-[0_0_10px_rgba(200,168,107,0.45)]" : "border-slate-500/40"
-      } ${gem.enabled ? "" : "opacity-40"}`}
+      onMouseEnter={(event) => onShow(gem, event.currentTarget)}
+      onMouseLeave={onHide}
+      onFocus={(event) => onShow(gem, event.currentTarget)}
+      onBlur={onHide}
+      onClick={(event) => onToggle(gem, event.currentTarget)}
+      onContextMenu={onContextMenu}
+      aria-label={label}
+      className={`flex cursor-pointer items-center justify-center overflow-hidden border bg-black/60 text-gold hover:border-gold focus-visible:border-gold ${className} ${gem.enabled ? "" : "opacity-45"}`}
     >
-      {icon !== null ? (
-        <img src={icon} alt={gem.name} className="h-[88%] w-[88%] object-contain" loading="lazy" />
-      ) : (
-        <span className={`text-xs ${main ? "text-gold" : "text-slate-500"}`}>◆</span>
-      )}
+      <GameIcon
+        sources={[gem.gemSkillIcon, gem.icon, lookupGemIcon(gem.name)]}
+        alt=""
+        className="h-full w-full object-contain"
+        loading="lazy"
+        fallback={
+          <span aria-hidden="true" className="text-center text-[9px] leading-none font-semibold">
+            {Array.from(label).slice(0, 2).join("")}
+          </span>
+        }
+      />
     </button>
   );
 }
 
-export function SkillsListPanel({ skills, mainSkill }: SkillsListPanelProps) {
-  const [hover, setHover] = useState<GemHover | null>(null);
+export function SkillsListPanel({ skills, mainSkill, onSelect, onRemove }: SkillsListPanelProps) {
+  const { t, game } = useLanguage();
+  const preview = useItemPreview<SkillGem>();
+  const openMenu = useTradeItemMenu();
+  const gemActions = { onShow: preview.show, onHide: preview.hide, onToggle: preview.toggle };
+  const removeMenu = (group: number, index: number) => (event: MouseEvent<HTMLButtonElement>) => {
+    preview.dismiss();
+    openMenu(event, null, () => onRemove(group, index));
+  };
 
-  const showGem = (gem: SkillGem, event: MouseEvent<HTMLElement>): void => {
-    const tooltipW = 310;
-    const x =
-      event.clientX + 16 + tooltipW > window.innerWidth
-        ? Math.max(8, event.clientX - tooltipW - 12)
-        : event.clientX + 16;
-    const y = Math.max(8, Math.min(window.innerHeight - 320, event.clientY - 24));
-    setHover({ gem, x, y });
+  const { sections, primary: primaryRow, embeddedMainGemIndex } = skillGroupRows(skills, mainSkill);
+  const embeddedGem =
+    embeddedMainGemIndex !== null ? primaryRow?.group.gems[embeddedMainGemIndex] : undefined;
+  const selectedSkill =
+    embeddedGem?.name ?? primaryRow?.group.gems[primaryRow.primaryGemIndex]?.name ?? null;
+  const renderRow = (row: SkillGroupRow) => {
+    const { group, index: groupIndex, primaryGemIndex: primary } = row;
+    const main = group.gems[primary];
+    const supports = group.gems
+      .map((gem, index) => ({ gem, index }))
+      .filter(({ index }) => index !== primary);
+    const mainName = main ? game.gem(main.name) : t("空技能槽");
+    const isMainGroup = row === primaryRow;
+
+    return (
+      <div
+        data-main-skill={isMainGroup || undefined}
+        className={`poe-skill-row relative aspect-[1360/148] w-full overflow-hidden rounded border ${isMainGroup ? "border-gold/80 ring-1 ring-gold/25" : "border-gold-dim/35"} ${group.enabled ? "" : "opacity-55"}`}
+      >
+        <div className="pointer-events-none absolute left-[2.8%] top-1/2 w-[30%] -translate-y-1/2">
+          <div className="flex items-center gap-1">
+            <span className="truncate text-[11px] font-medium text-[#e8d9b5]">{mainName}</span>
+            {isMainGroup && (
+              <span className="shrink-0 rounded-sm bg-black/45 px-1 text-[9px] text-gold">
+                {t("主技能")}
+              </span>
+            )}
+          </div>
+          {main && (
+            <div className="truncate text-[9px] text-slate-400">
+              Lv.{gemLevel(main)}
+              {main.quality !== null && main.quality > 0 ? ` · ${main.quality}%` : ""}
+              {isMainGroup && embeddedGem ? ` · ${game.gem(embeddedGem.name)}` : ""}
+            </div>
+          )}
+        </div>
+        <div className="absolute top-1/2 left-[38.2%] aspect-square h-[62%] -translate-x-1/2 -translate-y-1/2">
+          {main ? (
+            <GemSlot
+              gem={main}
+              className="size-full rounded-full border-gold/75 p-px"
+              {...gemActions}
+              onContextMenu={removeMenu(groupIndex, primary)}
+            />
+          ) : (
+            <button
+              type="button"
+              className="size-full rounded-full text-gold hover:bg-gold/15"
+              aria-label={t("添加主动技能 · 第 {0} 组", groupIndex + 1)}
+              onClick={() => onSelect({ kind: "gem", group: groupIndex, support: false })}
+            >
+              +
+            </button>
+          )}
+        </div>
+        {SUPPORT_CENTERS.map((center, index) => {
+          const entry = supports[index];
+          return (
+            <div
+              key={center}
+              className="absolute top-1/2 aspect-square h-[58%] -translate-x-1/2 -translate-y-1/2"
+              style={{ left: center }}
+            >
+              {entry ? (
+                <GemSlot
+                  gem={entry.gem}
+                  className={`size-full rounded-full p-px ${
+                    isMainGroup && entry.index === embeddedMainGemIndex
+                      ? "border-gold/80 ring-1 ring-gold/35"
+                      : "border-slate-500/40"
+                  }`}
+                  {...gemActions}
+                  onContextMenu={removeMenu(groupIndex, entry.index)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="size-full rounded-full text-gold hover:bg-gold/15 disabled:opacity-40"
+                  aria-label={t("添加辅助宝石 · 第 {0} 组第 {1} 槽", groupIndex + 1, index + 1)}
+                  disabled={!main}
+                  onClick={() => onSelect({ kind: "gem", group: groupIndex, support: true })}
+                >
+                  +
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
-    <div className="wegame-msg-bg relative flex h-full flex-col">
-      <div className="wegame-msg-inner flex h-full flex-col">
-        <div className="mb-2.5 flex items-center justify-between border-b border-gold-dim/30 pb-2 text-xs font-semibold tracking-wider text-gold">
-          <span>
-            技能区
-            {mainSkill !== null && (
-              <span className="ml-2 text-[11px] font-normal text-slate-400">
-                主技能 <span className="text-gold">{mainSkill}</span>
-              </span>
-            )}
-          </span>
-          <span className="poe-chip">{skills.length} 组</span>
-        </div>
-
-        <div className="max-h-[530px] flex-1 space-y-2 overflow-y-auto pr-1">
-          {skills.length === 0 && (
-            <div className="py-12 text-center text-xs text-slate-500">未解析到技能组</div>
+    <section
+      className="poe-card-frame relative flex min-h-0 flex-col"
+      aria-labelledby="skills-heading"
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-gold-dim/35 px-2.5 pt-1 pb-1.5 text-xs font-semibold tracking-wider text-gold">
+        <h2 id="skills-heading">
+          {t("技能区")}
+          {selectedSkill !== null && (
+            <span className="ml-2 text-[11px] font-normal text-slate-400">
+              {" "}
+              {t("主技能")} <span className="text-gold">{game.gem(selectedSkill)}</span>
+            </span>
           )}
-          {skills.map((group, groupIndex) => {
-            const main = group.gems.find((gem) => !gem.support) ?? group.gems[0];
-            if (main === undefined) return null;
-            const supports = group.gems.filter((gem) => gem !== main).slice(0, 5);
-            const heroIcon = main.gemSkillIcon ?? main.icon ?? null;
-            return (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: 快照不保证技能组 label 唯一
-                key={`${group.label ?? "group"}-${groupIndex}`}
-                className={`wegame-skill-row relative aspect-[1360/148] w-full overflow-hidden rounded border border-gold-dim/35 ${
-                  group.enabled ? "" : "opacity-55"
-                }`}
-              >
-                <button
-                  type="button"
-                  onMouseEnter={(event) => showGem(main, event)}
-                  onMouseMove={(event) => showGem(main, event)}
-                  onMouseLeave={() => setHover(null)}
-                  aria-label={main.name}
-                  className="absolute left-[1.9%] top-[12.5%] flex aspect-square h-[75%] cursor-pointer items-center justify-center overflow-hidden rounded border border-gold/45 bg-black/60 hover:border-gold"
-                >
-                  {heroIcon !== null ? (
-                    <img
-                      src={heroIcon}
-                      alt={main.name}
-                      className="h-full w-full object-contain"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <span className="text-sm text-gold-dim">◆</span>
-                  )}
-                </button>
-
-                <div className="pointer-events-none absolute left-[11.2%] top-1/2 w-[21%] -translate-y-1/2">
-                  <div className="truncate text-[11px] font-medium text-[#e8d9b5]">{main.name}</div>
-                  <div className="truncate text-[9px] text-slate-400">
-                    Lv.{gemLevel(main)}
-                    {main.quality !== null && main.quality > 0 ? ` · ${main.quality}%` : ""}
-                  </div>
-                </div>
-
-                <div
-                  className="absolute top-1/2 aspect-square h-[62%] -translate-x-1/2 -translate-y-1/2"
-                  style={{ left: "38.2%" }}
-                >
-                  <GemCircle gem={main} main onHover={showGem} onLeave={() => setHover(null)} />
-                </div>
-
-                {supports.map((gem, index) => {
-                  const left = SUPPORT_CENTERS[index];
-                  if (left === undefined) return null;
-                  return (
-                    <div
-                      // biome-ignore lint/suspicious/noArrayIndexKey: 同名辅助宝石可重复出现
-                      key={`${gem.name}-${index}`}
-                      className="absolute top-1/2 aspect-square h-[58%] -translate-x-1/2 -translate-y-1/2"
-                      style={{ left }}
-                    >
-                      <GemCircle gem={gem} onHover={showGem} onLeave={() => setHover(null)} />
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-
-        {hover !== null && (
-          <div className="pointer-events-none fixed z-50" style={{ left: hover.x, top: hover.y }}>
-            <GemTooltip gem={hover.gem} />
-          </div>
-        )}
+        </h2>
+        <span className="text-[11px] text-[#b9aa8d]">
+          {sections.length} {t("组")}
+        </span>
+        <button
+          type="button"
+          className="poe-btn px-1.5! py-0.5!"
+          onClick={() => onSelect({ kind: "gem", group: skills.length, support: false })}
+        >
+          {t("新建技能组")}
+        </button>
       </div>
-    </div>
+
+      <div
+        className="min-h-0 max-h-72 space-y-2 overflow-y-auto px-2.5 pt-2 pb-1 lg:max-h-none"
+        onScroll={preview.hide}
+      >
+        {skills.length === 0 && (
+          <div className="py-12 text-center text-xs text-slate-500">{t("未解析到技能组")}</div>
+        )}
+        {sections.map(({ key, visible, alternatives }) => (
+          <div key={key} className="space-y-1">
+            {renderRow(visible)}
+            {alternatives.length > 0 && (
+              <details className="px-1 text-[10px] text-slate-400">
+                <summary className="w-fit cursor-pointer rounded-sm px-1 py-0.5 text-gold hover:bg-gold/10">
+                  {t("其他同名配置（{0}）", alternatives.length)}
+                </summary>
+                {alternatives.map((row) => (
+                  <div key={row.index} className="mt-1">
+                    {(row.group.slot || row.group.source) && (
+                      <p className="px-1 py-0.5">
+                        {row.group.slot
+                          ? game.slot(row.group.slot)
+                          : t(row.group.source?.startsWith("Tree:") ? "天赋授予" : "装备授予")}
+                      </p>
+                    )}
+                    {renderRow(row)}
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {preview.active !== null && (
+        <ItemPopover
+          anchor={preview.active.anchor}
+          pinned={preview.pinned}
+          label={t("技能宝石详情")}
+          dismiss={preview.dismiss}
+        >
+          <GemTooltip gem={preview.active.item} />
+        </ItemPopover>
+      )}
+    </section>
   );
 }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="100" className="Mercenary" ascendClassName="Gemling Legionnaire" mainSocketGroup="4" />
+  <Tree activeSpec="1">
+    <Spec treeVersion="0_4" nodes="101,202" />
+  </Tree>
+  <Skills activeSkillSet="2">
+    <Skill enabled="true" label="Legacy inactive set">
+      <Gem nameSpec="Ice Strike" level="20" quality="20" enabled="true" />
+    </Skill>
+    <SkillSet id="1">
+      <Skill enabled="true" label="Inactive set">
+        <Gem nameSpec="Infernal Cry" level="20" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="2">
+      <Skill enabled="true" label="Thorns">
+        <Gem nameSpec="" level="1" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" slot="Weapon 1" source="Item:1:Test Spear">
+        <Gem gemId="Metadata/Items/Gem/SkillGemPlayerDefaultSpearThrow" nameSpec="Spear Throw" level="20" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true">
+        <Gem gemId="Metadata/Items/Gems/SkillGemTwister" nameSpec="Twister" level="19" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="2">
+        <Gem gemId="Metadata/Items/Gems/SupportGemGambleshot" nameSpec="Gambleshot" level="1" quality="0" enabled="true" />
+        <Gem gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" nameSpec="Whirling Slash" level="1" quality="20" enabled="true" />
+        <Gem gemId="Metadata/Items/Gems/SkillGemTwister" nameSpec="Twister" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" slot="Weapon 1 Swap" source="Item:2:Second Test Spear">
+        <Gem gemId="Metadata/Items/Gem/SkillGemPlayerDefaultSpearThrow" nameSpec="Spear Throw" level="1" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+  </Skills>
+</PathOfBuilding2>

@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { DangerSeveritySchema, SpiritSummarySchema, WaystoneDangerTagSchema } from "./models.js";
+import {
+  DangerSeveritySchema,
+  GearSlotSchema,
+  ParsedItemSchema,
+  SkillGroupSchema,
+  SpiritSummarySchema,
+  TreeJewelSchema,
+  WaystoneDangerTagSchema,
+  WeaponSetSchema,
+} from "./models.js";
 
 // ---------------------------------------------------------------------------
 // 共享面板模型（严格由 PoB2 引擎产出，source: pob_engine）
@@ -30,12 +39,26 @@ export const ResistsSchema = z.object({
   maxCold: z.number().nullable(),
   maxLightning: z.number().nullable(),
   maxChaos: z.number().nullable(),
+  overcap: z
+    .object({
+      fire: z.number().nullable(),
+      cold: z.number().nullable(),
+      lightning: z.number().nullable(),
+      chaos: z.number().nullable(),
+    })
+    .optional(),
 });
 export type Resists = z.infer<typeof ResistsSchema>;
 
 export const RecoverySchema = z.object({
   lifePerSecond: z.number().nullable(),
   esPerSecond: z.number().nullable(),
+  lifeLeechPerSecond: z.number().nullable().optional(),
+  esLeechPerSecond: z.number().nullable().optional(),
+  lifeOnHit: z.number().nullable().optional(),
+  esOnHit: z.number().nullable().optional(),
+  esRechargePerSecond: z.number().nullable().optional(),
+  esRechargeDelay: z.number().nullable().optional(),
 });
 export type Recovery = z.infer<typeof RecoverySchema>;
 
@@ -49,6 +72,119 @@ export const DefensePanelSchema = z.object({
 });
 export type DefensePanel = z.infer<typeof DefensePanelSchema>;
 
+const stat = z.number().nullable();
+export const CharacterStatsSchema = z.object({
+  strength: stat,
+  dexterity: stat,
+  intelligence: stat,
+  movementSpeed: stat,
+  life: stat,
+  energyShield: stat,
+  mana: stat,
+  armour: stat,
+  physicalDamageReduction: stat,
+  evasionRating: stat,
+  evasionChance: stat,
+  blockChance: stat,
+  maxPowerCharges: stat,
+  maxFrenzyCharges: stat,
+  maxEnduranceCharges: stat,
+});
+export type CharacterStats = z.infer<typeof CharacterStatsSchema>;
+
+export const DAMAGE_TYPES = ["physical", "fire", "cold", "lightning", "chaos"] as const;
+export const DamageTypeSchema = z.enum(DAMAGE_TYPES);
+export type DamageType = z.infer<typeof DamageTypeSchema>;
+
+export const DamageTypeBreakdownSchema = z.object({
+  type: DamageTypeSchema,
+  averageHit: z.number(),
+  sharePct: z.number(),
+});
+export type DamageTypeBreakdown = z.infer<typeof DamageTypeBreakdownSchema>;
+
+export const DamageScalingBreakdownSchema = z.object({
+  rate: z.number().nullable(),
+  rateType: z.enum(["hit", "attack", "cast", "trigger", "trap", "mine", "totem"]).nullable(),
+  critMultiplier: z.number().nullable(),
+  critEffect: z.number().nullable(),
+  dominantType: DamageTypeSchema.nullable(),
+  increasedPct: z.number().nullable(),
+  moreMultiplier: z.number().nullable(),
+  enemyResistPct: z.number().nullable(),
+  penetrationPct: z.number().nullable(),
+  skillTags: z.array(z.string().min(1)),
+});
+export type DamageScalingBreakdown = z.infer<typeof DamageScalingBreakdownSchema>;
+
+export const DamageBreakdownSchema = z.object({
+  hitDps: z.number(),
+  dotDps: z.number(),
+  hitSharePct: z.number(),
+  dotSharePct: z.number(),
+  types: z.array(DamageTypeBreakdownSchema),
+  scaling: DamageScalingBreakdownSchema,
+});
+export type DamageBreakdown = z.infer<typeof DamageBreakdownSchema>;
+
+export const SkillBreakdownEntrySchema = z.object({
+  name: z.string().min(1),
+  dps: z.number(),
+  hitDps: z.number(),
+  dotDps: z.number(),
+  sharePct: z.number(),
+  rate: z.number().nullable(),
+  critChance: z.number().nullable(),
+  triggeredBy: z.string().min(1).nullable(),
+  isMain: z.boolean(),
+  includedInFullDps: z.boolean(),
+  isMinion: z.boolean(),
+  weaponSet: WeaponSetSchema.nullable(),
+  dominantType: DamageTypeSchema.nullable(),
+});
+export type SkillBreakdownEntry = z.infer<typeof SkillBreakdownEntrySchema>;
+
+const AilmentDamageSchema = z.object({ dps: stat, damagePerApplication: stat });
+export const CombatDetailsSchema = z.object({
+  dps: stat,
+  dpsScope: z.enum(["full", "main_skill"]).nullable(),
+  mainSkill: z.string().min(1).nullable(),
+  averageHit: stat,
+  averageHitByWeapon: z.object({ mainHand: z.number(), offHand: z.number() }).optional(),
+  hitChance: stat,
+  effectiveCritChance: stat,
+  /** 主技能的异常伤害。综合 DPS 中实际计入的贡献见 contributions。 */
+  ailments: z.object({
+    ignite: AilmentDamageSchema,
+    bleed: AilmentDamageSchema,
+    poison: AilmentDamageSchema,
+  }),
+  contributions: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        part: z.string().min(1).optional(),
+        dps: z.number(),
+      }),
+    )
+    .max(20),
+  contributionCount: z.number().int().nonnegative(),
+  damageBreakdown: DamageBreakdownSchema.optional(),
+  skillBreakdown: z.array(SkillBreakdownEntrySchema).max(20).optional(),
+  skillBreakdownCount: z.number().int().nonnegative().optional(),
+  mana: z.object({
+    costPerUse: stat,
+    percentCostPerUse: stat,
+    sustainedCost: stat,
+    percentSustainedCost: stat,
+    regenPerSecond: stat,
+    leechPerSecond: stat,
+    onHitPerSecond: stat,
+    estimatedNetPerSecond: stat,
+  }),
+});
+export type CombatDetails = z.infer<typeof CombatDetailsSchema>;
+
 // ---------------------------------------------------------------------------
 // sim_calc_stats
 // ---------------------------------------------------------------------------
@@ -56,6 +192,13 @@ export const SimCalcStatsInputSchema = z.object({
   buildId: z.string().min(1),
   preset: SimPresetSchema.default("mapping"),
   mapMods: z.array(z.string().min(1)).max(50).optional(),
+  /** 完整的临时天赋节点集合；空数组表示清空已分配节点。 */
+  nodesOverride: z.array(z.number().int().positive().safe()).optional(),
+  /** 完整的临时装备与珠宝列表；空数组表示清空对应插槽。 */
+  gearOverride: z.array(GearSlotSchema).optional(),
+  jewelsOverride: z.array(TreeJewelSchema).optional(),
+  skillsOverride: z.array(SkillGroupSchema).optional(),
+  weaponSetOverride: WeaponSetSchema.optional(),
 });
 export type SimCalcStatsInput = z.infer<typeof SimCalcStatsInputSchema>;
 
@@ -64,6 +207,11 @@ export const SimCalcStatsOutputSchema = z
     buildId: z.string().min(1),
     preset: SimPresetSchema,
     fullDps: z.number().nullable(),
+    characterStats: CharacterStatsSchema.optional(),
+    combatDetails: CombatDetailsSchema.optional(),
+    /** PoB2 主技能实际采用的武器组，可能受技能的武器限制影响。 */
+    weaponSetUsed: WeaponSetSchema.optional(),
+    engineWarnings: z.array(z.string()).optional(),
   })
   .merge(DefensePanelSchema);
 export type SimCalcStatsOutput = z.infer<typeof SimCalcStatsOutputSchema>;
@@ -124,6 +272,7 @@ export type SimStatWeightsInput = z.infer<typeof SimStatWeightsInputSchema>;
 export const SimStatWeightsOutputSchema = z.object({
   buildId: z.string().min(1),
   metric: SimMetricSchema,
+  engineWarnings: z.array(z.string()).optional(),
   baseline: z.object({
     fullDps: z.number().nullable(),
     ehp: z.number().nullable(),
@@ -150,7 +299,10 @@ export type AttributeShortfall = z.infer<typeof AttributeShortfallSchema>;
 export const SimDiffItemInputSchema = z.object({
   buildId: z.string().min(1),
   slot: z.string().min(1),
-  itemText: z.string().min(1),
+  /** PoB2 英文物品文本；传国服剪贴板原文时由 core 自动翻译。 */
+  itemText: z.string().min(1).optional(),
+  /** 已解析的国服剪贴板物品；与 itemText 二选一，优先使用。 */
+  item: ParsedItemSchema.optional(),
   preset: SimPresetSchema.default("mapping"),
 });
 export type SimDiffItemInput = z.infer<typeof SimDiffItemInputSchema>;
@@ -163,6 +315,7 @@ export const ResistDeltaSchema = z.object({
 });
 
 export const SimDiffItemOutputSchema = z.object({
+  engineWarnings: z.array(z.string()).optional(),
   buildId: z.string().min(1),
   slot: z.string().min(1),
   preset: SimPresetSchema,

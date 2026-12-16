@@ -1,0 +1,58 @@
+{
+  "log": {
+    "entries": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://poe.ninja/api/protected/poe2/builds/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/search?class=Master+at+Arms&overview=fixture"
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "encoding": "base64",
+            "text": "CrEDCAoSGQoGc2tpbGxzEgNnZW0aBAgBEAcaBAgCEAYyLwoDZ2VtEihhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYiAKBG5hbWVoAjoKRXhhbXBsZU9uZToKRXhhbXBsZVR3b2IfCgdhY2NvdW50aAI6CEZpeHR1cmVBOghGaXh0dXJlQmINCgVjbGFzc2gCMgISEmINCgVsZXZlbGgCMgJaWWIOCgRsaWZlaAIyBNAP7Q5iFQoMZW5lcmd5c2hpZWxkaAIyAwCsAmIWCgZza2lsbHNoAkoFCgMBAgFKAwoBAWIZCgtrZXlwYXNzaXZlc2gCSgQKAiFbSgIKAGIUCglkcHMudG90YWxoAjoDMTZrOgBiFgoIZWhwX19zdHJoAjoDMzZrOgMzMmtiEQoJZHBzLnNraWxsaAIyAgFHYhQKDGRwcy5waHlzaWNhbGgCMgJMAGIQCghkcHMuZmlyZWgCMgITAGIVCg1kcHMubGlnaHRuaW5naAIyAgUAYhAKCGRwcy5jb2xkaAIyAgAAYhEKCWRwcy5jaGFvc2gCMgIAANAFAQ=="
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://poe.ninja/poe2/api/builds/dictionary/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "encoding": "base64",
+            "text": "CioKA2dlbRIHVW5rbm93bhIMRWFydGhzaGF0dGVyEgxGb3JnZSBIYW1tZXI="
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://poe.ninja/api/protected/characters/poe2/builds/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/character"
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "encoding": "base64",
+            "text": "eyJhY2NvdW50IjoiRml4dHVyZUEiLCJuYW1lIjoiRXhhbXBsZU9uZSIsInBhdGhPZkJ1aWxkaW5nRXhwb3J0IjoiZUp5ekNVZ3N5ZkJQY3lyTnpFbkp6RXUzc3dHekZISlN5MUp6YkpVc0RaUVVrbk1TaTR2OUVuTlRiWlZjU2xOek1vdExsQlFTaTVOVDgxS2NFVEstaWNVbHFVVUtpU1VLamtXNXhVcjZkamJCMlprNU9jWDZkamFlSmFtNUlEcWtLRFZWMzg1R0g4MUNBRlBnTEdvIn0="
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://poe.ninja/api/protected/characters/poe2/builds/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/character"
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "encoding": "base64",
+            "text": "eyJhY2NvdW50IjoiRml4dHVyZUIiLCJuYW1lIjoiRXhhbXBsZVR3byIsInBhdGhPZkJ1aWxkaW5nRXhwb3J0IjoiZUp5ekNVZ3N5ZkJQY3lyTnpFbkp6RXUzc3dHekZISlN5MUp6YkpVc0RaUVVrbk1TaTR2OUVuTlRiWlZjU2xOek1vdExsQlFTaTVOVDgxS2NFVEstaWNVbHFVVUtpU1VLamtXNXhVcjZkamJCMlprNU9jWDZkamFlSmFtNUlEcWtLRFZWMzg1R0g4MUNBRlBnTEdvIn0="
+          }
+        }
+      }
+    ]
+  }
+}
