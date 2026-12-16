@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@poe2-copilot/contracts": "workspace:*",
+    "@poe2-copilot/contracts": "0.1.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-markdown": "10.1.0"

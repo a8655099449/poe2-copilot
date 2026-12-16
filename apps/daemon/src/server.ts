@@ -17,7 +17,7 @@ import {
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { EventHub, makeEvent } from "./events.js";
-import { invalidInput, isLoopbackOrigin, jsonResponse } from "./http.js";
+import { invalidInput, isAllowedOrigin, jsonResponse } from "./http.js";
 import { McpSessions } from "./mcp-sessions.js";
 import { registerAgentActivityRoutes } from "./routes/agent-activity.js";
 import { registerBuildRoutes } from "./routes/builds.js";
@@ -41,6 +41,8 @@ export interface DaemonOptions {
   /** 与 core 共用同一个剪贴板实现；缺省 WindowsClipboardProvider。 */
   clipboard?: ClipboardProvider;
   port?: number;
+  host?: string;
+  allowProxiedOrigin?: boolean;
   fallbackToRandomPort?: boolean;
   /** null 表示禁用静态托管（测试用）；undefined 时自动探测 apps/web/dist。 */
   webDistDir?: string | null;
@@ -119,7 +121,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     ...(desktopUpdate && checkUpdate ? { desktopVersion: desktopUpdate.version, checkUpdate } : {}),
   });
   registerMcpRoutes(app, sessions, hub, service);
-  registerAgentActivityRoutes(app, activity);
+  registerAgentActivityRoutes(app, activity, options.allowProxiedOrigin ?? false);
   registerBuildRoutes(app, { service, hub });
   registerClipboardRoutes(app, { service, hub, watcher });
   registerSimRoutes(app, { service });
@@ -157,7 +159,16 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       socket.destroy();
       return;
     }
-    if (pathname !== "/ws" || !isLoopbackOrigin(req.headers.origin)) {
+    const rawForwarded = req.headers["x-forwarded-host"];
+    const forwardedHost = Array.isArray(rawForwarded) ? rawForwarded[0] : rawForwarded;
+    if (
+      pathname !== "/ws" ||
+      !isAllowedOrigin(req.headers.origin, {
+        allowProxied: options.allowProxiedOrigin ?? false,
+        host: req.headers.host,
+        forwardedHost,
+      })
+    ) {
       socket.destroy();
       return;
     }
@@ -175,6 +186,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       : null;
   heartbeatTimer?.unref();
 
+  const listenHost = options.host?.trim() || LOOPBACK_HOST;
   const listen = (port: number): Promise<void> =>
     new Promise((resolveListen, rejectListen) => {
       const onListening = (): void => {
@@ -187,7 +199,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       };
       server.once("error", onError);
       server.once("listening", onListening);
-      server.listen(port, LOOPBACK_HOST);
+      server.listen(port, listenHost);
     });
   const runtimeFile =
     options.runtimeFile === undefined ? defaultRuntimeFile() : options.runtimeFile;
@@ -212,7 +224,8 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     }
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("无法获取本地监听端口");
-    url = `http://${LOOPBACK_HOST}:${address.port}`;
+    const urlHost = listenHost === "0.0.0.0" ? LOOPBACK_HOST : listenHost;
+    url = `http://${urlHost}:${address.port}`;
     runtime = {
       url,
       port: address.port,

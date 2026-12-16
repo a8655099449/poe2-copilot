@@ -9,7 +9,7 @@ import { DEFAULT_DAEMON_PORT, startDaemon } from "./server.js";
 const USAGE = `poe2-daemon — PoE2 Copilot 本地守护服务（仅绑定 127.0.0.1，绝不暴露公网）
 
 用法：
-  poe2-daemon [--port <18888>] [--web-dist <apps/web/dist>]
+  poe2-daemon [--port <18888>] [--host <127.0.0.1>] [--web-dist <apps/web/dist>] [--cloud-web]
 
 环境变量：
   POE2_DAEMON_PORT   覆盖默认端口 18888
@@ -17,7 +17,9 @@ const USAGE = `poe2-daemon — PoE2 Copilot 本地守护服务（仅绑定 127.0
 
 interface CliOptions {
   port: number;
+  host: string | undefined;
   webDistDir: string | undefined;
+  cloudWeb: boolean;
   help: boolean;
 }
 
@@ -31,7 +33,9 @@ function readFlagValue(argv: string[], index: number, flag: string): string {
 
 function parseArgs(argv: readonly string[]): CliOptions {
   let port: number | undefined;
+  let host: string | undefined;
   let webDistDir: string | undefined;
+  let cloudWeb = false;
   let help = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
@@ -39,11 +43,17 @@ function parseArgs(argv: readonly string[]): CliOptions {
       help = true;
       continue;
     }
-    if (arg === "--port" || arg === "--web-dist") {
+    if (arg === "--cloud-web") {
+      cloudWeb = true;
+      continue;
+    }
+    if (arg === "--port" || arg === "--host" || arg === "--web-dist") {
       const value = readFlagValue([...argv], i, arg);
       i += 1;
       if (arg === "--port") {
         port = Number(value);
+      } else if (arg === "--host") {
+        host = value;
       } else {
         webDistDir = resolve(value);
       }
@@ -51,6 +61,10 @@ function parseArgs(argv: readonly string[]): CliOptions {
     }
     if (arg.startsWith("--port=")) {
       port = Number(arg.slice("--port=".length));
+      continue;
+    }
+    if (arg.startsWith("--host=")) {
+      host = arg.slice("--host=".length);
       continue;
     }
     if (arg.startsWith("--web-dist=")) {
@@ -64,7 +78,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
   if (!Number.isInteger(resolvedPort) || resolvedPort < 1 || resolvedPort > 65_535) {
     throw new Error(`端口非法：${resolvedPort}（需为 1~65535 的整数）`);
   }
-  return { port: resolvedPort, webDistDir, help };
+  return { port: resolvedPort, host, webDistDir, cloudWeb, help };
 }
 
 const DesktopManifestSchema = z.object({
@@ -101,12 +115,19 @@ async function main(): Promise<void> {
   const desktopUpdate = await readDesktopUpdateSource();
   const daemon = await startDaemon({
     port: options.port,
+    ...(options.host !== undefined ? { host: options.host } : {}),
+    ...(options.cloudWeb ? { allowProxiedOrigin: true } : {}),
     ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     ...(desktopUpdate ? { desktopUpdate } : {}),
   });
-  console.log("PoE2 Copilot Daemon 已启动（仅本机回环可访问）");
-  console.log(`  REST  http://127.0.0.1:${daemon.port}/api/v1/system/status`);
-  console.log(`  WS    ws://127.0.0.1:${daemon.port}/ws`);
+  const listenDisplay = options.host?.trim() || "127.0.0.1";
+  console.log(
+    options.cloudWeb
+      ? `PoE2 Copilot Daemon 已启动（云端同源代理模式 · ${listenDisplay}）`
+      : "PoE2 Copilot Daemon 已启动（仅本机回环可访问）",
+  );
+  console.log(`  REST  http://${listenDisplay}:${daemon.port}/api/v1/system/status`);
+  console.log(`  WS    ws://${listenDisplay}:${daemon.port}/ws`);
   console.log(
     options.webDistDir === undefined
       ? "  静态  自动探测 apps/web/dist（未构建时仅提供 API）"

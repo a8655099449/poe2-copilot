@@ -16,8 +16,8 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@poe2-copilot/contracts": "workspace:*",
-    "@poe2-copilot/core": "workspace:*",
+    "@poe2-copilot/contracts": "0.1.0",
+    "@poe2-copilot/core": "0.1.0",
     "zod": "^3.25.76"
   }
 }

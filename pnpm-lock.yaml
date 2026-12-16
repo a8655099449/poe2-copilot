@@ -27,10 +27,10 @@ importers:
         specifier: ^1.19.9
         version: 1.19.19(hono@4.13.24)
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../../packages/contracts
       '@poe2-copilot/core':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../../packages/core
       hono:
         specifier: ^4.10.7
@@ -71,7 +71,7 @@ importers:
   apps/web:
     dependencies:
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../../packages/contracts
       react:
         specifier: ^19.1.1
@@ -108,10 +108,10 @@ importers:
   packages/cli:
     dependencies:
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../contracts
       '@poe2-copilot/core':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../core
       zod:
         specifier: ^3.25.76
@@ -126,13 +126,13 @@ importers:
   packages/core:
     dependencies:
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../contracts
       '@poe2-copilot/pob-bridge':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../pob-bridge
       '@poe2-copilot/trade':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../trade
       fast-xml-parser:
         specifier: ^4.5.3
@@ -147,10 +147,10 @@ importers:
         specifier: ^1.24.0
         version: 1.32.2(zod@3.25.76)
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../contracts
       '@poe2-copilot/core':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../core
       zod:
         specifier: ^3.25.76
@@ -159,7 +159,7 @@ importers:
   packages/pob-bridge:
     dependencies:
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../contracts
       zod:
         specifier: ^3.25.76
@@ -168,7 +168,7 @@ importers:
   packages/trade:
     dependencies:
       '@poe2-copilot/contracts':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../contracts
 
 packages:

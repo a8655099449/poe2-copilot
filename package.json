@@ -5,12 +5,23 @@
   "type": "module",
   "description": "Path of Exile 2 确定性计算、构筑分析与合规市集雷达底座（Agent-First：开放 MCP / CLI / HTTP 接口给 AGY & Codex，不内置大模型）",
   "packageManager": "pnpm@10.33.3",
+  "workspaces": [
+    "packages/contracts",
+    "packages/pob-bridge",
+    "packages/trade",
+    "packages/core",
+    "packages/cli",
+    "packages/mcp-server",
+    "apps/daemon",
+    "apps/web"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "pnpm -r --if-present build",
-    "dev": "pnpm --parallel --filter @poe2-copilot/daemon --filter @poe2-copilot/web dev",
+    "build": "node scripts/build-all.mjs",
+    "dev": "node scripts/dev-cloud.mjs",
+    "start": "node scripts/dev-cloud.mjs --prod",
     "dev:daemon": "pnpm --filter @poe2-copilot/daemon dev",
     "dev:web": "pnpm --filter @poe2-copilot/web dev",
     "dev:desktop": "node scripts/dev-desktop.mjs",

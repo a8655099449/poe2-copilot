@@ -15,6 +15,31 @@ export function isLoopbackOrigin(origin?: string): boolean {
   }
 }
 
+export function isAllowedOrigin(
+  origin: string | undefined,
+  options: {
+    allowProxied?: boolean | undefined;
+    host?: string | undefined;
+    forwardedHost?: string | undefined;
+  } = {},
+): boolean {
+  if (isLoopbackOrigin(origin)) return true;
+  if (!options.allowProxied || origin === undefined) return false;
+  try {
+    const url = new URL(origin);
+    if (url.origin !== origin || (url.protocol !== "https:" && url.protocol !== "http:")) {
+      return false;
+    }
+    const candidates = [options.forwardedHost, options.host]
+      .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+      .flatMap((value) => value.split(","))
+      .map((value) => value.trim().toLowerCase());
+    return candidates.includes(url.host.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

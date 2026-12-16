@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { BuildImportOutput, ClipboardParseTextOutput } from "@poe2-copilot/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
+import { isAllowedOrigin } from "../src/http.js";
 import {
   apiPost,
   connectWs,
@@ -62,5 +63,29 @@ describe("daemon WebSocket", () => {
     const data = event.payload as { item: { kind: string }; rawLength: number };
     expect(data.item.kind).toBe("waystone");
     expect(data.rawLength).toBe(rawText.length);
+  });
+
+  it("云端代理模式下仅放行与 Host/Forwarded-Host 同源的 HTTPS 来源，本地默认拒绝非回环来源", () => {
+    expect(isAllowedOrigin("http://127.0.0.1:5173")).toBe(true);
+    expect(isAllowedOrigin("https://preview.run.app")).toBe(false);
+    expect(
+      isAllowedOrigin("https://preview.run.app", {
+        allowProxied: true,
+        host: "preview.run.app",
+      }),
+    ).toBe(true);
+    expect(
+      isAllowedOrigin("https://preview.run.app", {
+        allowProxied: true,
+        host: "127.0.0.1:18888",
+        forwardedHost: "preview.run.app",
+      }),
+    ).toBe(true);
+    expect(
+      isAllowedOrigin("https://evil.example.com", {
+        allowProxied: true,
+        host: "preview.run.app",
+      }),
+    ).toBe(false);
   });
 });
