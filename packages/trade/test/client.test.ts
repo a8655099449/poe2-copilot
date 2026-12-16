@@ -2,7 +2,13 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { TradeQuery } from "@poe2-copilot/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { TradeClient, TradeRateLimitedError, TradeUnauthorizedError } from "../src/index.js";
+import {
+  maskPoeSessionId,
+  normalizePoeSessionId,
+  TradeClient,
+  TradeRateLimitedError,
+  TradeUnauthorizedError,
+} from "../src/index.js";
 
 const QUERY: TradeQuery = {
   status: { option: "securable" },
@@ -160,5 +166,13 @@ describe("TradeClient（本地 Mock HTTP Server，离线）", () => {
     const fetchRequests = requests.filter((entry) => entry.url.startsWith("/fetch/"));
     expect(fetchRequests).toHaveLength(2);
     expect(fetchRequests[0]?.url.split("?")[1]).toBe("query=q1");
+  });
+
+  it("normalizePoeSessionId 与 maskPoeSessionId 兼容裸值与整段 Cookie，绝不回显全文", () => {
+    expect(normalizePoeSessionId(" abc123def456 ")).toBe("abc123def456");
+    expect(normalizePoeSessionId("foo=1; POESESSID=my_secret_9876; bar=2")).toBe("my_secret_9876");
+    expect(normalizePoeSessionId("bad value with space")).toBeNull();
+    expect(maskPoeSessionId("abc123def456")).toBe("ab****f456");
+    expect(maskPoeSessionId("short")).toBe("****");
   });
 });

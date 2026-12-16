@@ -669,7 +669,9 @@ export function App() {
                         officialSpirit={
                           viewData.officialPanel?.spirit ?? viewData.spirit?.max ?? null
                         }
-                        ascendancy={translateClass(selectedBuild.ascendancy)}
+                        ascendancy={translateClass(
+                          selectedBuild.ascendancy?.trim() || selectedBuild.className,
+                        )}
                         onDismissPreview={() => setTreePreview(null)}
                         pobEngineReady={daemon.status?.pobEngineReady ?? false}
                         preview={

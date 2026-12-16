@@ -18,6 +18,7 @@ import {
   SimCalcStatsInputSchema,
   SimDiagnoseDefenseInputSchema,
   SimDiffItemInputSchema,
+  SimDiffTreeInputSchema,
   SimStatWeightsInputSchema,
   SystemDoctorInputSchema,
   SystemStatusInputSchema,
@@ -50,6 +51,7 @@ export type ToolName =
   | "sim_diagnose_defense"
   | "sim_stat_weights"
   | "sim_diff_item"
+  | "sim_diff_tree"
   | "item_share"
   | "trade_item_link"
   | "trade_build_weighted_query"
@@ -77,6 +79,7 @@ export const TOOL_NAMES: readonly ToolName[] = [
   "sim_diagnose_defense",
   "sim_stat_weights",
   "sim_diff_item",
+  "sim_diff_tree",
   "item_share",
   "trade_item_link",
   "trade_build_weighted_query",
@@ -313,6 +316,17 @@ export function createToolDefinitions(
       handler: async (args) => {
         const parsed = parseArgs(SimDiffItemInputSchema, args);
         return parsed.ok ? local().simDiffItem(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "sim_diff_tree",
+      title: "模拟点天赋收益对比",
+      description:
+        "基于已有构筑的当前天赋树，传入 addNodes / removeNodes 增量调整节点（或传 nodes 完整节点集合），通过 Headless PoB2 计算点前与点后的 DPS、EHP、一击线、血量/护盾/魔力/精魂、抗性与属性变化；不会修改已保存构筑，结果包含 finalNodes 供 ui_preview_tree 或 build_save 继续使用。",
+      inputSchema: SimDiffTreeInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SimDiffTreeInputSchema, args);
+        return parsed.ok ? local().simDiffTree(parsed.data) : parsed.result;
       },
     },
     {

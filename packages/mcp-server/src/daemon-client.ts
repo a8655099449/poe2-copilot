@@ -49,6 +49,7 @@ const ROUTES: Record<BusinessTool, string> = {
   sim_diagnose_defense: "/api/v1/sim/diagnose-defense",
   sim_stat_weights: "/api/v1/sim/stat-weights",
   sim_diff_item: "/api/v1/sim/diff-item",
+  sim_diff_tree: "/api/v1/sim/diff-tree",
   trade_item_link: "/api/v1/trade/item-link",
   item_share: "/api/v1/items/share",
   trade_build_weighted_query: "/api/v1/trade/build-weighted-query",

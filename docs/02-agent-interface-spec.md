@@ -62,7 +62,7 @@
 | `build_*` | 角色导入、管理、快照读取 | `build_import` | `poe2 build import --json` | `POST /api/v1/builds/import` |
 | `clipboard_*` | 剪贴板装备/地图解析与历史 | `clipboard_parse_item` | `poe2 clipboard parse --json` | `POST /api/v1/clipboard/parse` |
 | `item_*` | 单件装备或珠宝分享 | `item_share` | `poe2 item share --json` | `POST /api/v1/items/share` |
-| `sim_*` | 精确伤害/防御模拟、权重、Diff | `sim_diff_item` | `poe2 sim diff-item --json` | `POST /api/v1/sim/diff-item` |
+| `sim_*` | 精确伤害/防御模拟、权重、换装与点天赋对比 | `sim_diff_item` / `sim_diff_tree` | `poe2 sim diff-item --json` / `poe2 sim diff-tree --json` | `POST /api/v1/sim/diff-item` / `POST /api/v1/sim/diff-tree` |
 | `trade_*` | 权重检索构造、合规限流查询 | `trade_build_weighted_query` / `trade_search_and_rank` | `poe2 trade query --json` / `poe2 trade rank --json` | `POST /api/v1/trade/build-weighted-query` / `POST /api/v1/trade/search-and-rank` |
 | `watcher_*` | 后台实时捡漏雷达管理与告警 | `watcher_create` | `poe2 watcher create --json` | `POST /api/v1/watchers` |
 
@@ -141,10 +141,11 @@
 | `sim_diagnose_defense` | `{ buildId, mapTextOrMods?: string \| string[], targetTier?: number（默认 15） }` | `riskLevel`, `vulnerabilities[]`（如混沌抗缺口、物理一击线偏低、异常阈值不足、地图致命词缀冲突）, `baseline`, `withMapMods`, `waystoneDangerTags[]`, `waystoneDangerScore` | **专治“为什么 T15 老猝死”**的结构化诊断证据包 |
 | `sim_stat_weights` | `{ buildId, metric?: "dps" \| "ehp" \| "balanced", topN?: number（默认 10） }` | 每条词缀单位增量带来的精确百分比收益（如 `+1 Projectile Skill: +9.4% DPS`, `+10% Attack Speed: +4.1% DPS`） | 告诉 AI 和市集搜索“哪条词缀最值钱” |
 | `sim_diff_item` | `{ buildId, slot: string, itemText?: string, item?: ParsedItem, preset?: "mapping" \| "pinnacle_boss" }`（`itemText` 与 `item` 二选一；`itemText` 若为国服剪贴板原文会自动解析并翻译） | `dpsDeltaPct`, `ehpDeltaPct`, `maxHitDelta`, `resistDelta`, `attributeShortfalls[]`, `spiritDelta`, `requirementBroken: boolean` | 模拟单件新装备穿到当前槽位的精确红绿对比 |
+| `sim_diff_tree` | `{ buildId, nodes?: number[], addNodes?: number[], removeNodes?: number[], preset?: "mapping" \| "pinnacle_boss", mapMods?: string[] }`（至少提供 `nodes`、`addNodes` 或 `removeNodes` 之一） | `baselineNodeCount`, `candidateNodeCount`, `netNodeDelta`, `addedNodes`, `removedNodes`, `finalNodes`, `dpsDeltaPct`, `ehpDeltaPct`, `lifeDelta`, `energyShieldDelta`, `manaDelta`, `spiritDelta`, `maxHitDelta`, `resistDelta`, `baseline`, `candidate` | 在已保存构筑上假设性加减或重设天赋节点并输出 PoB2 面板变化，不修改基准存档 |
 | `sim_batch_rank` | `{ buildId, slot: string, candidates: Array<{ id, itemText, priceChaosOrDiv? }>, constraints?: { keepResCapped?, maxBudgetDiv? } }` | 按“每花 1D 提升率”或“总提升率”排序的 Top-N 榜单 + 淘汰原因 | 把市集搜回来的 30~50 件装备瞬间全算一遍挑出神装 |
 
 > **M1.2 实现备注**
-> - 4 个 `sim_*` 工具均由 Headless PoB2（LuaJIT 子进程）产出，`meta.source="pob_engine"`，并在 `meta.engineVersion` 回报引擎版本；引擎缺失时统一返回 `ENGINE_UNAVAILABLE`（`retryable=true`）。
+> - 5 个 `sim_*` 工具均由 Headless PoB2（LuaJIT 子进程）产出，`meta.source="pob_engine"`，并在 `meta.engineVersion` 回报引擎版本；引擎缺失时统一返回 `ENGINE_UNAVAILABLE`（`retryable=true`）。
 > - 子进程超时（`calc_stats/diff_item` ≤ 3s、`stat_weights` ≤ 15s）或崩溃后自动熔断清理并重启，调用方收到 `ENGINE_RESTARTED`（`retryable=true`），重试即可。
 > - `mapMods` / `mapTextOrMods` 属于假设性模拟：引擎在临时副本内计算，绝不写回已保存的 Build XML；`sim_diagnose_defense` 会同时返回静态 `waystoneDangerTags/dangerScore` 与引擎实际面板掉幅两张证据。
 > - `sim_batch_rank` 属于 Phase 2 批量能力，当前未开放（返回 `UNSUPPORTED_OPERATION`）。
@@ -154,19 +155,19 @@
 | MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
 | :--- | :--- | :--- | :--- |
 | `item_share` | `{ item: { kind, gear: GearSlot } }` 或 `{ code, league?, affixMinPercent? }` | `{ action: "encoded", code }` 或 `{ action: "decoded", item, market? }` | 生成或读取单件装备、珠宝的分享码 |
-| `trade_item_link` | `{ kind?: "equipment" \| "jewel", name?, baseType?, rarity?, league?, affixes?, affixMinPercent? }`，联赛默认「永久」 | `realm="cn"`、`league`、`query`、`webUrl`、可选 `listingWebUrl`、`similarWebUrl` 和 `baseWebUrl` | 生成国服装备或珠宝的一口价搜索链接 |
-| `trade_build_weighted_query` | `{ buildId, slot: string, league: string, realm?: "cn" \| "intl"（默认 cn）, maxPriceDiv?: number, topN?: number（1~12，默认 6）, statIdOverrides?: Record<string, string> }` | `query`（官方 Weighted Sum Query，强制 `status.option="securable"`）、`weights[]`（已核实的 `statId` 与每单位权重）、`searchId`、`complexity`、`total`、`webUrl`、`degraded` | 把 `sim_stat_weights` 一键换算成官方市集加权检索条件与直达链接 |
+| `trade_item_link` | `{ kind?: "equipment" \| "jewel", name?, baseType?, rarity?, league?, affixes?, affixMinPercent? }`，联赛默认「瓦尔克拉斯征服者」 | `realm="cn"`、`league`、`query`、`webUrl`、可选 `listingWebUrl`、`similarWebUrl` 和 `baseWebUrl` | 生成国服装备或珠宝的一口价搜索链接 |
+| `trade_build_weighted_query` | `{ buildId, slot: string, league?: string（默认「瓦尔克拉斯征服者」）, realm?: "cn" \| "intl"（默认 cn）, maxPriceDiv?: number, topN?: number（1~12，默认 6）, statIdOverrides?: Record<string, string> }` | `query`（官方 Weighted Sum Query，强制 `status.option="securable"`）、`weights[]`（已核实的 `statId` 与每单位权重）、`searchId`、`complexity`、`total`、`webUrl`、`degraded` | 把 `sim_stat_weights` 一键换算成官方市集加权检索条件与直达链接 |
 | `trade_search_and_rank` | 同上，另加 `limit?: number`（1~30，默认 10）、`preset?: "mapping" \| "pinnacle_boss"` | `ranked[]`（`id`/`name`/`baseType`/`price`/`sellerOnline`/`dpsDeltaPct`/`ehpDeltaPct`/`spiritDelta`/`resistDeltaFire`/`resistDeltaChaos`/`requirementBroken`/`score`/`engineWarnings`/`webUrl`）、`fetchedCount`、`total`、`rateLimit`、`degraded` | 合规拉取 10~30 件挂单，逐件送入内置 PoB2 做真实换装模拟，输出捡漏排名卡片 |
 | `watcher_*` | — | — | 后台实时雷达属后续里程碑，当前未开放（`UNSUPPORTED_OPERATION`） |
 
 > **M2 实现备注**
-> - `trade_item_link` 优先按暗金名称搜索，其余物品按基底和已知稀有度过滤。珠宝缺少可识别名称和基底时返回珠宝分类筛选，并在 `hints` 提示。查询条件在本机编码到网页链接，浏览器打开后使用用户当前的官方市集会话。CLI 使用 `poe2 trade item-link --base 裂隙戒指 --rarity rare --league 永久 --json`。旧配置中的「标准」按「永久」处理。
+> - `trade_item_link` 优先按暗金名称搜索，其余物品按基底和已知稀有度过滤。珠宝缺少可识别名称和基底时返回珠宝分类筛选，并在 `hints` 提示。查询条件在本机编码到网页链接，浏览器打开后使用用户当前的官方市集会话。CLI 使用 `poe2 trade item-link --base 裂隙戒指 --rarity rare --league 瓦尔克拉斯征服者 --json`。旧配置中的「标准」按「永久」处理。
 > - 基底与暗金按国服官方目录快照匹配，已核验的英文名称、旧译名均可作为别名。暗金名称和基底只有在官方目录中成对出现才会一起提交。目录未确认组合时可按已知暗金名称搜索，并在 `hints` 说明；无法识别的装备会返回错误。构建期更新目录的方法见 [第三方数据](third-party-notices.md)。
 > - `affixes` 可提供 `explicitMods`、`implicitMods`、`enchantMods` 和 `runeMods` 字符串数组。旧物品仅有 `mods` 时按显式词缀匹配。可唯一识别的词缀加入同一个 AND 分组。单一非负数值作为最低值，其他可识别词缀仅匹配词缀本身。未匹配的条数见 `hints`。CLI 可通过 `--affixes-file` 传入同结构的 JSON。
 > - `webUrl`、`query` 和兼容字段 `listingWebUrl` 带入已识别词缀，基底与增幅器词缀默认关闭，可在集市手动勾选。单个非负数值的下限按 `floor(原数值 × affixMinPercent / 100)` 计算。`affixMinPercent` 接受 0～100 的整数，默认 80；设为 0 时，已启用的词缀只校验存在，数值下限留空。桌面端在「设置 → 词缀数值下限」调整，CLI 的 `trade item-link` 和 `item share` 通过 `--affix-min-percent` 设置。珠宝缺少基底时使用珠宝类别。接口保留 `similarWebUrl`（最多要求命中两条显式词缀，数值不限）和 `baseWebUrl`（仅基本条件，用于排查基底问题）。物品分享码解码的 `hints` 包含词缀匹配数量。
-> - `item_share` 在本机生成 `POE2I1-` 开头的单件快照，保留基底、物等、词缀、装备属性及可用的模拟原文。解码返回同一份属性快照，能识别国服搜索条件时附上 `market`，联赛由调用方选择，默认「永久」。CLI 可通过 `poe2 item share --file item.json --json` 编码 `{ kind, gear }`，通过 `poe2 item share --code <代码> --league <联赛> --json` 解码。编码会清理原物品编号、备注、原珠宝孔和图片链接。
+> - `item_share` 在本机生成 `POE2I1-` 开头的单件快照，保留基底、物等、词缀、装备属性及可用的模拟原文。解码返回同一份属性快照，能识别国服搜索条件时附上 `market`，联赛由调用方选择，默认「瓦尔克拉斯征服者」。CLI 可通过 `poe2 item share --file item.json --json` 编码 `{ kind, gear }`，通过 `poe2 item share --code <代码> --league <联赛> --json` 解码。编码会清理原物品编号、备注、原珠宝孔和图片链接。
 > - 所有市集请求必须经过 `TradeRateLimiter`：严格解析 `X-Rate-Limit-Policy / X-Rate-Limit-Rules / X-Rate-Limit-Ip / X-Rate-Limit-Ip-State`，429 时按 `Retry-After` 全局退避并返回 `TRADE_RATE_LIMITED`（含 `retryAfterMs`）；严禁并发绕过官方限流。当前限流快照会随 `trade_search_and_rank.rateLimit` 与 `system_status.tradeRateLimitState` 回传。
-> - 国服 `POST https://poe.game.qq.com/api/trade2/...` 需要本机 `POE2_CN_POESESSID`（仅本地读取，绝不打印、绝不写入 Git 或 ToolResult）；国际服 `www.pathofexile.com` 支持匿名。未授权（401/403）、限流或网络失败时 `degraded=true`，仍返回查询条件与 `webUrl` 网页直达（L0 降级），绝不自动密语 / 点击 / 买货。
+> - 国服 `POST https://poe.game.qq.com/api/trade2/...` 需要通过客户端「设置 → 国服市集授权」或本机 `POE2_CN_POESESSID` 配置会话 Cookie（`GET/POST/DELETE /api/v1/trade/auth` 仅在本机管理且只返回脱敏状态，绝不回显明文、绝不写入 Git 或 ToolResult）；国际服 `www.pathofexile.com` 支持匿名。未授权（401/403）、限流或网络失败时 `degraded=true`，仍返回查询条件与 `webUrl` 网页直达（L0 降级），绝不自动密语 / 点击 / 买货。
 > - 检索查询统一 `sort: { price: "asc" }` 并强制 `status.option="securable"`（一口价）；挂单物品由 `tradeListingToPobText` 转为 PoB2 英文物品文本后逐件走 `diffItem`，未识别基底/词缀会在 `engineWarnings` 与 `hints` 中暴露，禁止静默失真。
 > - `score = dpsDeltaPct + 0.5 × ehpDeltaPct`（仅当 `requirementBroken=false` 且双增量为数值时给出，否则 `null` 并排后）。
 
@@ -280,7 +281,7 @@
 - 手动寻路与 `preview_tree` 推荐的「采用推荐路线」均校验预算和原构筑已选升华。推荐仅作临时预览，需用户采用后才进入当前草稿；不可采用时界面显示具体原因。已分配珠宝孔才可作为背包镶嵌或打造模拟的目标。
 - 左侧导航栏提供背包。点击装备槽、已分配珠宝孔或技能槽进入相应背包分类，禁用不适用的物品。已穿戴装备、珠宝和技能宝石可右键卸下并移入当前角色背包。
 - 外部新物品可从背包导入或自定义。属性面板中的 DPS、角色属性和天赋页构筑对比共用同一次 PoB2 草稿计算结果。
-- 装备、珠宝和背包内的装备、珠宝可右键复制代码、复制交易链接或打开市场搜索，复制成功后菜单关闭。通过「背包 → 导入物品代码」还原到当前角色。集市联赛优先使用手动设置，留空时使用角色的 `cnLeague`，未知时使用「永久」。
+- 装备、珠宝和背包内的装备、珠宝可右键复制代码、复制交易链接或打开市场搜索，复制成功后菜单关闭。通过「背包 → 导入物品代码」还原到当前角色。集市联赛优先使用手动设置，留空时使用角色的 `cnLeague`，未知时使用「瓦尔克拉斯征服者」。
 - 左键可固定装备、珠宝、技能和背包物品详情，点击详情内的关闭按钮、详情外区域或按 Escape 关闭。
 
 ## 8. AI 活动上报

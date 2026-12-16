@@ -2,6 +2,7 @@ import {
   SimCalcStatsInputSchema,
   SimDiagnoseDefenseInputSchema,
   SimDiffItemInputSchema,
+  SimDiffTreeInputSchema,
   SimStatWeightsInputSchema,
 } from "@poe2-copilot/contracts";
 import type { Poe2CoreService } from "@poe2-copilot/core";
@@ -43,5 +44,13 @@ export function registerSimRoutes(app: Hono, deps: SimRouteDeps): void {
     const parsed = parseWithSchema(SimDiffItemInputSchema, body.data);
     if (!parsed.ok) return jsonResponse(parsed.result, 400);
     return runTool(() => deps.service.simDiffItem(parsed.data));
+  });
+
+  app.post("/api/v1/sim/diff-tree", async (c) => {
+    const body = await readJsonBody(c.req.raw);
+    if (!body.ok) return jsonResponse(body.result, 400);
+    const parsed = parseWithSchema(SimDiffTreeInputSchema, body.data);
+    if (!parsed.ok) return jsonResponse(parsed.result, 400);
+    return runTool(() => deps.service.simDiffTree(parsed.data));
   });
 }

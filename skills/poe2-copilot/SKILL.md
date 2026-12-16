@@ -59,29 +59,29 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 3. 引擎就绪时直接调用 `sim_calc_stats`/`sim_diagnose_defense`：WeGame 快照会在 Core 内转成 PoB2 XML 得到真实数值，并把转换告警放进 `hints`；引擎未就绪（`ENGINE_UNAVAILABLE`）时才退回 `build_inspect(section="defense")` 的 `officialPanel + vulnerabilities[]`，明确标注“不含 Max Hit/EHP”。
 4. 结合 `clipboard_parse_text` 解析的换界石 `dangerTags` 给出禁忌词缀清单；需要精确数值时，引导用户在 PoB2 导出 XML 后再导入。
 
-### SOP B：装备对比与“这件值不值得换”（剪贴板鉴宝）
-1. 调用 `clipboard_read_latest()`（或 `clipboard_parse_text`）解析装备。
-2. 调用 `sim_diff_item(buildId, slot, itemText)`（国服剪贴板原文即可，Core 自动解析+翻译；也可直接传 `item` 结构化对象）获取精确红绿对比。
-3. 重点提醒 `requirementBroken`（属性缺口、抗性掉档、精魂超限），绝不只看 DPS 涨了就瞎推荐换装。
+### SOP B：装备/天赋优化对比与“这件/这组天赋值不值得点”
+1. 装备对比：调用 `clipboard_read_latest()`（或 `clipboard_parse_text`）解析装备后，调用 `sim_diff_item(buildId, slot, itemText)`（国服剪贴板原文即可，Core 自动解析+翻译；也可直接传 `item` 结构化对象）获取精确红绿对比。
+2. 天赋加减点对比：调用 `sim_diff_tree({ buildId, addNodes?, removeNodes?, nodes?, preset?, mapMods? })`（先由 `build_inspect(section="tree")` 获取当前节点，再用 `addNodes` / `removeNodes` 增量测试核心大点、珠宝孔或路径收益）；确认可行后把返回的 `finalNodes` 传给 `ui_preview_tree` 在客户端高亮预览。
+3. 重点提醒 `requirementBroken`、属性缺口、抗性掉档与精魂超限，绝不只看 DPS 涨了就瞎推荐。
 
 ### SOP C：按预算提升构筑 & 市集精准捡漏
 1. 调用 `sim_stat_weights(buildId, metric="balanced")` 了解该角色的词缀含金量（本工具内部会再算一次，无需手工传权重）。
-2. 明确玩家目标槽位、赛季联赛名（League）与预算上限（单位：神圣石），确认区服（默认国服 `realm="cn"`）。
-3. 调用 `trade_build_weighted_query(buildId, slot, league, maxPriceDiv?, realm?)` 生成官方 Weighted Sum Query 与市集直达链接；把 `weights[]` 展示给玩家看“按哪些词缀搜”。
-4. 调用 `trade_search_and_rank(buildId, slot, league, maxPriceDiv?, limit?=10~30)`：工具会合规限流拉取挂单并逐件送入内置 PoB2 做真实换装模拟，直接输出 `ranked[]`（`score`、`dpsDeltaPct`、`ehpDeltaPct`、抗性/精魂变化、`requirementBroken` 与每件 `webUrl`）。按 `score` 与预算人工挑 Top 3~5 推荐。
-5. 若 `degraded=true`（无 POESESSID / 限流 / 无结果）：把 `webUrl` 交给玩家浏览器手工检索，并说明零交易动作、不自动密语不自动买货；若 `TRADE_RATE_LIMITED` 则按 `retryAfterMs` 退避后再试。
+2. 明确玩家目标槽位、赛季联赛名（默认国服当前赛季 `瓦尔克拉斯征服者`）与预算上限（单位：神圣石），确认区服（默认国服 `realm="cn"`）。
+3. 调用 `trade_build_weighted_query(buildId, slot, league?, maxPriceDiv?, realm?)` 生成官方 Weighted Sum Query 与市集直达链接；把 `weights[]` 展示给玩家看“按哪些词缀搜”。
+4. 调用 `trade_search_and_rank(buildId, slot, league?, maxPriceDiv?, limit?=10~30)`：工具会合规限流拉取挂单并逐件送入内置 PoB2 做真实换装模拟，直接输出 `ranked[]`（`score`、`dpsDeltaPct`、`ehpDeltaPct`、抗性/精魂变化、`requirementBroken` 与每件 `webUrl`）。按 `score` 与预算人工挑 Top 3~5 推荐。
+5. 若 `degraded=true`（未配置 POESESSID / 限流 / 无结果）：提醒玩家可在桌面端「设置 → 国服市集授权（POESESSID）」打开官网登录页并粘贴 Cookie（或配置 `POE2_CN_POESESSID`），并把 `webUrl` 交给玩家浏览器手工检索；若 `TRADE_RATE_LIMITED` 则按 `retryAfterMs` 退避后再试。
 6. 后台实时监控雷达（`watcher_*`）属后续里程碑，当前未开放，不要虚构调用。
 
 ---
 
 - 收到 `POE2I1-` 开头的物品代码时，用 `item_share(code, league?, affixMinPercent?)` 或 `poe2 item share --code <代码> --league <联赛> --json` 读取属性和国服链接。向 `item_share` 传入 `item: { kind, gear }` 可以生成单件装备或珠宝的代码。桌面端在「背包 → 导入物品代码」导入。
-- 查询当前物品可使用 `trade_item_link(kind, name?, baseType?, rarity?, league?, affixes?, affixMinPercent?)`。给玩家返回 `webUrl`，其中基底和增幅器词缀已预填，可手动勾选。单个非负数值的下限默认按原值 80% 向下取整；`affixMinPercent` 接受 0～100 的整数，0 只要求存在已勾选的词缀。桌面端在设置中调整，CLI 使用 `--affix-min-percent`，词缀文件用 `--affixes-file`。联赛缺省「永久」，旧配置「标准」按「永久」处理。
+- 查询当前物品可使用 `trade_item_link(kind, name?, baseType?, rarity?, league?, affixes?, affixMinPercent?)`。给玩家返回 `webUrl`，其中基底和增幅器词缀已预填，可手动勾选。单个非负数值的下限默认按原值 80% 向下取整；`affixMinPercent` 接受 0～100 的整数，0 只要求存在已勾选的词缀。桌面端在设置中调整，CLI 使用 `--affix-min-percent`，词缀文件用 `--affixes-file`。联赛缺省「瓦尔克拉斯征服者」，旧配置「标准」按「永久」处理。
 - 排查集市搜索时核对联赛和官方目录匹配结果。按基底排查用 `baseWebUrl`。查看 `hints` 可得知匹配了多少词条、哪些条件需要降级。
 - 查同类挂单时优先使用 `similarWebUrl`。它按可识别显式词缀的命中数筛选，词缀数值不限。`baseWebUrl` 适合查看同基底或同名暗金的可用挂单，`webUrl` 保留全部已识别词缀和数值条件。
 
 ## 3. 错误处理与降级原则
 
-- **当前能力边界（M2）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` + 国际服 `poe_ninja_url`/`poe_ninja_file`/`poe_ninja_json`）、`build_list`、`build_inspect`、`clipboard_parse_text`、`clipboard_read_latest`，4 个 `sim_*`（`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`），物品分享工具 `item_share`，以及市集工具 `trade_item_link`、`trade_build_weighted_query`、`trade_search_and_rank`。WeGame 快照可经 Core 转换为 PoB2 XML 参与全部 `sim_*`。`watcher_*` 后台雷达尚未开放。
+- **当前能力边界（M2）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` + 国际服 `poe_ninja_url`/`poe_ninja_file`/`poe_ninja_json`）、`build_list`、`build_inspect`、`clipboard_parse_text`、`clipboard_read_latest`，5 个 `sim_*`（`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`、`sim_diff_tree`），物品分享工具 `item_share`，以及市集工具 `trade_item_link`、`trade_build_weighted_query`、`trade_search_and_rank`。WeGame 快照可经 Core 转换为 PoB2 XML 参与全部 `sim_*`。`watcher_*` 后台雷达尚未开放。
 - 忍者网角色链接、JSON 和 HAR 导入会保留来源角色名；如果只复制了无名的 PoB 分享码，可以填写角色别名。用 `build_inspect(section="tree")` 查看 `tree.questStats`，其中包括活动配置中明确记录的剧情永久奖励，桌面端入口在「天赋星图 → 剧情永久奖励」。
 - `build_inspect(section="skills")` 中的 `isMain` 标记 PoB2 主技能组，`pobIndex` 对应导出里的原始组号。客户端置顶主技能并折叠同名配置，Agent 可用 `slot="*"` 读取全部配置。
 - 若 `build_import` 返回 `POB_PARSE_FAILED` 且消息包含 WeGame：确认快照 `schema` 为 `wegame_poe2_profile_snapshot_v1`，按 `docs/wegame-sync-guide.md` 重新导出。
@@ -89,7 +89,7 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 - 若工具返回 `ENGINE_UNAVAILABLE`：说明 Headless PoB2 未就绪（缺 LuaJIT / PoB2 数据目录 / 桥接脚本）。让用户运行 `poe2 system doctor --json`（或 `scripts/setup-pob2.ps1 -CheckOnly`）查看缺项；此时**不要**用猜测数值顶替精确模拟，可先输出静态证据（装备词缀、换界石危险词缀标签与 dangerScore）。
 - 若工具返回 `ENGINE_RESTARTED`：引擎请求超时或子进程崩溃后已自动熔断重启，直接重试一次即可；连续出现时提示用户查看 `system doctor` 的 `engine.restarts`。
 - 若工具返回 `TRADE_RATE_LIMITED`：尊重 `retryAfterMs` 提示并向用户说明正在合规退避，绝不连环强行重试。
-- 若 `trade_search_and_rank` 返回 `degraded=true`：说明当前无法读取挂单（未配置 `POE2_CN_POESESSID` / 触发限流 / 搜索无结果），引导玩家使用返回的 `webUrl` 在浏览器人工检索；不要伪造候选、不要改走任何自动化交易路径。
+- 若 `trade_search_and_rank` 返回 `degraded=true`：说明当前无法读取挂单（未配置「设置 → 国服市集授权」/ 环境变量 `POE2_CN_POESESSID` / 触发限流 / 搜索无结果），引导玩家在设置中填入 `POESESSID` 或使用返回的 `webUrl` 在浏览器人工检索；不要伪造候选、不要改走任何自动化交易路径。
 - 若工具返回 `CLIPBOARD_NOT_POE2_ITEM`：提示用户必须在游戏内鼠标悬停装备 / 换界石后按 `Ctrl+C`；也可让用户直接粘贴文本走 `clipboard_parse_text`。
 - 若 `meta.truncated === true`：明确告知用户结果已摘要裁剪，并按需用 `slot`、`topN` 或 `limit` 分页展开关键部分。
 

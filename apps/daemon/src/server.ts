@@ -125,7 +125,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
   registerBuildRoutes(app, { service, hub });
   registerClipboardRoutes(app, { service, hub, watcher });
   registerSimRoutes(app, { service });
-  registerTradeRoutes(app, { service });
+  registerTradeRoutes(app, { service, allowProxiedOrigin: options.allowProxiedOrigin ?? false });
   registerItemRoutes(app, service);
   app.get("/ws", () => jsonResponse(invalidInput("/ws 仅接受 WebSocket 升级请求"), 426));
   app.all("/api/*", (c) =>

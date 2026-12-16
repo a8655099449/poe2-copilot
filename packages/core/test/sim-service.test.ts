@@ -455,3 +455,71 @@ describe("system_doctor", () => {
     expect(result.data.hints.some((hint) => hint.includes("运行环境齐备"))).toBe(true);
   });
 });
+
+describe("sim_diff_tree", () => {
+  it("按 addNodes / removeNodes 计算天赋加点对比而不污染已保存 Build", async () => {
+    const baseCharStats = {
+      strength: 100,
+      dexterity: 100,
+      intelligence: 100,
+      movementSpeed: 100,
+      life: 2500,
+      energyShield: 0,
+      mana: 500,
+      armour: 1000,
+      physicalDamageReduction: 10,
+      evasionRating: 1000,
+      evasionChance: 10,
+      blockChance: 0,
+      maxPowerCharges: 3,
+      maxFrenzyCharges: 3,
+      maxEnduranceCharges: 3,
+    };
+    const engine = new MockPobEngineAdapter({
+      panel: mockPanel({ characterStats: baseCharStats }),
+    });
+    const baseCalc = engine.calcStats.bind(engine);
+    engine.calcStats = async (request) => {
+      const panel = await baseCalc(request);
+      if (request.buildXml.includes("99901")) {
+        return {
+          ...panel,
+          fullDps: 1_200_000,
+          ehp: 6_600,
+          resists: { ...panel.resists, fire: 80 },
+          characterStats: { ...baseCharStats, life: 3_500 },
+        };
+      }
+      return panel;
+    };
+    const service = makeService(engine);
+    const buildId = await importBuild(service);
+    const xmlPath = join(tempDir, `${buildId}.xml`);
+    const xmlBefore = readFileSync(xmlPath, "utf8");
+
+    const result = await service.simDiffTree({
+      buildId,
+      addNodes: [99901],
+      preset: "mapping",
+    });
+    expect(result.ok, JSON.stringify(result.error)).toBe(true);
+    if (!result.ok || result.data === undefined) throw new Error("unexpected");
+    expect(result.data.addedNodes).toEqual([99901]);
+    expect(result.data.removedNodes).toEqual([]);
+    expect(result.data.netNodeDelta).toBe(1);
+    expect(result.data.finalNodes).toContain(99901);
+    expect(result.data.dpsDeltaPct).toBe(20);
+    expect(result.data.ehpDeltaPct).toBe(10);
+    expect(result.data.lifeDelta).toBe(1000);
+    expect(result.data.resistDelta.fire).toBe(5);
+    expect(readFileSync(xmlPath, "utf8")).toBe(xmlBefore);
+  });
+
+  it("未传任何节点参数时返回 INVALID_INPUT", async () => {
+    const service = makeService(new MockPobEngineAdapter());
+    const buildId = await importBuild(service);
+    const result = await service.simDiffTree({ buildId, preset: "mapping" });
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("INVALID_INPUT");
+  });
+});

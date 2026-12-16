@@ -30,6 +30,7 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body ?? {}),
     }),
+  delete: <T>(path: string): Promise<ToolResult<T>> => request<T>(path, { method: "DELETE" }),
 };
 
 export function inspectPath(buildId: string, section: string, slot?: string): string {

@@ -358,8 +358,12 @@ export function ascendancyHudOf(
   layout: TreeLayout,
   allocated: ReadonlySet<number>,
   specialisation: number | null,
+  activeAscendancyId?: string | null,
 ): AscendancyHud | null {
-  const art = activeAscendancyOf(layout, allocated);
+  const art =
+    (activeAscendancyId
+      ? layout.ascendancies.find((entry) => entry.id === activeAscendancyId)
+      : undefined) ?? activeAscendancyOf(layout, allocated);
   if (art === null) return null;
   let count = 0;
   for (const id of allocated) {

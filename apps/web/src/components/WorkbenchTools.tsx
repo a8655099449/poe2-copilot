@@ -12,6 +12,7 @@ import type { BuildViewData, DaemonEvent, McpClientSession, SystemStatusOutput }
 import { BackpackPanel } from "./BackpackPanel.js";
 import { ClipboardPanel } from "./ClipboardPanel.js";
 import { DesktopUpdatePanel } from "./DesktopUpdatePanel.js";
+import { TradeAuthCard } from "./TradeAuthCard.js";
 
 const TITLES = {
   settings: "设置",
@@ -328,7 +329,7 @@ export function WorkbenchTools({
                   onChange={(event) => onTradeLeagueChange(event.target.value)}
                 />
                 <p id="settings-trade-league-hint" className="text-xs text-slate-400">
-                  {t("留空时跟随角色联赛，未知时使用永久。")}
+                  {t("留空时跟随角色联赛，未知时使用「瓦尔克拉斯征服者」。")}
                 </p>
               </div>
               <div className="min-w-0 space-y-1.5 border-t border-gold-dim/25 pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
@@ -355,6 +356,7 @@ export function WorkbenchTools({
                 </p>
               </div>
             </section>
+            <TradeAuthCard />
             <section className="poe-card-frame poe-card-frame-compact flex flex-wrap items-center justify-between gap-2 p-2.5">
               <h3 className="text-xs font-semibold text-gold">{t("当前版本")}</h3>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">

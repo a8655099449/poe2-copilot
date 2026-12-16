@@ -100,6 +100,7 @@ describe("MCP Server 工具注册清单", () => {
         "sim_calc_stats",
         "sim_diagnose_defense",
         "sim_diff_item",
+        "sim_diff_tree",
         "sim_stat_weights",
         "system_doctor",
         "system_status",

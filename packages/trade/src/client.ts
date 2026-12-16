@@ -97,13 +97,13 @@ export class TradeClient {
   readonly limiter: TradeRateLimiter;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly poeSessionId: string | null;
+  private poeSessionId: string | null;
 
   constructor(options: TradeClientOptions = {}) {
     this.realm = options.realm ?? "cn";
     this.baseUrl = options.baseUrl ?? TRADE_BASE_URLS[this.realm];
     this.fetchImpl = options.fetchImpl ?? fetch;
-    this.poeSessionId = options.poeSessionId ?? null;
+    this.poeSessionId = options.poeSessionId ? normalizePoeSessionId(options.poeSessionId) : null;
     this.limiter =
       options.limiter ??
       (options.baseUrl === undefined &&
@@ -111,6 +111,14 @@ export class TradeClient {
       (options.now === undefined || options.now === Date.now)
         ? sharedLimiter(this.realm)
         : new TradeRateLimiter(options.now));
+  }
+
+  hasSessionId(): boolean {
+    return this.poeSessionId !== null && this.poeSessionId.length > 0;
+  }
+
+  setSessionId(poeSessionId: string | null): void {
+    this.poeSessionId = poeSessionId === null ? null : normalizePoeSessionId(poeSessionId);
   }
 
   webUrl(league: string, searchId: string | null, query?: TradeQuery): string {
@@ -218,7 +226,7 @@ export class TradeClient {
     if (response.status === 401 || response.status === 403) {
       throw new TradeUnauthorizedError(
         this.realm === "cn"
-          ? "国服市集 Cookie 未配置或已过期，请在本机配置 POE2_CN_POESESSID（仅本地使用，绝不外传）"
+          ? "国服市集 Cookie 未配置或已过期，请在「设置」中配置 POESESSID 或在本机设置 POE2_CN_POESESSID（仅本地使用，绝不外传）"
           : "国际服市集拒绝请求（Cookie 可能已过期或触发校验），请检查 POB2_POESESSID",
       );
     }
@@ -256,10 +264,30 @@ function parseListing(value: unknown): TradeListing | null {
   };
 }
 
+export function normalizePoeSessionId(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+  const cookieMatch = /(?:^|[;\s])POESESSID=([^;\s\r\n]+)/i.exec(trimmed);
+  const candidate = (cookieMatch?.[1] ?? trimmed).trim().replace(/^['"]|['"]$/g, "");
+  const hasControl = [...candidate].some((ch) => {
+    const code = ch.codePointAt(0) ?? 0;
+    return code < 0x20 || code === 0x7f;
+  });
+  if (candidate.length === 0 || hasControl || /[\s;'"\\<>]/.test(candidate)) {
+    return null;
+  }
+  return candidate;
+}
+
+export function maskPoeSessionId(sessionId: string): string {
+  if (sessionId.length <= 6) return "****";
+  return `${sessionId.slice(0, 2)}****${sessionId.slice(-4)}`;
+}
+
 export function readTradeSession(realm: TradeRealm): string | null {
-  return (
+  const raw =
     process.env[
       realm === "cn" ? "POE2_CN_POESESSID" : realm === "tw" ? "POE2_TW_POESESSID" : "POB2_POESESSID"
-    ]?.trim() || null
-  );
+    ];
+  return raw === undefined ? null : normalizePoeSessionId(raw);
 }

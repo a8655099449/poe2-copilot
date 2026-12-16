@@ -19,8 +19,36 @@ export function isCampaignCompletedProgress(progressPhrase?: string | null): boo
   return typeof progressPhrase === "string" && ENDGAME_PHRASE_RE.test(progressPhrase.trim());
 }
 
-/** 已有导入/展示词库的简中旧译名与 0.5 国服星图名称不同，统一到星图内部 ID。 */
+/** 已有导入/展示词库的简中旧译名与英文/1.0 职业升华名统一到星图内部 ID。 */
 const ASCENDANCY_ALIASES: Readonly<Record<string, string>> = {
+  Infernalist: "Witch1",
+  "Blood Mage": "Witch2",
+  Lich: "Witch3",
+  "Abyssal Lich": "Witch3b",
+  Deadeye: "Ranger1",
+  Pathfinder: "Ranger3",
+  "Master at Arms": "Duelist1",
+  Weaponmaster: "Duelist1",
+  Knight: "Duelist2",
+  Assassin: "Shadow1",
+  Infiltrator: "Shadow2",
+  Titan: "Warrior1",
+  Warbringer: "Warrior2",
+  "Smith of Kitava": "Warrior3",
+  Stormweaver: "Sorceress1",
+  Chronomancer: "Sorceress2",
+  "Disciple of Varashta": "Sorceress3",
+  Amazon: "Huntress1",
+  "Spirit Walker": "Huntress2",
+  Ritualist: "Huntress3",
+  Tactician: "Mercenary1",
+  Witchhunter: "Mercenary2",
+  "Gemling Legionnaire": "Mercenary3",
+  "Martial Artist": "Monk1",
+  Invoker: "Monk2",
+  "Acolyte of Chayula": "Monk3",
+  Oracle: "Druid1",
+  Shaman: "Druid2",
   狱火师: "Witch1",
   血法师: "Witch2",
   奇塔弗工匠: "Warrior3",
@@ -35,6 +63,9 @@ const ASCENDANCY_ALIASES: Readonly<Record<string, string>> = {
   夏乌拉侍僧: "Monk3",
   天启先知: "Druid1",
   狂徒萨满: "Druid2",
+  幻影: "Shadow2",
+  死印: "Duelist1",
+  卫士: "Duelist2",
 };
 
 export interface TreePointBudget {

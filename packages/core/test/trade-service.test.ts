@@ -278,3 +278,52 @@ describe("trade_search_and_rank", () => {
     expect(result.hints?.some((hint) => hint.includes("L0"))).toBe(true);
   });
 });
+
+describe("tradeAuth 本机 Cookie 管理", () => {
+  it("支持保存、提取 POESESSID、脱敏回显与清除，且不外泄明文", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "poe2-trade-auth-"));
+    const authService = createPoe2CoreService({
+      dataDir: dir,
+      clipboard: new StaticClipboardProvider(null),
+      pobEngine: new RankingEngine(),
+    });
+    try {
+      const initial = await authService.tradeAuthStatus();
+      expect(initial.ok).toBe(true);
+      expect(initial.data).toMatchObject({
+        realm: "cn",
+        configured: false,
+        source: "none",
+        maskedHint: null,
+      });
+
+      const saved = await authService.tradeAuthSet({
+        poeSessionId: "foo=1; POESESSID=cn_secret_session_9988; path=/",
+      });
+      expect(saved.ok).toBe(true);
+      expect(saved.data).toMatchObject({
+        realm: "cn",
+        configured: true,
+        source: "saved",
+        maskedHint: "cn****9988",
+      });
+      expect(JSON.stringify(saved)).not.toContain("cn_secret_session_9988");
+
+      const bad = await authService.tradeAuthSet({ poeSessionId: "invalid cookie\nheader" });
+      expect(bad.ok).toBe(false);
+      expect(bad.error?.code).toBe("INVALID_INPUT");
+
+      const cleared = await authService.tradeAuthClear();
+      expect(cleared.ok).toBe(true);
+      expect(cleared.data).toMatchObject({
+        realm: "cn",
+        configured: false,
+        source: "none",
+        maskedHint: null,
+      });
+    } finally {
+      await authService.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

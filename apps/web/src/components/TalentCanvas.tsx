@@ -123,8 +123,11 @@ export function TalentCanvas({
   const viewLayout = centered?.layout ?? null;
   const centeredAsc = centered?.activeAscendancy ?? null;
   const hud = useMemo(
-    () => (layout === null ? null : ascendancyHudOf(layout, allocated, specialisationCount)),
-    [layout, allocated, specialisationCount],
+    () =>
+      layout === null
+        ? null
+        : ascendancyHudOf(layout, allocated, specialisationCount, activeAscendancyId),
+    [layout, allocated, specialisationCount, activeAscendancyId],
   );
 
   const neededImages = useMemo(() => {

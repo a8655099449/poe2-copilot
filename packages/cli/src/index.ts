@@ -21,6 +21,7 @@ import {
   SimCalcStatsInputSchema,
   SimDiagnoseDefenseInputSchema,
   SimDiffItemInputSchema,
+  SimDiffTreeInputSchema,
   SimStatWeightsInputSchema,
   TradeBuildWeightedQueryInputSchema,
   TradeItemLinkInputSchema,
@@ -58,10 +59,11 @@ const USAGE = `poe2 - PoE2 Copilot Agent-First CLI (realm: cn)
   poe2 sim diagnose-defense --build <buildId> [--map-file <路径>] [--tier 15] [--json]
   poe2 sim stat-weights --build <buildId> [--metric dps|ehp|balanced] [--top 10] [--json]
   poe2 sim diff-item --build <buildId> --slot <槽位> (--text <物品文本> | --file <路径>) [--json]
+  poe2 sim diff-tree --build <buildId> [--nodes <id1,id2,...>] [--add <id1,id2,...>] [--remove <id1,id2,...>] [--preset mapping|pinnacle_boss] [--json]
   poe2 item share (--code <物品代码> | --file <物品 JSON>) [--league <国服联赛>] [--affix-min-percent <0-100>] [--json]
   poe2 trade item-link [--name <暗金名称>] [--base <基底>] [--kind equipment|jewel] [--rarity <稀有度>] [--league <国服联赛>] [--affixes-file <词缀 JSON>] [--affix-min-percent <0-100>] [--json]
-  poe2 trade query --build <buildId> --slot <槽位> --league <联赛> [--realm cn|intl|tw] [--max-price <div>] [--top 6] [--json]
-  poe2 trade rank --build <buildId> --slot <槽位> --league <联赛> [--realm cn|intl|tw] [--max-price <div>] [--limit 10] [--preset mapping|pinnacle_boss] [--json]
+  poe2 trade query --build <buildId> --slot <槽位> [--league <联赛>] [--realm cn|intl|tw] [--max-price <div>] [--top 6] [--json]
+  poe2 trade rank --build <buildId> --slot <槽位> [--league <联赛>] [--realm cn|intl|tw] [--max-price <div>] [--limit 10] [--preset mapping|pinnacle_boss] [--json]
 
 说明:
   所有命令支持 --json，输出纯 ToolResult<T> JSON，stdout 不混入任何日志。
@@ -379,6 +381,35 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     return service.simDiffItem(validated.data);
   }
 
+  if (group === "sim" && action === "diff-tree") {
+    const buildId = flagString(args, "build");
+    if (buildId === undefined) throw new UsageError("缺少 --build <buildId>");
+    const parseNodeIds = (raw: string | undefined, flag: string): number[] | undefined => {
+      if (raw === undefined) return undefined;
+      if (raw.trim().length === 0) return [];
+      return raw.split(",").map((part) => {
+        const value = Number(part.trim());
+        if (!Number.isSafeInteger(value) || value <= 0) {
+          throw new UsageError(`--${flag} 需要逗号分隔的正整数节点 ID，收到：${raw}`);
+        }
+        return value;
+      });
+    };
+    const nodes = parseNodeIds(flagString(args, "nodes"), "nodes");
+    const addNodes = parseNodeIds(flagString(args, "add"), "add");
+    const removeNodes = parseNodeIds(flagString(args, "remove"), "remove");
+    const preset = flagString(args, "preset");
+    const validated = validate(SimDiffTreeInputSchema, {
+      buildId,
+      ...(nodes !== undefined ? { nodes } : {}),
+      ...(addNodes !== undefined ? { addNodes } : {}),
+      ...(removeNodes !== undefined ? { removeNodes } : {}),
+      ...(preset !== undefined ? { preset } : {}),
+    });
+    if (!validated.ok) return validated.result;
+    return service.simDiffTree(validated.data);
+  }
+
   if (group === "item" && action === "share") {
     const code = flagString(args, "code");
     const path = flagString(args, "file");
@@ -429,7 +460,6 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     const slot = flagString(args, "slot");
     if (slot === undefined) throw new UsageError("缺少 --slot <槽位>");
     const league = flagString(args, "league");
-    if (league === undefined) throw new UsageError("缺少 --league <联赛名>");
     const realm = flagString(args, "realm");
     const maxPriceRaw = flagString(args, "max-price");
     let maxPriceDiv: number | undefined;
@@ -443,7 +473,7 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     const shared = {
       buildId,
       slot,
-      league,
+      ...(league !== undefined ? { league } : {}),
       ...(realm !== undefined ? { realm } : {}),
       ...(maxPriceDiv !== undefined ? { maxPriceDiv } : {}),
       ...(topN !== undefined ? { topN } : {}),

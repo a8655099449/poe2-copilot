@@ -14,7 +14,13 @@ import {
   shortestAllocationPath,
   validateTreeRoute,
 } from "../src/lib/tree-graph.js";
-import { type LayoutNode, parseTreeJson, type TreeLayout } from "../src/lib/tree-layout.js";
+import {
+  ascendancyHudOf,
+  centerAscendancyLayout,
+  type LayoutNode,
+  parseTreeJson,
+  type TreeLayout,
+} from "../src/lib/tree-layout.js";
 
 function node(skill: number, flags: Partial<LayoutNode> = {}): LayoutNode {
   return {
@@ -333,6 +339,30 @@ describe("角色天赋预算", () => {
       isCampaignCompletedProgress("异界T1"),
     );
     expect(endgameBudget).toMatchObject({ normalUsed: 9, normalTotal: 83, normalRemaining: 74 });
+  });
+  it("WeGame 1.0 仅在 className 返回 Infiltrator 且未点升华节点时仍居中展示 Shadow2 升华盘与 HUD", () => {
+    const raw = JSON.parse(
+      readFileSync(new URL("../public/tree/wegame_tree.json", import.meta.url), "utf8"),
+    ) as unknown;
+    const realLayout = parseTreeJson(raw);
+    if (!realLayout) throw new Error("wegame_tree.json 解析失败");
+    const hashes = [1826, 4203, 7855, 9654];
+    const budget = computeTreePointBudget(realLayout, 60, hashes, hashes, null, "潜行者");
+    expect(budget.activeAscendancyId).toBe("Shadow2");
+    const activeArt =
+      realLayout.ascendancies.find((art) => art.id === budget.activeAscendancyId) ?? null;
+    expect(activeArt).not.toBeNull();
+    const centered = centerAscendancyLayout(realLayout, activeArt);
+    expect(centered.layout.nodes.has(45406)).toBe(true);
+    expect(centered.layout.nodes.has(1226)).toBe(true);
+    expect(ascendancyHudOf(realLayout, new Set(hashes), null, budget.activeAscendancyId)).toEqual({
+      name: "潜行者",
+      allocated: 0,
+      hashes: 4,
+      specialisation: null,
+    });
+    const budgetEn = computeTreePointBudget(realLayout, 60, hashes, hashes, null, "Infiltrator");
+    expect(budgetEn.activeAscendancyId).toBe("Shadow2");
   });
 });
 

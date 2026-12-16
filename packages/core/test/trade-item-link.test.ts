@@ -221,7 +221,10 @@ describe("国服集市物品直达", () => {
       TradeItemLinkInputSchema.parse({ kind: "jewel", name: "Prism of Belief", rarity: "unique" }),
       () => 0,
     );
-    expect(unique.data).toMatchObject({ league: "永久", query: { name: "信念的棱镜" } });
+    expect(unique.data).toMatchObject({
+      league: "瓦尔克拉斯征服者",
+      query: { name: "信念的棱镜" },
+    });
     const legacy = buildTradeItemLink(
       TradeItemLinkInputSchema.parse({
         kind: "jewel",

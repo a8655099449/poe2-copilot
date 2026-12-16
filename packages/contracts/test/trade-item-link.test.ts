@@ -12,8 +12,8 @@ describe("物品集市直达契约", () => {
     }
   });
 
-  it("联赛默认永久，兼容旧版标准设置，并校验路径段", () => {
-    expect(TradeItemLinkInputSchema.parse({ baseType: "红宝石" }).league).toBe("永久");
+  it("联赛默认当前赛季瓦尔克拉斯征服者，兼容旧版标准设置，并校验路径段", () => {
+    expect(TradeItemLinkInputSchema.parse({ baseType: "红宝石" }).league).toBe("瓦尔克拉斯征服者");
     expect(TradeItemLinkInputSchema.parse({ league: " 标准 " }).league).toBe("永久");
     expect(TradeItemLinkInputSchema.parse({ league: "周年庆巅峰挑战" }).league).toBe(
       "周年庆巅峰挑战",

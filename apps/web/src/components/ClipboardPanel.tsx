@@ -1,9 +1,10 @@
-﻿import type {
-  BackpackItem,
-  ParsedItem,
-  SimDiffItemOutput,
-  TradeRealm,
-  TradeSearchAndRankOutput,
+﻿import {
+  type BackpackItem,
+  DEFAULT_CN_TRADE_LEAGUE,
+  type ParsedItem,
+  type SimDiffItemOutput,
+  type TradeRealm,
+  type TradeSearchAndRankOutput,
 } from "@poe2-copilot/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api/client.js";
@@ -47,7 +48,7 @@ interface MarketBargainPanelProps {
 function MarketBargainPanel({ buildId, slot, pobEngineReady }: MarketBargainPanelProps) {
   const { t, game } = useLanguage();
   const [realm, setRealm] = useState<TradeRealm>("cn");
-  const [league, setLeague] = useState("标准");
+  const [league, setLeague] = useState<string>(DEFAULT_CN_TRADE_LEAGUE);
   const [maxPrice, setMaxPrice] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TradeSearchAndRankOutput | null>(null);
@@ -90,7 +91,9 @@ function MarketBargainPanel({ buildId, slot, pobEngineReady }: MarketBargainPane
           onChange={(event) => {
             const value = event.target.value as TradeRealm;
             setRealm(value);
-            setLeague(value === "cn" ? "标准" : value === "tw" ? "標準" : "Standard");
+            setLeague(
+              value === "cn" ? DEFAULT_CN_TRADE_LEAGUE : value === "tw" ? "標準" : "Standard",
+            );
             setResult(null);
           }}
           className="poe-input max-w-[100px] py-1 text-[11px]"
@@ -127,7 +130,7 @@ function MarketBargainPanel({ buildId, slot, pobEngineReady }: MarketBargainPane
       </div>
       <p className="text-[10px] text-slate-400">
         {t(
-          "可选：在本机配置 POE2_CN_POESESSID 后只读拉取挂单；未配置时使用带条件的 L0 链接。不会自动交易。",
+          "可选：在「设置」中配置国服市集 Cookie（POESESSID）或本机环境变量后只读拉取挂单；未配置时使用带条件的 L0 链接。不会自动交易。",
         )}
       </p>
       {!pobEngineReady && (
@@ -582,7 +585,7 @@ export function ClipboardPanel({
             </div>
             <p className="text-[10px] text-slate-400">
               {t(
-                "可选：在本机配置 POE2_CN_POESESSID 后只读拉取挂单；未配置时使用带条件的 L0 链接。不会自动交易。",
+                "可选：在「设置」中配置国服市集 Cookie（POESESSID）或本机环境变量后只读拉取挂单；未配置时使用带条件的 L0 链接。不会自动交易。",
               )}
             </p>
             {!pobEngineReady && (

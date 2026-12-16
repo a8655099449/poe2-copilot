@@ -447,4 +447,19 @@ describe("poe2 CLI sim / doctor --json", () => {
     const result = lastJson() as { ok: boolean; error: { code: string } };
     expect(result.error.code).toBe("INVALID_INPUT");
   });
+
+  it("sim diff-tree --add 计算点天赋增减量", async () => {
+    const buildId = await importBuild();
+    const engine = new MockPobEngineAdapter();
+    expect(
+      await run(["sim", "diff-tree", "--build", buildId, "--add", "99901,99902", "--json"], engine),
+    ).toBe(0);
+    const result = lastJson() as {
+      ok: boolean;
+      data: { addedNodes: number[]; netNodeDelta: number };
+    };
+    expect(result.ok).toBe(true);
+    expect(result.data.addedNodes).toEqual([99901, 99902]);
+    expect(result.data.netNodeDelta).toBe(2);
+  });
 });
