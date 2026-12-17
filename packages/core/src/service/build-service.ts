@@ -37,7 +37,6 @@ import {
   extractPoeNinjaCharacterJson,
   type PoeNinjaFetchResult,
 } from "../parsers/poe-ninja/fetch-ninja.js";
-import { readNinjaFile } from "../parsers/poe-ninja/har.js";
 import { type ParsedWeGameBuild, parseWeGameSnapshot } from "../parsers/wegame/parse-wegame.js";
 import type { BuildStore } from "../store/build-store.js";
 import { updateBuildXml } from "./build-xml.js";
@@ -81,11 +80,7 @@ type ImportSource = {
 };
 
 async function loadImportSource(
-  input: {
-    sourceType: BuildDetail["sourceType"];
-    payload: string;
-    characterId: string | undefined;
-  },
+  input: { sourceType: BuildDetail["sourceType"]; payload: string },
   fetchShare: BuildServiceDeps["fetchShare"],
   fetchNinja: BuildServiceDeps["fetchNinja"],
 ): Promise<ImportSource> {
@@ -135,9 +130,17 @@ async function loadImportSource(
     }
     case "poe_ninja_json":
     case "poe_ninja_file": {
-      const raw =
-        input.sourceType === "poe_ninja_file" ? await readNinjaFile(input.payload) : input.payload;
-      const extracted = extractPoeNinjaCharacterJson(raw, input.characterId);
+      let raw = input.payload;
+      if (input.sourceType === "poe_ninja_file") {
+        try {
+          raw = await readFile(input.payload, "utf8");
+        } catch (error) {
+          throw new PobParseError(
+            `无法读取 poe.ninja 文件（${input.payload}）：${describeError(error)}`,
+          );
+        }
+      }
+      const extracted = extractPoeNinjaCharacterJson(raw);
       return {
         kind: "pob_xml",
         text: decodePobCode(extracted.pobCode),
@@ -221,10 +224,6 @@ async function maybeRefreshPobDetail(
   const displayDetail = { ...detail, gear: refreshPobGearDisplay(detail.gear) };
   const needsQuestRefresh = detail.tree.questStats === undefined;
   const needsWeaponSetRefresh = detail.activeWeaponSet === undefined;
-  const needsWeaponSetTreeRefresh =
-    detail.tree.weaponSet1Hashes === undefined &&
-    detail.tree.weaponSet2Hashes === undefined &&
-    detail.tree.specialisationCount === undefined;
   const needsTreeRefresh = !detail.userSaved && detail.tree.hashes === undefined;
   const needsPanelRefresh = !detail.userSaved && detail.officialPanel === undefined;
   const needsSkillRefresh =
@@ -243,7 +242,6 @@ async function maybeRefreshPobDetail(
   if (
     !needsQuestRefresh &&
     !needsWeaponSetRefresh &&
-    !needsWeaponSetTreeRefresh &&
     !needsTreeRefresh &&
     !needsGearRefresh &&
     !needsPanelRefresh &&
@@ -259,45 +257,25 @@ async function maybeRefreshPobDetail(
       needsGearRefresh && parsed.gear.length >= detail.gear.length && parsed.gear.length > 0;
     const hasBetterPanel = needsPanelRefresh && parsed.officialPanel !== undefined;
     const hasBetterSkills = needsSkillRefresh && parsed.skills.length > 0;
-    const hasBetterWeaponSetTree =
-      needsWeaponSetTreeRefresh &&
-      ((parsed.tree.weaponSet1Hashes?.length ?? 0) > 0 ||
-        (parsed.tree.weaponSet2Hashes?.length ?? 0) > 0);
     if (
       !needsQuestRefresh &&
       !needsWeaponSetRefresh &&
-      !hasBetterWeaponSetTree &&
       !hasBetterTree &&
       !hasBetterGear &&
       !hasBetterPanel &&
       !hasBetterSkills
     )
       return displayDetail;
-    const nextTree = hasBetterTree
-      ? parsed.tree
-      : {
-          ...detail.tree,
-          ...(needsQuestRefresh ? { questStats: parsed.tree.questStats ?? [] } : {}),
-          ...(hasBetterWeaponSetTree
-            ? {
-                ...(parsed.tree.weaponSet1Hashes
-                  ? { weaponSet1Hashes: parsed.tree.weaponSet1Hashes }
-                  : {}),
-                ...(parsed.tree.weaponSet2Hashes
-                  ? { weaponSet2Hashes: parsed.tree.weaponSet2Hashes }
-                  : {}),
-                ...(parsed.tree.specialisationCount !== undefined
-                  ? { specialisationCount: parsed.tree.specialisationCount }
-                  : {}),
-              }
-            : {}),
-        };
     const updated: BuildDetail = {
       ...displayDetail,
       ...(needsWeaponSetRefresh ? { activeWeaponSet: parsed.activeWeaponSet } : {}),
       ...(hasBetterGear ? { gear: parsed.gear } : {}),
       ...(hasBetterSkills ? { skills: parsed.skills, mainSkill: parsed.mainSkill } : {}),
-      tree: nextTree,
+      tree: hasBetterTree
+        ? parsed.tree
+        : needsQuestRefresh
+          ? { ...detail.tree, questStats: parsed.tree.questStats ?? [] }
+          : detail.tree,
       ...(hasBetterPanel ? { officialPanel: parsed.officialPanel, spirit: parsed.spirit } : {}),
     };
     if (!detail.userSaved) await store.updateDetail(updated);
@@ -369,12 +347,6 @@ export function createBuildService({
     async buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>> {
       const startedAt = now();
       try {
-        if (
-          input.characterId &&
-          input.sourceType !== "poe_ninja_file" &&
-          input.sourceType !== "poe_ninja_json"
-        )
-          throw new CoreError("INVALID_INPUT", "characterId 仅适用于忍者网 HAR");
         if (input.sourceType === "character_bundle" || input.sourceType === "character_code") {
           const payload =
             input.sourceType === "character_code"
@@ -399,7 +371,7 @@ export function createBuildService({
           );
         }
         const source = await loadImportSource(
-          { sourceType: input.sourceType, payload: input.payload, characterId: input.characterId },
+          { sourceType: input.sourceType, payload: input.payload },
           fetchShare,
           fetchNinja,
         );
@@ -640,8 +612,6 @@ export function createBuildService({
               detail.sourceType.startsWith("wegame_") && detail.config.league !== undefined
                 ? TradeItemLinkInputSchema.shape.league.safeParse(detail.config.league)
                 : null;
-            const progressPhrase =
-              detail.config.progressPhrase !== undefined ? detail.config.progressPhrase.trim() : "";
             const summary = {
               buildId: detail.buildId,
               alias: detail.alias,
@@ -659,7 +629,6 @@ export function createBuildService({
                 summary,
                 ...(activeWeaponSet !== undefined ? { activeWeaponSet } : {}),
                 ...(cnLeague?.success ? { cnLeague: cnLeague.data } : {}),
-                ...(progressPhrase.length > 0 ? { progressPhrase } : {}),
                 ...(detail.officialPanel !== undefined
                   ? { officialPanel: detail.officialPanel }
                   : {}),

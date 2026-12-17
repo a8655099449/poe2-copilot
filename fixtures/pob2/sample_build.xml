@@ -1,60 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<PathOfBuilding>
-  <Build level="92" className="游侠" ascendClassName="寻路者" mainSocketGroup="1" characterName="脱敏测试游侠" />
-  <Tree activeSpec="1">
-    <Spec title="默认天赋" treeVersion="0_4" nodes="101,202,303,404,505" />
-  </Tree>
+<PathOfBuilding2>
+  <Build targetVersion="0_1" className="Warrior" level="50" mainSocketGroup="1" viewMode="TREE"/>
+  <Items activeItemSet="1" useSecondWeaponSet="false">
+    <Item id="1">
+Rarity: RARE
+Golden Test Mace
+Leaden Greathammer
+Quality: 20
+Implicits: 0
+100% increased Physical Damage
+    </Item>
+    <ItemSet id="1" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="1"/>
+    </ItemSet>
+  </Items>
   <Skills activeSkillSet="1">
     <SkillSet id="1">
-      <Skill enabled="true" label="清图主技能">
-        <Gem gemId="Metadata/Items/Gems/SkillGemLightningArrow" nameSpec="闪电箭" level="20" quality="20" enabled="true" />
-        <Gem gemId="Metadata/Items/Gems/SupportGemMartialTempo" nameSpec="武器元素伤害" level="20" quality="20" enabled="true" />
-      </Skill>
-      <Skill enabled="true" label="位移">
-        <Gem gemId="Metadata/Items/Gems/SkillGemBlink" nameSpec="闪现" level="10" quality="0" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" includeInFullDPS="true">
+        <Gem nameSpec="Rolling Slam" enabled="true" level="15" quality="0"/>
       </Skill>
     </SkillSet>
   </Skills>
-  <Items activeItemSet="1">
-    <ItemSet id="1">
-      <Slot name="Weapon 1" itemId="1" />
-      <Slot name="Body Armour" itemId="2" />
-      <Slot name="Helmet" itemId="3" />
-      <Item id="1">Rarity: RARE
-末日 尖啸
-疾风细剑
---------
-攻击速度: 1.60
-物理伤害: 28-52
---------
-物品等级: 82
---------
-+30 敏捷
-增加 145% 物理伤害
-增加 18% 攻击速度
-</Item>
-      <Item id="2">Rarity: UNIQUE
-星界旋律
-专家级 信徒长袍
---------
-物品等级: 72
---------
-+65 最大能量护盾
-+25% 火焰抗性
-已腐化
-</Item>
-      <Item id="3">Rarity: MAGIC
-守护之冠
-铁质头盔
---------
-物品等级: 70
---------
-+90 最大生命
-</Item>
-    </ItemSet>
-  </Items>
-  <Config>
-    <Input name="banditChoice" string="None" />
-    <Input name="enemyIsBoss" boolean="false" />
+  <Tree activeSpec="1">
+    <Spec treeVersion="0_5" classId="6" classInternalId="6" ascendClassId="0" nodes=""/>
+  </Tree>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1" title="Default">
+      <CustomModifierBlock title="Baseline" enabled="true">100% increased Attack Speed
++100 to maximum Life</CustomModifierBlock>
+      <CustomModifierBlock title="Disabled" enabled="false">+9999 to maximum Life</CustomModifierBlock>
+    </ConfigSet>
   </Config>
-</PathOfBuilding>
+</PathOfBuilding2>

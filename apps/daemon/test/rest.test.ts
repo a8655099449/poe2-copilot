@@ -406,33 +406,6 @@ it("后台预热不阻塞监听，模拟路由接受临时节点及珠宝插槽"
     });
     expect(diff.ok).toBe(true);
     expect(engine.calls[1]?.request).toMatchObject({ slot: "Jewel 32763" });
-
-    const treeDiff = await apiPost<{ addedNodes: number[]; netNodeDelta: number }>(
-      daemon.url,
-      "/api/v1/sim/diff-tree",
-      { buildId, addNodes: [99901] },
-    );
-    expect(treeDiff.ok).toBe(true);
-    expect(treeDiff.data?.addedNodes).toEqual([99901]);
-    expect(treeDiff.data?.netNodeDelta).toBe(1);
-
-    const savedAuth = await apiPost<{ configured: boolean; source: string; maskedHint: string }>(
-      daemon.url,
-      "/api/v1/trade/auth",
-      { poeSessionId: "POESESSID=daemon_test_cookie_4321; Path=/" },
-    );
-    expect(savedAuth.ok).toBe(true);
-    expect(savedAuth.data).toMatchObject({
-      configured: true,
-      source: "saved",
-      maskedHint: "da****4321",
-    });
-    const clearedAuth = await fetch(`${daemon.url}/api/v1/trade/auth`, { method: "DELETE" }).then(
-      (res) =>
-        res.json() as Promise<{ ok: boolean; data?: { configured: boolean; source: string } }>,
-    );
-    expect(clearedAuth.ok).toBe(true);
-    expect(clearedAuth.data).toMatchObject({ configured: false, source: "none" });
   } finally {
     releaseWarmup();
     await daemon.close();

@@ -18,25 +18,21 @@ import type {
   ClipboardReadLatestOutput,
   ItemShareInput,
   ItemShareOutput,
-  NinjaAnalyzeMetaInput,
+  NinjaAnalyzeHttpInput,
   NinjaAnalyzeMetaOutput,
-  NinjaImportHarInput,
   NinjaImportHarOutput,
+  NinjaImportHttpInput,
   SimCalcStatsInput,
   SimCalcStatsOutput,
   SimDiagnoseDefenseInput,
   SimDiagnoseDefenseOutput,
   SimDiffItemInput,
   SimDiffItemOutput,
-  SimDiffTreeInput,
-  SimDiffTreeOutput,
   SimStatWeightsInput,
   SimStatWeightsOutput,
   SystemDoctorOutput,
   SystemStatusOutput,
   ToolResult,
-  TradeAuthStatusOutput,
-  TradeAuthUpdateInput,
   TradeBuildWeightedQueryInput,
   TradeBuildWeightedQueryOutput,
   TradeItemLinkInput,
@@ -45,29 +41,23 @@ import type {
   TradeSearchAndRankInput,
   TradeSearchAndRankOutput,
 } from "@poe2-copilot/contracts";
-import { CN_TRADE_LOGIN_URL, errResult, okResult } from "@poe2-copilot/contracts";
+import { okResult } from "@poe2-copilot/contracts";
 import {
   createPobEngineFromRuntime,
   type PobEngineAdapter,
   type PobRuntimeDetection,
 } from "@poe2-copilot/pob-bridge";
-import {
-  maskPoeSessionId,
-  normalizePoeSessionId,
-  readTradeSession,
-  TradeClient,
-} from "@poe2-copilot/trade";
+import { readTradeSession, TradeClient } from "@poe2-copilot/trade";
 import type { ClipboardProvider } from "../clipboard/provider.js";
 import { WindowsClipboardProvider } from "../clipboard/windows-provider.js";
 import { fetchPoeNinjaCharacter } from "../parsers/poe-ninja/fetch-ninja.js";
 import { fetchWeGameShareSnapshot } from "../parsers/wegame/fetch-share.js";
 import { BuildStore, defaultDataDir } from "../store/build-store.js";
-import { createTradeAuthStore } from "../store/trade-auth-store.js";
 import { createBuildService } from "./build-service.js";
 import { createClipboardService } from "./clipboard-service.js";
 import { shareItem } from "./item-share.js";
 import { createNinjaService } from "./ninja-service.js";
-import { buildToolError, failureResult } from "./result.js";
+import { failureResult } from "./result.js";
 import { createSimService } from "./sim-service.js";
 import { buildTradeItemLink } from "./trade-item-link.js";
 import { createTradeService } from "./trade-service.js";
@@ -95,8 +85,6 @@ export interface CoreServiceOptions {
 }
 
 export interface Poe2CoreService {
-  ninjaImportHar(input: NinjaImportHarInput): Promise<ToolResult<NinjaImportHarOutput>>;
-  ninjaAnalyzeMeta(input: NinjaAnalyzeMetaInput): Promise<ToolResult<NinjaAnalyzeMetaOutput>>;
   systemStatus(): Promise<ToolResult<SystemStatusOutput>>;
   systemDoctor(): Promise<ToolResult<SystemDoctorOutput>>;
   buildSave(input: BuildSaveInput): Promise<ToolResult<BuildSaveOutput>>;
@@ -106,6 +94,8 @@ export interface Poe2CoreService {
   buildImport(input: BuildImportInput): Promise<ToolResult<BuildImportOutput>>;
   buildList(): Promise<ToolResult<BuildListOutput>>;
   buildInspect(input: BuildInspectInput): Promise<ToolResult<BuildInspectOutput>>;
+  ninjaImportHar(input: NinjaImportHttpInput): Promise<ToolResult<NinjaImportHarOutput>>;
+  ninjaAnalyzeMeta(input: NinjaAnalyzeHttpInput): Promise<ToolResult<NinjaAnalyzeMetaOutput>>;
   clipboardParseText(input: ClipboardParseTextInput): Promise<ToolResult<ClipboardParseTextOutput>>;
   clipboardReadLatest(
     input: ClipboardReadLatestInput,
@@ -114,16 +104,12 @@ export interface Poe2CoreService {
   simDiagnoseDefense(input: SimDiagnoseDefenseInput): Promise<ToolResult<SimDiagnoseDefenseOutput>>;
   simStatWeights(input: SimStatWeightsInput): Promise<ToolResult<SimStatWeightsOutput>>;
   simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>>;
-  simDiffTree(input: SimDiffTreeInput): Promise<ToolResult<SimDiffTreeOutput>>;
   tradeItemLink(input: TradeItemLinkInput): Promise<ToolResult<TradeItemLinkOutput>>;
   itemShare(input: ItemShareInput): Promise<ToolResult<ItemShareOutput>>;
   tradeBuildWeightedQuery(
     input: TradeBuildWeightedQueryInput,
   ): Promise<ToolResult<TradeBuildWeightedQueryOutput>>;
   tradeSearchAndRank(input: TradeSearchAndRankInput): Promise<ToolResult<TradeSearchAndRankOutput>>;
-  tradeAuthStatus(): Promise<ToolResult<TradeAuthStatusOutput>>;
-  tradeAuthSet(input: TradeAuthUpdateInput): Promise<ToolResult<TradeAuthStatusOutput>>;
-  tradeAuthClear(): Promise<ToolResult<TradeAuthStatusOutput>>;
   /** 释放常驻引擎子进程（CLI 单次执行结束时必须调用，否则进程不会退出）。 */
   dispose(): Promise<void>;
 }
@@ -165,65 +151,25 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
       }),
   });
   const clipboardService = createClipboardService({ clipboard, now });
-  const tradeAuthStore = createTradeAuthStore(store.dataDir);
+  const ninjaService = createNinjaService({ now });
   const poeSessionId = options.tradePoeSessionId ?? null;
-  const envCnSession = poeSessionId ?? readTradeSession("cn");
-  const makeTradeClient = (realm: TradeRealm, cnSessionOverride?: string | null): TradeClient =>
+  const makeTradeClient = (realm: TradeRealm): TradeClient =>
     new TradeClient({
       realm,
-      poeSessionId: realm === "cn" ? (cnSessionOverride ?? envCnSession) : readTradeSession("intl"),
+      poeSessionId:
+        realm === "cn" ? (poeSessionId ?? readTradeSession("cn")) : readTradeSession("intl"),
       ...(options.fetch !== undefined ? { fetchImpl: options.fetch } : {}),
       now,
     });
-  const tradeClients: Record<TradeRealm, TradeClient | null> =
+  const tradeClients: Readonly<Record<TradeRealm, TradeClient | null>> =
     options.tradeClient !== undefined
       ? { cn: options.tradeClient, intl: options.tradeClient, tw: options.tradeClient }
       : {
-          cn: envCnSession ? makeTradeClient("cn", envCnSession) : null,
+          cn: (poeSessionId ?? readTradeSession("cn")) ? makeTradeClient("cn") : null,
           intl: makeTradeClient("intl"),
           tw: readTradeSession("tw") ? makeTradeClient("tw") : null,
         };
-  const applyCnSession = (sessionId: string | null): void => {
-    if (options.tradeClient !== undefined) return;
-    if (sessionId === null) {
-      tradeClients.cn = null;
-      return;
-    }
-    if (tradeClients.cn === null) {
-      tradeClients.cn = makeTradeClient("cn", sessionId);
-    } else {
-      tradeClients.cn.setSessionId(sessionId);
-    }
-  };
-  const resolveTradeClient = async (realm: TradeRealm): Promise<TradeClient | null> => {
-    if (realm !== "cn" || options.tradeClient !== undefined) return tradeClients[realm];
-    const saved = await tradeAuthStore.readCnSession();
-    applyCnSession(saved ?? envCnSession);
-    return tradeClients.cn;
-  };
-  const authSnapshot = (
-    saved: string | null,
-    startedAt: number,
-  ): ToolResult<TradeAuthStatusOutput> => {
-    const effective = saved ?? envCnSession;
-    return okResult(
-      {
-        realm: "cn",
-        configured: effective !== null,
-        source: saved !== null ? "saved" : envCnSession !== null ? "env" : "none",
-        maskedHint: effective !== null ? maskPoeSessionId(effective) : null,
-        loginUrl: CN_TRADE_LOGIN_URL,
-      },
-      { source: "local_store", durationMs: now() - startedAt },
-    );
-  };
-  const tradeService = createTradeService({
-    store,
-    engine,
-    clients: tradeClients,
-    resolveClient: resolveTradeClient,
-    now,
-  });
+  const tradeService = createTradeService({ store, engine, clients: tradeClients, now });
 
   return {
     async systemStatus(): Promise<ToolResult<SystemStatusOutput>> {
@@ -274,7 +220,6 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
       }
     },
 
-    ...createNinjaService(now),
     systemDoctor: () => simService.systemDoctor(),
     buildSave: (input) => buildService.buildSave(input),
     buildExport: (input) => buildService.buildExport(input),
@@ -283,55 +228,18 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
     buildImport: (input) => buildService.buildImport(input),
     buildList: () => buildService.buildList(),
     buildInspect: (input) => buildService.buildInspect(input),
+    ninjaImportHar: (input) => ninjaService.ninjaImportHar(input),
+    ninjaAnalyzeMeta: (input) => ninjaService.ninjaAnalyzeMeta(input),
     clipboardParseText: (input) => clipboardService.clipboardParseText(input),
     clipboardReadLatest: (input) => clipboardService.clipboardReadLatest(input),
     simCalcStats: (input) => simService.simCalcStats(input),
     simDiagnoseDefense: (input) => simService.simDiagnoseDefense(input),
     simStatWeights: (input) => simService.simStatWeights(input),
     simDiffItem: (input) => simService.simDiffItem(input),
-    simDiffTree: (input) => simService.simDiffTree(input),
     tradeItemLink: async (input) => buildTradeItemLink(input, now),
     itemShare: async (input) => shareItem(input, now),
     tradeBuildWeightedQuery: (input) => tradeService.tradeBuildWeightedQuery(input),
     tradeSearchAndRank: (input) => tradeService.tradeSearchAndRank(input),
-    async tradeAuthStatus() {
-      const startedAt = now();
-      try {
-        return authSnapshot(await tradeAuthStore.readCnSession(), startedAt);
-      } catch (error) {
-        return failureResult(error, "local_store", now() - startedAt);
-      }
-    },
-    async tradeAuthSet(input) {
-      const startedAt = now();
-      try {
-        const normalized = normalizePoeSessionId(input.poeSessionId);
-        if (normalized === null) {
-          return errResult(
-            buildToolError(
-              "INVALID_INPUT",
-              "Cookie 格式无效，请粘贴有效的 POESESSID 或包含 POESESSID= 的请求 Cookie。",
-            ),
-            { source: "local_store", durationMs: now() - startedAt },
-          );
-        }
-        await tradeAuthStore.writeCnSession(normalized);
-        applyCnSession(normalized);
-        return authSnapshot(normalized, startedAt);
-      } catch (error) {
-        return failureResult(error, "local_store", now() - startedAt);
-      }
-    },
-    async tradeAuthClear() {
-      const startedAt = now();
-      try {
-        await tradeAuthStore.clearCnSession();
-        applyCnSession(envCnSession);
-        return authSnapshot(null, startedAt);
-      } catch (error) {
-        return failureResult(error, "local_store", now() - startedAt);
-      }
-    },
     dispose: () => (engine === null ? Promise.resolve() : engine.dispose()),
   };
 }

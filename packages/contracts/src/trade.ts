@@ -6,20 +6,9 @@ export const TRADE_REALMS = ["cn", "intl", "tw"] as const;
 export const TradeRealmSchema = z.enum(TRADE_REALMS);
 export type TradeRealm = z.infer<typeof TradeRealmSchema>;
 export const DEFAULT_TRADE_REALM: TradeRealm = "cn";
-export const DEFAULT_CN_TRADE_LEAGUE = "瓦尔克拉斯征服者";
-export const CN_STANDARD_TRADE_LEAGUE = "永久";
+export const DEFAULT_CN_TRADE_LEAGUE = "永久";
 export const DEFAULT_TRADE_AFFIX_MIN_PERCENT = 80;
 export const CN_TRADE_WEB_ROOT = "https://poe.game.qq.com/trade2";
-export const CN_TRADE_LOGIN_URL = `${CN_TRADE_WEB_ROOT}/search/poe2`;
-
-const CnTradeLeagueSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(80)
-  .refine((league) => league !== "." && league !== ".." && !/[\\/]/.test(league), "无效的联赛名")
-  .transform((league) => (league === "标准" ? CN_STANDARD_TRADE_LEAGUE : league))
-  .default(DEFAULT_CN_TRADE_LEAGUE);
 
 const TradeModLinesSchema = z.array(z.string().trim().min(1).max(500)).max(64);
 const TradeItemAffixesSchema = z.object({
@@ -31,7 +20,14 @@ const TradeItemAffixesSchema = z.object({
 });
 
 export const TradeItemLinkInputSchema = z.object({
-  league: CnTradeLeagueSchema,
+  league: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .refine((league) => league !== "." && league !== ".." && !/[\\/]/.test(league), "无效的联赛名")
+    .transform((league) => (league === "标准" ? DEFAULT_CN_TRADE_LEAGUE : league))
+    .default(DEFAULT_CN_TRADE_LEAGUE),
   kind: z.enum(["equipment", "jewel"]).default("equipment"),
   name: z.string().trim().max(160).optional(),
   baseType: z.string().trim().max(160).nullish(),
@@ -157,7 +153,7 @@ export type TradeRateLimitState = z.infer<typeof TradeRateLimitStateSchema>;
 export const TradeBuildWeightedQueryInputSchema = z.object({
   buildId: z.string().min(1),
   slot: z.string().min(1),
-  league: CnTradeLeagueSchema,
+  league: z.string().min(1),
   realm: TradeRealmSchema.default(DEFAULT_TRADE_REALM),
   maxPriceDiv: z.number().positive().optional(),
   topN: z.number().int().min(1).max(12).default(6),
@@ -195,7 +191,7 @@ export const TradeSearchAndRankInputSchema = z.object({
   currencyRates: CurrencyRatesSchema.optional(),
   buildId: z.string().min(1),
   slot: z.string().min(1),
-  league: CnTradeLeagueSchema,
+  league: z.string().min(1),
   realm: TradeRealmSchema.default(DEFAULT_TRADE_REALM),
   maxPriceDiv: z.number().positive().optional(),
   limit: z.number().int().min(1).max(30).default(10),
@@ -247,23 +243,3 @@ export const TradeSearchAndRankOutputSchema = z.object({
   rateLimit: TradeRateLimitStateSchema.nullable(),
 });
 export type TradeSearchAndRankOutput = z.infer<typeof TradeSearchAndRankOutputSchema>;
-
-// ---------------------------------------------------------------------------
-// trade auth (local POESESSID management, never returns raw token)
-// ---------------------------------------------------------------------------
-export const TradeAuthSourceSchema = z.enum(["saved", "env", "none"]);
-export type TradeAuthSource = z.infer<typeof TradeAuthSourceSchema>;
-
-export const TradeAuthStatusOutputSchema = z.object({
-  realm: TradeRealmSchema,
-  configured: z.boolean(),
-  source: TradeAuthSourceSchema,
-  maskedHint: z.string().nullable(),
-  loginUrl: z.string().url(),
-});
-export type TradeAuthStatusOutput = z.infer<typeof TradeAuthStatusOutputSchema>;
-
-export const TradeAuthUpdateInputSchema = z.object({
-  poeSessionId: z.string().trim().min(1).max(4096),
-});
-export type TradeAuthUpdateInput = z.infer<typeof TradeAuthUpdateInputSchema>;

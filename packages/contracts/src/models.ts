@@ -6,8 +6,8 @@ export type Realm = z.infer<typeof RealmSchema>;
 export const DEFAULT_REALM: Realm = "cn";
 
 /** 当前已适配的《流放之路 2》游戏版本与 PoB2 天赋树目录版本。 */
-export const POE2_GAME_VERSION = "1.0";
-export const POE2_TREE_VERSION = "1_0";
+export const POE2_GAME_VERSION = "0.5";
+export const POE2_TREE_VERSION = "0_5";
 
 export const ITEM_KINDS = ["equipment", "waystone", "gem", "currency", "unknown"] as const;
 export const ItemKindSchema = z.enum(ITEM_KINDS);
@@ -301,8 +301,6 @@ export const TreeSummarySchema = z.object({
   masteryEffectCount: z.number().int().nullable(),
   /** 已分配天赋 hash 列表、珠宝和专精等扩展数据。 */
   hashes: z.array(z.number().int()).optional(),
-  weaponSet1Hashes: z.array(z.number().int()).optional(),
-  weaponSet2Hashes: z.array(z.number().int()).optional(),
   jewelCount: z.number().int().nonnegative().nullable().optional(),
   jewels: z.array(TreeJewelSchema).optional(),
   skillOverrides: z.array(TreeSkillOverrideSchema).optional(),

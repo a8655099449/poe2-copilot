@@ -20,9 +20,9 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@poe2-copilot/contracts": "0.1.0",
-    "@poe2-copilot/pob-bridge": "0.1.0",
-    "@poe2-copilot/trade": "0.1.0",
+    "@poe2-copilot/contracts": "*",
+    "@poe2-copilot/pob-bridge": "*",
+    "@poe2-copilot/trade": "*",
     "fast-xml-parser": "^4.5.3",
     "zod": "^3.25.76"
   }

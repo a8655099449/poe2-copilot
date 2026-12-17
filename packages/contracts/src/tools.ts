@@ -17,7 +17,6 @@ import {
   TreeSummarySchema,
   WeaponSetSchema,
 } from "./models.js";
-import { NinjaCharacterIdSchema } from "./ninja.js";
 import { DefensePanelSchema, VulnerabilitySchema } from "./sim.js";
 import { TradeRateLimitStateSchema } from "./trade.js";
 
@@ -67,9 +66,9 @@ export const CharacterBundleSchema = z.object({
 export type CharacterBundle = z.infer<typeof CharacterBundleSchema>;
 
 export const BuildImportInputSchema = z.object({
-  characterId: NinjaCharacterIdSchema.optional(),
   sourceType: BuildSourceTypeSchema.or(z.enum(["character_bundle", "character_code"])),
   payload: z.string().min(1),
+  characterId: z.string().min(1).optional(),
   alias: z.string().min(1).optional(),
   realm: RealmInputSchema.optional(),
 });
@@ -180,8 +179,6 @@ export const BuildInspectOutputSchema = z.object({
   activeWeaponSet: WeaponSetSchema.optional(),
   /** WeGame 快照中的国服联赛名，仅在 summary 段且可确认时返回。 */
   cnLeague: z.string().min(1).max(80).optional(),
-  /** WeGame 快照中的角色进度描述（如「异界T1」「第 3 章」），仅在 summary 段返回。 */
-  progressPhrase: z.string().min(1).max(80).optional(),
   gear: z.array(GearSlotSchema).optional(),
   backpack: z.array(BackpackItemSchema).optional(),
   skills: z.array(SkillGroupSchema).optional(),

@@ -1,6 +1,6 @@
 import { CoreError } from "../../errors.js";
 import { decodePobCode } from "../pob2/pob-code.js";
-import { selectCharacter } from "./har.js";
+import { asRecord, readString } from "../wegame/raw-fields.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const POE_NINJA_ORIGIN = "https://poe.ninja";
@@ -31,11 +31,11 @@ export interface FetchNinjaDeps {
   timeoutMs?: number;
 }
 
-const CHARACTER_PATH_RE = /^\/(?:zh-tw\/)?poe2\/builds\/([^/]+)\/character\/([^/]+)\/([^/]+)\/?$/;
+const CHARACTER_PATH_RE = /^\/poe2\/builds\/([^/]+)\/character\/([^/]+)\/([^/]+)\/?$/;
 const VERSION_HASH_RE =
   /(?:&quot;|")version(?:&quot;|")\s*:\s*\[\s*0\s*,\s*(?:&quot;|")([a-f0-9]{32,128})(?:&quot;|")\s*\]/i;
 const OVERVIEW_RE =
-  /(?:&quot;|")(?:overview|snapshotName)(?:&quot;|")\s*:\s*\[\s*0\s*,\s*(?:&quot;|")([a-z0-9_-]+)(?:&quot;|")\s*\]/i;
+  /(?:&quot;|")overview(?:&quot;|")\s*:\s*\[\s*0\s*,\s*(?:&quot;|")([a-z0-9_-]+)(?:&quot;|")\s*\]/i;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -53,18 +53,21 @@ export function parsePoeNinjaCharacterUrl(input: string): PoeNinjaCharacterTarge
   } catch {
     throw new CoreError(
       "INVALID_INPUT",
-      `无法解析 poe.ninja 链接；请粘贴形如 https://poe.ninja/poe2/builds/<league>/character/<account>/<name> 的角色页地址`,
+      `无法解析 poe.ninja 链接：${trimmed.slice(0, 120)}；请粘贴形如 https://poe.ninja/poe2/builds/<league>/character/<account>/<name> 的角色页地址`,
     );
   }
   if (parsed.hostname !== "poe.ninja" && parsed.hostname !== "www.poe.ninja") {
     throw new CoreError(
       "INVALID_INPUT",
-      `非 poe.ninja 域名；请粘贴 https://poe.ninja/poe2/builds/... 角色页地址`,
+      `非 poe.ninja 域名（${parsed.hostname}）；请粘贴 https://poe.ninja/poe2/builds/... 角色页地址`,
     );
   }
   const match = CHARACTER_PATH_RE.exec(parsed.pathname);
   if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
-    throw new CoreError("INVALID_INPUT", `poe.ninja 链接路径不匹配 PoE2 角色页格式`);
+    throw new CoreError(
+      "INVALID_INPUT",
+      `poe.ninja 链接路径不匹配 PoE2 角色页格式：${parsed.pathname}`,
+    );
   }
   const league = decodeURIComponent(match[1]);
   const account = decodeURIComponent(match[2]);
@@ -93,17 +96,74 @@ export function extractPoeNinjaPageState(html: string): {
   };
 }
 
-export function extractPoeNinjaCharacterJson(
-  rawText: string,
-  characterId?: string,
-): PoeNinjaExtractResult {
-  const record = selectCharacter(rawText, characterId);
+function tryExtractFromCharacterRecord(
+  record: Record<string, unknown>,
+): PoeNinjaExtractResult | null {
+  const pobCode = readString(record, "pathOfBuildingExport");
+  if (pobCode === null || pobCode.trim().length === 0) return null;
   return {
-    pobCode: record.pathOfBuildingExport,
-    characterName: record.name ?? null,
-    account: record.account ?? null,
-    league: record.league ?? null,
+    pobCode: pobCode.trim(),
+    characterName: readString(record, "name"),
+    account: readString(record, "account"),
+    league: readString(record, "league"),
   };
+}
+
+/**
+ * 从 poe.ninja 角色接口 JSON 或浏览器导出的 .har 记录中提取 `pathOfBuildingExport`。
+ */
+export function extractPoeNinjaCharacterJson(rawText: string): PoeNinjaExtractResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (error) {
+    throw new CoreError("POB_PARSE_FAILED", `poe.ninja 数据不是合法 JSON：${errorMessage(error)}`);
+  }
+  const root = asRecord(parsed);
+  if (root === null) {
+    throw new CoreError("POB_PARSE_FAILED", "poe.ninja 数据根节点必须是 JSON 对象");
+  }
+
+  // 1) 直接是角色详情接口返回的 JSON
+  const direct = tryExtractFromCharacterRecord(root);
+  if (direct !== null) return direct;
+
+  // 2) 浏览器 Network 导出的 .har 文件（log.entries[].response.content.text）
+  const log = asRecord(root.log);
+  const entries = log !== null && Array.isArray(log.entries) ? log.entries : null;
+  if (entries !== null) {
+    for (const entry of entries) {
+      const entryRec = asRecord(entry);
+      if (entryRec === null) continue;
+      const req = asRecord(entryRec.request);
+      const reqUrl = req !== null ? readString(req, "url") : null;
+      if (reqUrl !== null && !reqUrl.includes("poe.ninja/api/") && !reqUrl.includes("/character")) {
+        continue;
+      }
+      const res = asRecord(entryRec.response);
+      const content = res !== null ? asRecord(res.content) : null;
+      const bodyText = content !== null ? readString(content, "text") : null;
+      if (bodyText === null || !bodyText.includes("pathOfBuildingExport")) continue;
+      try {
+        const inner = asRecord(JSON.parse(bodyText));
+        if (inner !== null) {
+          const hit = tryExtractFromCharacterRecord(inner);
+          if (hit !== null) return hit;
+        }
+      } catch {
+        // 忽略非 JSON 响应体，继续扫描其余条目
+      }
+    }
+    throw new CoreError(
+      "POB_PARSE_FAILED",
+      "HAR 记录中未找到包含 pathOfBuildingExport 的 poe.ninja 角色响应；请确认在角色详情页完整加载后再导出 HAR",
+    );
+  }
+
+  throw new CoreError(
+    "POB_PARSE_FAILED",
+    "JSON 中缺少 pathOfBuildingExport 字段；请提供 poe.ninja 角色接口 JSON 或完整 .har 请求记录",
+  );
 }
 
 function cloudflareError(): CoreError {

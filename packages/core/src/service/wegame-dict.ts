@@ -51,7 +51,7 @@ export interface AscendancyInfo {
   ascendClassId: number;
 }
 
-/** 1_0 树上的职业/升华内部 ID（与 vendor/pob2/src/TreeData/1_0/tree.lua 保持一致）。 */
+/** 0_5 树上的职业/升华内部 ID（与 vendor/pob2/src/TreeData/0_5/tree.lua 保持一致）。 */
 export const ASCENDANCY_INFO: Readonly<Record<string, AscendancyInfo>> = (() => {
   const table: [string, string, number, string, number][] = [
     ["Infernalist", "Witch", 1, "Witch1", 1],
@@ -60,10 +60,6 @@ export const ASCENDANCY_INFO: Readonly<Record<string, AscendancyInfo>> = (() => 
     ["Abyssal Lich", "Witch", 1, "Witch3b", 4],
     ["Deadeye", "Ranger", 2, "Ranger1", 1],
     ["Pathfinder", "Ranger", 2, "Ranger3", 2],
-    ["Master at Arms", "Duelist", 3, "Duelist1", 1],
-    ["Knight", "Duelist", 3, "Duelist2", 2],
-    ["Assassin", "Shadow", 4, "Shadow1", 1],
-    ["Infiltrator", "Shadow", 4, "Shadow2", 2],
     ["Titan", "Warrior", 6, "Warrior1", 1],
     ["Warbringer", "Warrior", 6, "Warrior2", 2],
     ["Smith of Kitava", "Warrior", 6, "Warrior3", 3],
@@ -92,8 +88,6 @@ export const ASCENDANCY_INFO: Readonly<Record<string, AscendancyInfo>> = (() => 
 export const CLASS_INTERNAL_IDS: Readonly<Record<string, number>> = {
   Witch: 1,
   Ranger: 2,
-  Duelist: 3,
-  Shadow: 4,
   Warrior: 6,
   Sorceress: 7,
   Huntress: 8,
@@ -140,38 +134,6 @@ const SUPPORT_ART_ALIASES: Readonly<Record<string, string>> = {
   RitualisticCurse: "Ritualistic Curse",
 };
 
-const WEAPON_SLOT_TYPES: readonly string[] = [
-  "One Hand Mace",
-  "Two Hand Mace",
-  "Sceptre",
-  "Spear",
-  "Staff",
-  "Bow",
-  "Crossbow",
-  "One Hand Sword",
-  "Two Hand Sword",
-  "One Hand Axe",
-  "Two Hand Axe",
-  "Claw",
-  "Dagger",
-  "Wand",
-  "Quarterstaff",
-  "Flail",
-  "Talisman",
-  "TrapTool",
-];
-
-const OFFHAND_SLOT_TYPES: readonly string[] = [
-  "Shield",
-  "Buckler",
-  "Sceptre",
-  "Staff",
-  "Focus",
-  "Quiver",
-  "Dagger",
-  "TrapTool",
-];
-
 const SLOT_TYPES: Readonly<Record<string, readonly string[]>> = {
   Helm: ["Helmet"],
   BodyArmour: ["Body Armour"],
@@ -182,10 +144,23 @@ const SLOT_TYPES: Readonly<Record<string, readonly string[]>> = {
   Ring: ["Ring"],
   Ring2: ["Ring"],
   Ring3: ["Ring"],
-  Weapon: WEAPON_SLOT_TYPES,
-  Weapon2: WEAPON_SLOT_TYPES,
-  Offhand: OFFHAND_SLOT_TYPES,
-  Offhand2: OFFHAND_SLOT_TYPES,
+  Weapon: [
+    "One Hand Mace",
+    "Two Hand Mace",
+    "Sceptre",
+    "Spear",
+    "Staff",
+    "Bow",
+    "Crossbow",
+    "One Hand Sword",
+    "Two Hand Sword",
+    "One Hand Axe",
+    "Two Hand Axe",
+    "Claw",
+    "Dagger",
+    "Wand",
+  ],
+  Offhand: ["Shield", "Sceptre", "Staff", "Focus", "Quiver"],
   IncursionArmLeft: ["Transcendent Limb"],
   IncursionArmRight: ["Transcendent Limb"],
   IncursionLegLeft: ["Transcendent Limb"],
@@ -201,9 +176,6 @@ const BASE_CN_TYPE_HINTS: readonly [string, readonly string[]][] = [
   ["法杖", ["Staff"]],
   ["长矛", ["Spear"]],
   ["长棍", ["Quarterstaff"]],
-  ["陷阱", ["TrapTool"]],
-  ["连枷", ["Flail"]],
-  ["魔符", ["Talisman"]],
   ["箭袋", ["Quiver"]],
   ["聚灵器", ["Focus"]],
   ["法器", ["Focus"]],

@@ -5,23 +5,11 @@
   "type": "module",
   "description": "PoE2 Copilot 暗黑鎏金战术副屏（React + Vite + Tailwind，仅通过 HTTP/WS 消费 daemon）",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
-    "preview": "vite preview"
+    "dev": "node scripts/prepare-dist.mjs",
+    "build": "node scripts/prepare-dist.mjs",
+    "preview": "node scripts/prepare-dist.mjs"
   },
   "dependencies": {
-    "@poe2-copilot/contracts": "0.1.0",
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1",
-    "react-markdown": "10.1.0"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.1.14",
-    "@types/react": "^19.1.10",
-    "@types/react-dom": "^19.1.7",
-    "@vitejs/plugin-react": "^5.0.0",
-    "tailwindcss": "^4.1.14",
-    "typescript": "^5.9.3",
-    "vite": "^7.1.3"
+    "@poe2-copilot/contracts": "*"
   }
 }

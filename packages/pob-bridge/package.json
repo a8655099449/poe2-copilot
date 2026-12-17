@@ -20,7 +20,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@poe2-copilot/contracts": "0.1.0",
+    "@poe2-copilot/contracts": "*",
     "zod": "^3.25.76"
   }
 }

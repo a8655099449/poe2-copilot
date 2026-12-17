@@ -30,7 +30,6 @@ export interface TradeServiceDeps {
   engine: PobEngineAdapter | null;
   /** 按区服分别持有客户端（各自独立限流状态）；null 表示该区服未启用网络检索。 */
   clients: Readonly<Record<TradeRealm, TradeClient | null>>;
-  resolveClient?: (realm: TradeRealm) => Promise<TradeClient | null>;
   now: () => number;
 }
 
@@ -139,7 +138,7 @@ export function createTradeService(deps: TradeServiceDeps): TradeService {
     }
     if (error instanceof TradeHttpError) {
       if (error.status === 400) {
-        return `${error.message}；官方对匿名查询有复杂度上限（加权条件过多会触发），在「设置」中配置国服 POESESSID 或环境变量 POE2_CN_POESESSID 登录后可提高额度；已降级为 L0 网页直达链接（零交易动作）。`;
+        return `${error.message}；官方对匿名查询有复杂度上限（加权条件过多会触发），配置 POE2_CN_POESESSID 登录后可提高额度；已降级为 L0 网页直达链接（零交易动作）。`;
       }
       return `${error.message}；已降级为 L0 网页直达链接（零交易动作）。`;
     }
@@ -162,9 +161,7 @@ export function createTradeService(deps: TradeServiceDeps): TradeService {
         let searchId: string | null = null;
         let complexity: number | null = null;
         let total: number | null = null;
-        const client = deps.resolveClient
-          ? await deps.resolveClient(input.realm)
-          : clients[input.realm];
+        const client = clients[input.realm];
         const hints: string[] = [
           `按 ${prepared.weights.length} 条已核实词缀权重组装 Weighted Sum Query，查询强制 status=securable 一口价。`,
           ...prepared.hints,
@@ -220,9 +217,7 @@ export function createTradeService(deps: TradeServiceDeps): TradeService {
           `按 ${prepared.weights.length} 条已核实词缀权重检索，逐件送入内置 PoB2 计算真实增幅。`,
           ...prepared.hints,
         ];
-        const client = deps.resolveClient
-          ? await deps.resolveClient(input.realm)
-          : clients[input.realm];
+        const client = clients[input.realm];
         if (client === null) {
           hints.push("市集客户端未配置；仅返回查询条件与 L0 网页直达链接。");
           return okResult(

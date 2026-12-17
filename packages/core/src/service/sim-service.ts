@@ -6,17 +6,13 @@ import type {
   SimDiagnoseDefenseOutput,
   SimDiffItemInput,
   SimDiffItemOutput,
-  SimDiffTreeInput,
-  SimDiffTreeOutput,
   SimStatWeightsInput,
   SimStatWeightsOutput,
-  SimTreeSnapshot,
   SystemDoctorOutput,
   ToolResult,
 } from "@poe2-copilot/contracts";
 import { errResult, okResult } from "@poe2-copilot/contracts";
 import type {
-  CalcStatsResult,
   PobEngineAdapter,
   PobEngineStatus,
   PobRuntimeDetection,
@@ -33,7 +29,6 @@ import {
   callEngine,
   diffOrNull,
   engineMeta,
-  extractTreeNodes,
   loadBuildXml,
   overrideTreeNodes,
   pctDelta,
@@ -53,7 +48,6 @@ export interface SimService {
   simDiagnoseDefense(input: SimDiagnoseDefenseInput): Promise<ToolResult<SimDiagnoseDefenseOutput>>;
   simStatWeights(input: SimStatWeightsInput): Promise<ToolResult<SimStatWeightsOutput>>;
   simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>>;
-  simDiffTree(input: SimDiffTreeInput): Promise<ToolResult<SimDiffTreeOutput>>;
   systemDoctor(): Promise<ToolResult<SystemDoctorOutput>>;
   /** 供 build_inspect(section="defense") 复用；未就绪时抛 ENGINE_UNAVAILABLE。 */
   loadDefensePanel(buildId: string): Promise<{ defense: DefensePanel; hints: string[] }>;
@@ -320,125 +314,6 @@ export function createSimService(deps: SimServiceDeps): SimService {
               : "换装后属性与精魂需求均满足。",
             "假设性对比在引擎临时副本内完成，未污染已保存基准 Build。",
             ...candidateWarnings,
-            ...hints,
-          ],
-        );
-      } catch (error) {
-        return failure(error, startedAt);
-      }
-    },
-
-    async simDiffTree(input: SimDiffTreeInput): Promise<ToolResult<SimDiffTreeOutput>> {
-      const startedAt = now();
-      try {
-        if (
-          input.nodes === undefined &&
-          input.addNodes === undefined &&
-          input.removeNodes === undefined
-        ) {
-          throw new CoreError(
-            "INVALID_INPUT",
-            "sim_diff_tree 至少需要提供 nodes、addNodes 或 removeNodes 之一",
-          );
-        }
-        const { xml, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
-        const baselineNodes = extractTreeNodes(xml);
-        const baselineSet = new Set(baselineNodes);
-        const finalNodes = (() => {
-          if (input.nodes !== undefined) return [...new Set(input.nodes)];
-          const next = new Set(baselineNodes);
-          for (const id of input.removeNodes ?? []) next.delete(id);
-          for (const id of input.addNodes ?? []) next.add(id);
-          return [...next];
-        })();
-        const finalSet = new Set(finalNodes);
-        const addedNodes = finalNodes.filter((id) => !baselineSet.has(id));
-        const removedNodes = baselineNodes.filter((id) => !finalSet.has(id));
-        const mapArgs = input.mapMods !== undefined ? { mapMods: input.mapMods } : {};
-
-        const baselinePanel = await callEngine(engine, (active) =>
-          active.calcStats({ buildXml: xml, preset: input.preset, ...mapArgs }),
-        );
-        const candidatePanel =
-          addedNodes.length === 0 && removedNodes.length === 0
-            ? baselinePanel
-            : await callEngine(engine, (active) =>
-                active.calcStats({
-                  buildXml: overrideTreeNodes(xml, finalNodes),
-                  preset: input.preset,
-                  ...mapArgs,
-                }),
-              );
-        const status = await statusOf();
-        const toSnapshot = (panel: CalcStatsResult): SimTreeSnapshot => ({
-          fullDps: panel.fullDps,
-          ehp: panel.ehp,
-          life: panel.characterStats?.life ?? null,
-          energyShield: panel.characterStats?.energyShield ?? null,
-          mana: panel.characterStats?.mana ?? null,
-          spirit: panel.spirit,
-          resists: panel.resists,
-          maxHit: panel.maxHit,
-          ...(panel.characterStats !== undefined ? { characterStats: panel.characterStats } : {}),
-        });
-        return okResult(
-          {
-            buildId: input.buildId,
-            preset: input.preset,
-            baselineNodeCount: baselineNodes.length,
-            candidateNodeCount: finalNodes.length,
-            netNodeDelta: finalNodes.length - baselineNodes.length,
-            addedNodes,
-            removedNodes,
-            finalNodes,
-            dpsDeltaPct: pctDelta(baselinePanel.fullDps, candidatePanel.fullDps),
-            ehpDeltaPct: pctDelta(baselinePanel.ehp, candidatePanel.ehp),
-            lifeDelta: diffOrNull(
-              baselinePanel.characterStats?.life ?? null,
-              candidatePanel.characterStats?.life ?? null,
-            ),
-            energyShieldDelta: diffOrNull(
-              baselinePanel.characterStats?.energyShield ?? null,
-              candidatePanel.characterStats?.energyShield ?? null,
-            ),
-            manaDelta: diffOrNull(
-              baselinePanel.characterStats?.mana ?? null,
-              candidatePanel.characterStats?.mana ?? null,
-            ),
-            spiritDelta: diffOrNull(baselinePanel.spirit.max, candidatePanel.spirit.max),
-            maxHitDelta: {
-              phys: diffOrNull(baselinePanel.maxHit.phys, candidatePanel.maxHit.phys),
-              fire: diffOrNull(baselinePanel.maxHit.fire, candidatePanel.maxHit.fire),
-              cold: diffOrNull(baselinePanel.maxHit.cold, candidatePanel.maxHit.cold),
-              lightning: diffOrNull(
-                baselinePanel.maxHit.lightning,
-                candidatePanel.maxHit.lightning,
-              ),
-              chaos: diffOrNull(baselinePanel.maxHit.chaos, candidatePanel.maxHit.chaos),
-            },
-            resistDelta: {
-              fire: diffOrNull(baselinePanel.resists.fire, candidatePanel.resists.fire),
-              cold: diffOrNull(baselinePanel.resists.cold, candidatePanel.resists.cold),
-              lightning: diffOrNull(
-                baselinePanel.resists.lightning,
-                candidatePanel.resists.lightning,
-              ),
-              chaos: diffOrNull(baselinePanel.resists.chaos, candidatePanel.resists.chaos),
-            },
-            baseline: toSnapshot(baselinePanel),
-            candidate: toSnapshot(candidatePanel),
-            engineWarnings: [
-              ...new Set([
-                ...engineWarnings,
-                ...(baselinePanel.engineWarnings ?? []),
-                ...(candidatePanel.engineWarnings ?? []),
-              ]),
-            ],
-          },
-          engineMeta(status, elapsed(startedAt)),
-          [
-            `假设性点天赋对比在引擎临时副本内完成（+${addedNodes.length} / -${removedNodes.length}），未修改已保存构筑。`,
-            "如需在客户端高亮预览该加点路径可调用 ui_preview_tree，如需持久化请调用 build_save。",
             ...hints,
           ],
         );
