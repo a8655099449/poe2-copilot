@@ -13,6 +13,7 @@ const workspaces = [
   "@poe2-copilot/daemon",
   "@poe2-copilot/web",
 ];
+const pnpmWorkspaces = [...workspaces, "@poe2-copilot/desktop"];
 
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
@@ -24,7 +25,10 @@ const execPath = process.env.npm_execpath ?? "";
 const isPnpm = execPath.toLowerCase().includes("pnpm");
 
 if (isPnpm) {
-  run(process.execPath, [execPath, "-r", "--if-present", "build"]);
+  // 显式按拓扑顺序构建，避免非 workspace:* 依赖写法下 pnpm -r 并发编译导致下游找不到上游 dist 类型声明
+  for (const name of pnpmWorkspaces) {
+    run(process.execPath, [execPath, "--filter", name, "build"]);
+  }
 } else {
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
   for (const name of workspaces) {

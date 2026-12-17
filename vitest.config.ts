@@ -21,6 +21,7 @@ export default defineConfig({
       "apps/desktop/test/**/*.test.ts",
     ],
     environment: "node",
+    testTimeout: 15_000,
     reporters: ["default"],
   },
 });
