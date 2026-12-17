@@ -18,8 +18,12 @@ export interface LoadedBuildXml {
   engineWarnings: string[];
 }
 
-/** 仅替换活动天赋方案的节点属性，保留装备原文及其他天赋方案。 */
-export function overrideTreeNodes(xml: string, nodes: readonly number[]): string {
+interface ActiveTreeSpecMatch {
+  offset: number;
+  tagText: string;
+}
+
+function findActiveTreeSpec(xml: string): ActiveTreeSpecMatch {
   const tree = /<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/.exec(xml);
   if (tree === null) throw new CoreError("POB_PARSE_FAILED", "构筑缺少 Tree 天赋数据");
   const active = Number(/\bactiveSpec\s*=\s*["'](\d+)["']/.exec(tree[1] ?? "")?.[1] ?? 1);
@@ -28,13 +32,36 @@ export function overrideTreeNodes(xml: string, nodes: readonly number[]): string
   if (!spec || spec.index === undefined) {
     throw new CoreError("POB_PARSE_FAILED", "构筑缺少活动 Spec 天赋方案");
   }
+  return {
+    offset: tree.index + tree[0].indexOf(">") + 1 + spec.index,
+    tagText: spec[0],
+  };
+}
+
+/** 读取当前活动天赋方案已分配的节点 ID 列表（保留顺序并去重）。 */
+export function extractTreeNodes(xml: string): number[] {
+  const { tagText } = findActiveTreeSpec(xml);
+  const attr = /\bnodes\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tagText);
+  const raw = attr?.[1] ?? attr?.[2] ?? "";
+  const seen = new Set<number>();
+  for (const part of raw.split(",")) {
+    const num = Number(part.trim());
+    if (Number.isSafeInteger(num) && num > 0) {
+      seen.add(num);
+    }
+  }
+  return [...seen];
+}
+
+/** 仅替换活动天赋方案的节点属性，保留装备原文及其他天赋方案。 */
+export function overrideTreeNodes(xml: string, nodes: readonly number[]): string {
+  const { offset, tagText } = findActiveTreeSpec(xml);
   const value = `nodes="${[...new Set(nodes)].join(",")}"`;
   const tag = /\bnodes\s*=\s*(?:"[^"]*"|'[^']*')/;
-  const replacement = tag.test(spec[0])
-    ? spec[0].replace(tag, value)
-    : spec[0].replace(/\s*\/?>$/, (end) => ` ${value}${end}`);
-  const offset = tree.index + tree[0].indexOf(">") + 1 + spec.index;
-  return xml.slice(0, offset) + replacement + xml.slice(offset + spec[0].length);
+  const replacement = tag.test(tagText)
+    ? tagText.replace(tag, value)
+    : tagText.replace(/\s*\/?>$/, (end) => ` ${value}${end}`);
+  return xml.slice(0, offset) + replacement + xml.slice(offset + tagText.length);
 }
 
 export async function loadBuildXml(store: BuildStore, buildId: string): Promise<LoadedBuildXml> {

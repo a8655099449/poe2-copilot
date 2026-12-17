@@ -783,52 +783,134 @@ export function wegameToPobXml(detail: BuildDetail): WegameXmlResult {
   const questOptions: [string, string, boolean][] = [
     [
       "questAct 4Halls Of The DeadNgamahu's Test",
+      "+5 to Strength",
+      /(?:^|\n)\+5\s*(?:力量|to Strength)(?:\n|$)/i.test(q),
+    ],
+    [
+      "questAct 4Halls Of The DeadNgamahu's Test",
       "+5% to Fire Resistance",
-      q.includes("火焰抗性 +15%"),
+      /火焰抗性\s*\+(?:15|20)%|\+5%\s*to Fire Resistance/i.test(q),
+    ],
+    [
+      "questAct 4Halls Of The DeadTasalio's Test",
+      "+5 to Intelligence",
+      /(?:^|\n)\+5\s*(?:智慧|to Intelligence)(?:\n|$)/i.test(q),
     ],
     [
       "questAct 4Halls Of The DeadTasalio's Test",
       "+5% to Cold Resistance",
-      q.includes("冰霜抗性 +15%"),
+      /冰霜抗性\s*\+(?:15|20)%|\+5%\s*to Cold Resistance/i.test(q),
+    ],
+    [
+      "questAct 4Halls Of The DeadTawhoa's Test",
+      "+5 to Dexterity",
+      /(?:^|\n)\+5\s*(?:敏捷|to Dexterity)(?:\n|$)/i.test(q),
     ],
     [
       "questAct 4Halls Of The DeadTawhoa's Test",
       "+5% to Lightning Resistance",
-      q.includes("闪电抗性 +15%"),
+      /闪电抗性\s*\+(?:15|20)%|\+5%\s*to Lightning Resistance/i.test(q),
     ],
     [
       "questInterlude 2QimahSeven Pillars",
       "+5% to all Elemental Resistances",
-      q.includes("所有元素抗性 +5%"),
+      /所有元素抗性\s*\+5%|\+5%\s*to all Elemental Resistances|(?:火焰抗性\s*\+20%.*冰霜抗性\s*\+20%.*闪电抗性\s*\+20%)/is.test(
+        q,
+      ),
+    ],
+    [
+      "questInterlude 2QimahSeven Pillars",
+      "3% increased Movement Speed",
+      /移动速度提高\s*3%|3%\s*increased Movement Speed/i.test(q),
+    ],
+    [
+      "questInterlude 2QimahSeven Pillars",
+      "15% increased Global Armour, Evasion and Energy Shield",
+      /全局护甲.*15%|15%\s*increased Global Armour/i.test(q),
+    ],
+    [
+      "questInterlude 2QimahSeven Pillars",
+      "20% increased Presence Area Of Effect",
+      /在场.*范围.*20%|20%\s*increased Presence Area Of Effect/i.test(q),
+    ],
+    [
+      "questInterlude 2QimahSeven Pillars",
+      "12% increased Cooldown Recovery Rate",
+      /冷却回复速度提高\s*12%|12%\s*increased Cooldown Recovery Rate/i.test(q),
+    ],
+    [
+      "questInterlude 2QimahSeven Pillars",
+      "+5 to all Attributes",
+      /\+5\s*(?:全属性|to all Attributes)/i.test(q),
+    ],
+    [
+      "questInterlude 2QimahSeven Pillars",
+      "5% increased Experience Gain\n\t-5% to all Elemental Resistances\n\t3% reduced Movement Speed\n\t15% reduced Global Armour, Evasion and Energy Shield\n\t20% reduced Presence Area Of Effect\n\t12% reduced Cooldown Recovery Rate\n\t5% reduced Attributes",
+      /经验值获取提高\s*5%|5%\s*increased Experience Gain/i.test(q),
+    ],
+    [
+      "questAct 4Eye of HinekoraTribal Medicine",
+      "30% increased Global Armour, Evasion and Energy Shield",
+      /全局护甲.*30%|30%\s*increased Global Armour/i.test(q),
     ],
     [
       "questAct 4Eye of HinekoraTribal Medicine",
       "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge",
-      q.includes("15% 的护甲同样作用于元素伤害"),
+      /15%\s*的?护甲同样作用于元素伤害|Deflection Rating equal to 12%/i.test(q),
     ],
     [
       "questAct 4Abandoned PrisonGoddess of Justice",
       "30% increased Life Recovery from Flasks",
-      q.includes("药剂的生命回复提高 30%"),
+      /药剂的?生命回复提高\s*30%|30%\s*increased Life Recovery from Flasks/i.test(q),
+    ],
+    [
+      "questAct 4Abandoned PrisonGoddess of Justice",
+      "30% increased Mana Recovery from Flasks",
+      /药剂的?魔力回复提高\s*30%|30%\s*increased Mana Recovery from Flasks/i.test(q),
     ],
     [
       "questAct 3Venom CryptsVenom Draught",
       "25% increased Stun Threshold",
-      q.includes("晕眩阈值提高 25%"),
+      /(?:晕眩|眩晕)阈值提高\s*25%|25%\s*increased Stun Threshold/i.test(q),
+    ],
+    [
+      "questAct 3Venom CryptsVenom Draught",
+      "30% increased Elemental Ailment Threshold",
+      /元素异常状态阈值提高\s*30%|30%\s*increased Elemental Ailment Threshold/i.test(q),
+    ],
+    [
+      "questAct 3Venom CryptsVenom Draught",
+      "25% increased Mana Regeneration Rate",
+      /魔力(?:回复|再生)速度提高\s*25%|25%\s*increased Mana Regeneration Rate/i.test(q),
     ],
     [
       "questAct 2Valley of the TitansMedallion",
       "30% increased Charm Effect Duration\n\t+1 Charm Slot",
-      q.includes("咒符效果的持续时间提高 30%"),
+      /咒符效果(?:的)?持续时间提高\s*30%|30%\s*increased Charm Effect Duration/i.test(q),
+    ],
+    [
+      "questAct 2Valley of the TitansMedallion",
+      "30% increased Charm Charges Gained\n\t+1 Charm Slot",
+      /获得的?咒符充能提高\s*30%|30%\s*increased Charm Charges Gained/i.test(q),
     ],
   ];
-  const configXml = questOptions
-    .filter(([, , selected]) => selected)
+  const seenQuestInputs = new Set<string>();
+  const configLines = questOptions
+    .filter(([name, , selected]) => {
+      if (!selected || seenQuestInputs.has(name)) return false;
+      seenQuestInputs.add(name);
+      return true;
+    })
     .map(
       ([name, value]) =>
         `<Input ${attr("name", name)} string="${xmlEscape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}"/>`,
-    )
-    .join("\n");
+    );
+  const brokenFaceMatch =
+    /(?:^|\n)\s*(\d+)\s*(?:个\s*)?(?:Broken Boss Faces?|毁面首领)\s*(?:\n|$)/i.exec(q);
+  if (brokenFaceMatch?.[1] !== undefined) {
+    configLines.push(`<Input name="configBossFaceBroken" number="${brokenFaceMatch[1]}"/>`);
+  }
+  const configXml = configLines.join("\n");
   const firstWeaponSet = placed.some(
     (item) => item.slotName === "Weapon 1" || item.slotName === "Weapon 2",
   );

@@ -1,6 +1,12 @@
 # PoE2 Copilot
 
-> **面向 AI Agent（AGY / Codex）的《流放之路 2》国服确定性能力底座 + 本地战术副屏**
+[![CI](https://github.com/a8655099449/poe2-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/a8655099449/poe2-copilot/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/a8655099449/poe2-copilot-releases?label=Windows%20%E5%AE%89%E8%A3%85%E5%8C%85)](https://github.com/a8655099449/poe2-copilot-releases/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-C8A86B.svg)](LICENSE)
+
+> **面向 AI Agent（AGY / Codex / Claude Code / WorkBuddy）的《流放之路 2》国服确定性能力底座 + 本地战术副屏**
+
+- **Windows 安装包下载**：前往 [PoE2 Copilot Releases](https://github.com/a8655099449/poe2-copilot-releases/releases/latest) 下载最新版安装包。
 
 本项目**不内置大模型**，当前阶段**聚焦支持《流放之路 2》国服（简体中文客户端、国服市集与数据）**，把最核心的确定性能力封装为高可靠本地引擎，并通过 **MCP Server + CLI (`--json`) + Local HTTP/WS API** 三口同源的方式开放给 **AGY、Codex** 等外部 AI Agent 直接编排与调用。
 
@@ -80,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup-pob2.ps1 -CheckOnly
   "mcpServers": {
     "poe2-copilot": {
       "command": "node",
-      "args": ["D:/projects/poe2-copilot/packages/mcp-server/dist/index.js"]
+      "args": ["<path-to-repo>/packages/mcp-server/dist/index.js"]
     }
   }
 }
@@ -142,3 +148,9 @@ node scripts/verify-daemon.mjs
 ```
 
 注意：WeGame 快照不保留全部战斗配置，官方当前技能估计与 PoB2 FullDPS 不是同一口径。转换及引擎不支持的词条均显式暴露，不能承诺任意版本的无损还原。
+
+## 开源协议、致谢与贡献
+
+- **开源协议**：本项目基于 [MIT License](LICENSE) 开源。
+- **第三方声明**：内置词典、PoB2 引擎与游戏图标素材的来源及归属见 [third-party-notices.md](docs/third-party-notices.md)；所有游戏素材与数值版权归属 Grinding Gear Games。
+- **参与贡献**：提交 Issue / PR 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。

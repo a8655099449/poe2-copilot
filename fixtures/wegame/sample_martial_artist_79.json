@@ -109,19 +109,34 @@
             "displayMode": 0,
             "name": "[Armour|护甲]",
             "type": 16,
-            "values": [["235", 1]]
+            "values": [
+              [
+                "235",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Evasion|闪避值]",
             "type": 17,
-            "values": [["220", 1]]
+            "values": [
+              [
+                "220",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Ward|符文结界]",
             "type": 54,
-            "values": [["158", 0]]
+            "values": [
+              [
+                "158",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Rare",
@@ -131,19 +146,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["59", 0]]
+            "values": [
+              [
+                "59",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Strength|力量]",
             "type": 63,
-            "values": [["52", 0]]
+            "values": [
+              [
+                "52",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Dexterity|敏捷]",
             "type": 64,
-            "values": [["52", 0]]
+            "values": [
+              [
+                "52",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "符文开拓者护甲",
@@ -198,13 +228,23 @@
             "displayMode": 0,
             "name": "[Armour|护甲]",
             "type": 16,
-            "values": [["249", 1]]
+            "values": [
+              [
+                "249",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Evasion|闪避值]",
             "type": 17,
-            "values": [["241", 1]]
+            "values": [
+              [
+                "241",
+                1
+              ]
+            ]
           }
         ],
         "rarity": "Rare",
@@ -214,19 +254,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["59", 0]]
+            "values": [
+              [
+                "59",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Strength|力量]",
             "type": 63,
-            "values": [["46", 0]]
+            "values": [
+              [
+                "46",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Dexterity|敏捷]",
             "type": 64,
-            "values": [["46", 0]]
+            "values": [
+              [
+                "46",
+                0
+              ]
+            ]
           }
         ],
         "socketedItems": [],
@@ -280,17 +335,36 @@
           {
             "displayMode": 3,
             "name": "持续 {0} 秒",
-            "values": [["3", 0]]
+            "values": [
+              [
+                "3",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
-            "values": [["20", 0], ["40", 0]]
+            "values": [
+              [
+                "20",
+                0
+              ],
+              [
+                "40",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "目前有 {0} 充能次数",
-            "values": [["40", 0]]
+            "values": [
+              [
+                "40",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Unique",
@@ -300,11 +374,18 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["10", 0]]
+            "values": [
+              [
+                "10",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "真银咒符",
-        "utilityMods": ["你的速度不受[Slow|减速]效果影响"],
+        "utilityMods": [
+          "你的速度不受[Slow|减速]效果影响"
+        ],
         "verified": false,
         "w": 1,
         "x": 4,
@@ -326,7 +407,10 @@
             "description": "装备右边戒指获得的加成提高 29%"
           }
         ],
-        "flavourText": ["众贤尝试地术，\r", "收获远超预想。"],
+        "flavourText": [
+          "众贤尝试地术，\r",
+          "收获远超预想。"
+        ],
         "frameType": 3,
         "frameTypeId": "Unique",
         "h": 1,
@@ -360,7 +444,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["55", 0]]
+            "values": [
+              [
+                "55",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "万用腰带",
@@ -388,7 +477,10 @@
             "description": "对[HeavyStun|重度晕眩]的敌人的[Melee|近战]伤害提高 47%"
           }
         ],
-        "flavourText": ["最初的猎巫人掌握了最重要的战术：\r", "绝不可让你的敌人获得片刻的安生。"],
+        "flavourText": [
+          "最初的猎巫人掌握了最重要的战术：\r",
+          "绝不可让你的敌人获得片刻的安生。"
+        ],
         "frameType": 14,
         "frameTypeId": "RunicUnique",
         "h": 4,
@@ -410,25 +502,45 @@
             "displayMode": 0,
             "name": "[Quality|品质]",
             "type": 6,
-            "values": [["+20%", 1]]
+            "values": [
+              [
+                "+20%",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Physical|物理]伤害",
             "type": 9,
-            "values": [["197-405", 1]]
+            "values": [
+              [
+                "197-405",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Critical|暴击]率",
             "type": 12,
-            "values": [["10.00%", 0]]
+            "values": [
+              [
+                "10.00%",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "每秒攻击次数",
             "type": 13,
-            "values": [["1.40", 0]]
+            "values": [
+              [
+                "1.40",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Unique",
@@ -438,19 +550,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["40", 0]]
+            "values": [
+              [
+                "40",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Dexterity|敏捷]",
             "type": 64,
-            "values": [["56", 0]]
+            "values": [
+              [
+                "56",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Intelligence|智慧]",
             "type": 65,
-            "values": [["23", 0]]
+            "values": [
+              [
+                "23",
+                0
+              ]
+            ]
           }
         ],
         "runeMods": [
@@ -495,7 +622,12 @@
                 "displayMode": 0,
                 "name": "堆叠数量",
                 "type": 32,
-                "values": [["1/10", 0]]
+                "values": [
+                  [
+                    "1/10",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
@@ -509,7 +641,12 @@
                 "displayMode": 0,
                 "name": "等级",
                 "type": 62,
-                "values": [["30", 0]]
+                "values": [
+                  [
+                    "30",
+                    0
+                  ]
+                ]
               }
             ],
             "socket": 0,
@@ -556,7 +693,12 @@
                 "displayMode": 0,
                 "name": "堆叠数量",
                 "type": 32,
-                "values": [["1/10", 0]]
+                "values": [
+                  [
+                    "1/10",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
@@ -570,7 +712,12 @@
                 "displayMode": 0,
                 "name": "等级",
                 "type": 62,
-                "values": [["30", 0]]
+                "values": [
+                  [
+                    "30",
+                    0
+                  ]
+                ]
               }
             ],
             "socket": 1,
@@ -649,7 +796,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["64", 0]]
+            "values": [
+              [
+                "64",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "海玉项链",
@@ -689,17 +841,40 @@
           {
             "displayMode": 3,
             "name": "{1} 秒内回复 {0} 魔力",
-            "values": [["310", 0], ["2.10", 1]]
+            "values": [
+              [
+                "310",
+                0
+              ],
+              [
+                "2.10",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
-            "values": [["10", 0], ["103", 1]]
+            "values": [
+              [
+                "10",
+                0
+              ],
+              [
+                "103",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "目前有 {0} 充能次数",
-            "values": [["103", 0]]
+            "values": [
+              [
+                "103",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Magic",
@@ -709,7 +884,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["60", 0]]
+            "values": [
+              [
+                "60",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "浓稠的 丰富之 终极魔力药剂",
@@ -775,13 +955,23 @@
             "displayMode": 0,
             "name": "[Evasion|闪避值]",
             "type": 17,
-            "values": [["316", 1]]
+            "values": [
+              [
+                "316",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[EnergyShield|能量护盾]",
             "type": 18,
-            "values": [["158", 1]]
+            "values": [
+              [
+                "158",
+                1
+              ]
+            ]
           }
         ],
         "rarity": "Unique",
@@ -824,17 +1014,40 @@
           {
             "displayMode": 3,
             "name": "{1} 秒内回复 {0} 生命",
-            "values": [["920", 0], ["3", 0]]
+            "values": [
+              [
+                "920",
+                0
+              ],
+              [
+                "3",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
-            "values": [["10", 0], ["75", 0]]
+            "values": [
+              [
+                "10",
+                0
+              ],
+              [
+                "75",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "目前有 {0} 充能次数",
-            "values": [["75", 0]]
+            "values": [
+              [
+                "75",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Magic",
@@ -844,7 +1057,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["60", 0]]
+            "values": [
+              [
+                "60",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "沸熔的 手术之 终极生命药剂",
@@ -893,17 +1111,36 @@
           {
             "displayMode": 3,
             "name": "持续 {0} 秒",
-            "values": [["4", 0]]
+            "values": [
+              [
+                "4",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "每次使用会从 {1} 充能次数中消耗 {0} 次",
-            "values": [["20", 0], ["40", 0]]
+            "values": [
+              [
+                "20",
+                0
+              ],
+              [
+                "40",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 3,
             "name": "目前有 {0} 充能次数",
-            "values": [["40", 0]]
+            "values": [
+              [
+                "40",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Unique",
@@ -913,11 +1150,18 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["5", 0]]
+            "values": [
+              [
+                "5",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "黄玉咒符",
-        "utilityMods": ["[Resistances|闪电抗性] +25%"],
+        "utilityMods": [
+          "[Resistances|闪电抗性] +25%"
+        ],
         "verified": false,
         "w": 1,
         "x": 3,
@@ -975,7 +1219,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["54", 0]]
+            "values": [
+              [
+                "54",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "蓝玉戒指",
@@ -1039,7 +1288,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["48", 0]]
+            "values": [
+              [
+                "48",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "蓝玉戒指",
@@ -1094,19 +1348,34 @@
             "displayMode": 0,
             "name": "[Physical|物理]伤害",
             "type": 9,
-            "values": [["91-150", 1]]
+            "values": [
+              [
+                "91-150",
+                1
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Critical|暴击]率",
             "type": 12,
-            "values": [["8.00%", 0]]
+            "values": [
+              [
+                "8.00%",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "每秒攻击次数",
             "type": 13,
-            "values": [["1.35", 1]]
+            "values": [
+              [
+                "1.35",
+                1
+              ]
+            ]
           }
         ],
         "rarity": "Unique",
@@ -1116,19 +1385,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["40", 0]]
+            "values": [
+              [
+                "40",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Strength|力量]",
             "type": 63,
-            "values": [["47", 0]]
+            "values": [
+              [
+                "47",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Intelligence|智慧]",
             "type": 65,
-            "values": [["34", 0]]
+            "values": [
+              [
+                "34",
+                0
+              ]
+            ]
           }
         ],
         "typeLine": "凶恶魔符",
@@ -1180,19 +1464,34 @@
             "displayMode": 0,
             "name": "[Armour|护甲]",
             "type": 16,
-            "values": [["118", 0]]
+            "values": [
+              [
+                "118",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Evasion|闪避值]",
             "type": 17,
-            "values": [["107", 0]]
+            "values": [
+              [
+                "107",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "[Ward|符文结界]",
             "type": 54,
-            "values": [["39", 0]]
+            "values": [
+              [
+                "39",
+                0
+              ]
+            ]
           }
         ],
         "rarity": "Rare",
@@ -1202,19 +1501,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["59", 0]]
+            "values": [
+              [
+                "59",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Strength|力量]",
             "type": 63,
-            "values": [["44", 0]]
+            "values": [
+              [
+                "44",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Dexterity|敏捷]",
             "type": 64,
-            "values": [["44", 0]]
+            "values": [
+              [
+                "44",
+                0
+              ]
+            ]
           }
         ],
         "runeMods": [
@@ -1260,7 +1574,12 @@
                 "displayMode": 0,
                 "name": "堆叠数量",
                 "type": 32,
-                "values": [["1/10", 0]]
+                "values": [
+                  [
+                    "1/10",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
@@ -1274,7 +1593,12 @@
                 "displayMode": 0,
                 "name": "等级",
                 "type": 62,
-                "values": [["30", 0]]
+                "values": [
+                  [
+                    "30",
+                    0
+                  ]
+                ]
               }
             ],
             "socket": 0,
@@ -1306,14 +1630,112 @@
     },
     "talent_tree": {
       "hashes": [
-        326, 535, 722, 1420, 1739, 2113, 3336, 4157, 4346, 5163, 7054, 7294, 8246, 8569, 9185,
-        10364, 11598, 11604, 12253, 13407, 13419, 13724, 14262, 14267, 14958, 15775, 15975, 16705,
-        17088, 17548, 19370, 20024, 20236, 20677, 21336, 21945, 23040, 26572, 26726, 27513, 27910,
-        29408, 30615, 30808, 31765, 31888, 31950, 32183, 32763, 34081, 34168, 34300, 34621, 36085,
-        36231, 36643, 36931, 37026, 37250, 37548, 37604, 37691, 38342, 38493, 38537, 38541, 38676,
-        39307, 39369, 39595, 40760, 41017, 42750, 42857, 44223, 44516, 45012, 47009, 47177, 47514,
-        48103, 48198, 48773, 49220, 49996, 51546, 51741, 52295, 52695, 53938, 54983, 55088, 55621,
-        56045, 56453, 57204, 57230, 57821, 58329, 60107, 60138, 61196, 61601, 61718, 61834, 62984,
+        326,
+        535,
+        722,
+        1420,
+        1739,
+        2113,
+        3336,
+        4157,
+        4346,
+        5163,
+        7054,
+        7294,
+        8246,
+        8569,
+        9185,
+        10364,
+        11598,
+        11604,
+        12253,
+        13407,
+        13419,
+        13724,
+        14262,
+        14267,
+        14958,
+        15775,
+        15975,
+        16705,
+        17088,
+        17548,
+        19370,
+        20024,
+        20236,
+        20677,
+        21336,
+        21945,
+        23040,
+        26572,
+        26726,
+        27513,
+        27910,
+        29408,
+        30615,
+        30808,
+        31765,
+        31888,
+        31950,
+        32183,
+        32763,
+        34081,
+        34168,
+        34300,
+        34621,
+        36085,
+        36231,
+        36643,
+        36931,
+        37026,
+        37250,
+        37548,
+        37604,
+        37691,
+        38342,
+        38493,
+        38537,
+        38541,
+        38676,
+        39307,
+        39369,
+        39595,
+        40760,
+        41017,
+        42750,
+        42857,
+        44223,
+        44516,
+        45012,
+        47009,
+        47177,
+        47514,
+        48103,
+        48198,
+        48773,
+        49220,
+        49996,
+        51546,
+        51741,
+        52295,
+        52695,
+        53938,
+        54983,
+        55088,
+        55621,
+        56045,
+        56453,
+        57204,
+        57230,
+        57821,
+        58329,
+        60107,
+        60138,
+        61196,
+        61601,
+        61718,
+        61834,
+        62984,
         65204
       ],
       "jewel_data": {
@@ -1340,154 +1762,198 @@
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "12253": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "14262": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "14267": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "15775": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "16705": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "17088": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "30808": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "31765": {
           "grantedDexterity": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusdexterity.png",
           "id": "generic_attribute_dexterity",
           "name": "敏捷",
-          "stats": ["+5 [Dexterity|敏捷]"]
+          "stats": [
+            "+5 [Dexterity|敏捷]"
+          ]
         },
         "31950": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "32183": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "41017": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "47177": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "48773": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "49996": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "51741": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "56045": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "57821": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "58329": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "61196": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "722": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         },
         "8569": {
           "grantedStrength": 5,
           "icon": "Art/2DArt/SkillIcons/passives/plusstrength.png",
           "id": "generic_attribute_strength",
           "name": "力量",
-          "stats": ["+5 [Strength|力量]"]
+          "stats": [
+            "+5 [Strength|力量]"
+          ]
         }
       },
       "specialisations": {}
@@ -1512,7 +1978,12 @@
         "frameType": 4,
         "frameTypeId": "Gem",
         "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTWFydGlhbEFydGlzdE1hbnRyYW9mSWxsdXNpb25zU2tpbGwiLCJyZWFsbSI6InBvZTIifV0/985f50f2d5/MartialArtistMantraofIllusionsSkill.png",
-        "gemSockets": ["W", "W", "W", "W"],
+        "gemSockets": [
+          "W",
+          "W",
+          "W",
+          "W"
+        ],
         "gemTabs": [
           {
             "name": null,
@@ -1560,12 +2031,22 @@
             "displayMode": 0,
             "name": "等级",
             "type": 5,
-            "values": [["18", 0]]
+            "values": [
+              [
+                "18",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "攻击速度",
-            "values": [["70% 基础", 0]]
+            "values": [
+              [
+                "70% 基础",
+                0
+              ]
+            ]
           }
         ],
         "realm": "poe2",
@@ -1574,14 +2055,24 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["78", 0]]
+            "values": [
+              [
+                "78",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "等级",
             "suffix": "(宝石)",
             "type": 62,
-            "values": [["58", 0]]
+            "values": [
+              [
+                "58",
+                0
+              ]
+            ]
           }
         ],
         "secDescrText": "[Channelling|持续吟唱]以在目标位置附近创造出你星界自我的短暂影像。影像会执行一次已镶嵌的[Melee|近战][Attack|攻击]技能，随后消失，若可能，会优先攻击距离最近的敌人。影像无法施放[Channelling|持续吟唱]技能或具有[Conditional|条件]的技能。消耗一个[Charges|暴击球]可创造额外的影像。",
@@ -1593,7 +2084,10 @@
             "frameTypeId": "Gem",
             "gemBackground": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9TbWFydEhvdmVyL0dlbUhvdmVySW1hZ2UvR2VtSG92ZXJJbWFnZVdoaXJsaW5nQXNzYXVsdCIsInJlYWxtIjoicG9lMiJ9XQ/19130ffe96/GemHoverImageWhirlingAssault.png",
             "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTW9ua1doaXJsaW5nQXNzYXVsdCIsInJlYWxtIjoicG9lMiJ9XQ/6808d9821b/MonkWhirlingAssault.png",
-            "gemSockets": ["W", "W"],
+            "gemSockets": [
+              "W",
+              "W"
+            ],
             "gemTabs": [
               {
                 "name": "旋风击",
@@ -1626,22 +2120,42 @@
                 "displayMode": 0,
                 "name": "等级",
                 "type": 5,
-                "values": [["14", 0]]
+                "values": [
+                  [
+                    "14",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
                 "name": "消耗",
-                "values": [["77 点魔力", 0]]
+                "values": [
+                  [
+                    "77 点魔力",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
                 "name": "攻击速度",
-                "values": [["85% 基础", 0]]
+                "values": [
+                  [
+                    "85% 基础",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
                 "name": "攻击伤害",
-                "values": [["106%", 0]]
+                "values": [
+                  [
+                    "106%",
+                    0
+                  ]
+                ]
               }
             ],
             "realm": "poe2",
@@ -1650,19 +2164,34 @@
                 "displayMode": 0,
                 "name": "等级",
                 "type": 62,
-                "values": [["58", 0]]
+                "values": [
+                  [
+                    "58",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 1,
                 "name": "[Dexterity|敏捷]",
                 "type": 64,
-                "values": [["57", 0]]
+                "values": [
+                  [
+                    "57",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 1,
                 "name": "[Intelligence|智慧]",
                 "type": 65,
-                "values": [["57", 0]]
+                "values": [
+                  [
+                    "57",
+                    0
+                  ]
+                ]
               }
             ],
             "secDescrText": "向前推进并以回旋攻势[Strike|打击]周围的敌人。",
@@ -1688,7 +2217,12 @@
                 "displayMode": 0,
                 "name": "",
                 "type": 96,
-                "values": [["[Quarterstaff|节杖]", 0]]
+                "values": [
+                  [
+                    "[Quarterstaff|节杖]",
+                    0
+                  ]
+                ]
               }
             ]
           },
@@ -1727,7 +2261,12 @@
               {
                 "displayMode": 0,
                 "name": "[SupportGemCategory|类别]",
-                "values": [["沉重挥舞", 0]]
+                "values": [
+                  [
+                    "沉重挥舞",
+                    0
+                  ]
+                ]
               }
             ],
             "realm": "poe2",
@@ -1740,7 +2279,12 @@
                 "displayMode": 0,
                 "name": "+5 [Strength|力量]",
                 "type": 63,
-                "values": [["(5)", 0]]
+                "values": [
+                  [
+                    "(5)",
+                    0
+                  ]
+                ]
               }
             ],
             "typeLine": "沉重挥舞",
@@ -1758,7 +2302,9 @@
                 "pages": [
                   {
                     "skillName": "",
-                    "stats": ["被辅助技能的效果范围提高 45%"]
+                    "stats": [
+                      "被辅助技能的效果范围提高 45%"
+                    ]
                   }
                 ]
               }
@@ -1780,12 +2326,22 @@
               {
                 "displayMode": 0,
                 "name": "[SupportGemCategory|类别]",
-                "values": [["效果区域扩大", 0]]
+                "values": [
+                  [
+                    "效果区域扩大",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
                 "name": "消耗加成",
-                "values": [["130%", 0]]
+                "values": [
+                  [
+                    "130%",
+                    0
+                  ]
+                ]
               }
             ],
             "realm": "poe2",
@@ -1798,7 +2354,12 @@
                 "displayMode": 0,
                 "name": "+5 [Intelligence|智慧]",
                 "type": 65,
-                "values": [["(5)", 0]]
+                "values": [
+                  [
+                    "(5)",
+                    0
+                  ]
+                ]
               }
             ],
             "typeLine": "范围扩大 II",
@@ -1816,7 +2377,9 @@
                 "pages": [
                   {
                     "skillName": "",
-                    "stats": ["被辅助技能有 100% 的几率造成[Bleeding|流血]"]
+                    "stats": [
+                      "被辅助技能有 100% 的几率造成[Bleeding|流血]"
+                    ]
                   }
                 ]
               }
@@ -1838,7 +2401,12 @@
               {
                 "displayMode": 0,
                 "name": "[SupportGemCategory|类别]",
-                "values": [["流血", 0]]
+                "values": [
+                  [
+                    "流血",
+                    0
+                  ]
+                ]
               }
             ],
             "realm": "poe2",
@@ -1851,7 +2419,12 @@
                 "displayMode": 0,
                 "name": "+5 [Strength|力量]",
                 "type": 63,
-                "values": [["(5)", 0]]
+                "values": [
+                  [
+                    "(5)",
+                    0
+                  ]
+                ]
               }
             ],
             "typeLine": "流血 III",
@@ -1886,7 +2459,12 @@
             "displayMode": 0,
             "name": "",
             "type": 96,
-            "values": [["任何近战[MartialWeapon|战斗武器]", 0]]
+            "values": [
+              [
+                "任何近战[MartialWeapon|战斗武器]",
+                0
+              ]
+            ]
           }
         ],
         "x": 0,
@@ -1898,7 +2476,12 @@
         "frameType": 4,
         "frameTypeId": "Gem",
         "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTWFydGlhbEFydGlzdFNwZWN0cmFsQmVsbFNraWxsIiwicmVhbG0iOiJwb2UyIn1d/f7cbe7917d/MartialArtistSpectralBellSkill.png",
-        "gemSockets": ["W", "W", "W", "W"],
+        "gemSockets": [
+          "W",
+          "W",
+          "W",
+          "W"
+        ],
         "gemTabs": [
           {
             "name": "铃铛",
@@ -1919,7 +2502,12 @@
                   {
                     "displayMode": 0,
                     "name": "攻击伤害",
-                    "values": [["222%", 0]]
+                    "values": [
+                      [
+                        "222%",
+                        0
+                      ]
+                    ]
                   }
                 ],
                 "skillName": "震波",
@@ -1950,7 +2538,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 5,
-            "values": [["18", 0]]
+            "values": [
+              [
+                "18",
+                0
+              ]
+            ]
           }
         ],
         "realm": "poe2",
@@ -1959,7 +2552,12 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["78", 0]]
+            "values": [
+              [
+                "78",
+                0
+              ]
+            ]
           }
         ],
         "secDescrText": "激活时，灵体铃铛会定期出现在你附近。你的[Hit|击中]会立即摧毁铃铛，产生一道冲击波，对附近敌人造成伤害，并对[PrimedStun|可被晕眩]的敌人造成[HeavyStun|重度晕眩]。铃铛本身始终处于[PrimedStun|可被晕眩]的状态，并且可被[CullingStrike|终结]，且对它们的[Hit|击中]总是[Critical|暴击]。",
@@ -1975,7 +2573,9 @@
                 "pages": [
                   {
                     "skillName": "",
-                    "stats": ["被辅助技能的冷却回复速度提高 30%"]
+                    "stats": [
+                      "被辅助技能的冷却回复速度提高 30%"
+                    ]
                   }
                 ]
               }
@@ -1996,12 +2596,22 @@
               {
                 "displayMode": 0,
                 "name": "[SupportGemCategory|类别]",
-                "values": [["冷却回复", 0]]
+                "values": [
+                  [
+                    "冷却回复",
+                    0
+                  ]
+                ]
               },
               {
                 "displayMode": 0,
                 "name": "消耗加成",
-                "values": [["130%", 0]]
+                "values": [
+                  [
+                    "130%",
+                    0
+                  ]
+                ]
               }
             ],
             "realm": "poe2",
@@ -2014,7 +2624,12 @@
                 "displayMode": 0,
                 "name": "+5 [Dexterity|敏捷]",
                 "type": 64,
-                "values": [["(5)", 0]]
+                "values": [
+                  [
+                    "(5)",
+                    0
+                  ]
+                ]
               }
             ],
             "typeLine": "冷却回复 II",
@@ -2057,7 +2672,12 @@
               {
                 "displayMode": 0,
                 "name": "[SupportGemCategory|类别]",
-                "values": [["护甲破损", 0]]
+                "values": [
+                  [
+                    "护甲破损",
+                    0
+                  ]
+                ]
               }
             ],
             "realm": "poe2",
@@ -2070,7 +2690,12 @@
                 "displayMode": 0,
                 "name": "+5 [Strength|力量]",
                 "type": 63,
-                "values": [["(5)", 0]]
+                "values": [
+                  [
+                    "(5)",
+                    0
+                  ]
+                ]
               }
             ],
             "typeLine": "护甲破损 III",
@@ -2105,7 +2730,12 @@
             "displayMode": 0,
             "name": "",
             "type": 96,
-            "values": [["任何近战[MartialWeapon|战斗武器]", 0]]
+            "values": [
+              [
+                "任何近战[MartialWeapon|战斗武器]",
+                0
+              ]
+            ]
           }
         ],
         "x": 1,
@@ -2118,7 +2748,10 @@
         "frameTypeId": "Gem",
         "gemBackground": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9TbWFydEhvdmVyL0dlbUhvdmVySW1hZ2UvR2VtSG92ZXJJbWFnZUtpbGxpbmdQYWxtIiwicmVhbG0iOiJwb2UyIn1d/4634e5b356/GemHoverImageKillingPalm.png",
         "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvTW9ua0tpbGxpbmdQYWxtIiwicmVhbG0iOiJwb2UyIn1d/ceac7e6896/MonkKillingPalm.png",
-        "gemSockets": ["W", "W"],
+        "gemSockets": [
+          "W",
+          "W"
+        ],
         "gemTabs": [
           {
             "name": "终结掌",
@@ -2153,22 +2786,42 @@
             "displayMode": 0,
             "name": "等级",
             "type": 5,
-            "values": [["13", 0]]
+            "values": [
+              [
+                "13",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "消耗",
-            "values": [["23 点魔力", 0]]
+            "values": [
+              [
+                "23 点魔力",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "攻击速度",
-            "values": [["75% 基础", 0]]
+            "values": [
+              [
+                "75% 基础",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "攻击伤害",
-            "values": [["199%", 0]]
+            "values": [
+              [
+                "199%",
+                0
+              ]
+            ]
           }
         ],
         "realm": "poe2",
@@ -2177,19 +2830,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["52", 0]]
+            "values": [
+              [
+                "52",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Dexterity|敏捷]",
             "type": 64,
-            "values": [["51", 0]]
+            "values": [
+              [
+                "51",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Intelligence|智慧]",
             "type": 65,
-            "values": [["51", 0]]
+            "values": [
+              [
+                "51",
+                0
+              ]
+            ]
           }
         ],
         "secDescrText": "冲向一名敌人并发起[Strike|打击]，[CullingStrike|终结]生命值足够低的敌人。若目标被[CullingStrike|终结]，将对范围内其他可[CullingStrike|终结]的目标发动额外的冲刺[Strike|打击]。每次以此技能终结敌人可获得一个[Charges|暴击球]，击败高[Rarity|稀有度]的怪物可以获得额外[Charges|能量球]。周围可以被[CullingStrike|终结]的敌人会被高亮显示。",
@@ -2213,7 +2881,12 @@
             "displayMode": 0,
             "name": "",
             "type": 96,
-            "values": [["[Quarterstaff|节杖]", 0]]
+            "values": [
+              [
+                "[Quarterstaff|节杖]",
+                0
+              ]
+            ]
           }
         ],
         "x": 0,
@@ -2225,7 +2898,10 @@
         "frameType": 4,
         "frameTypeId": "Gem",
         "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvQmVzZXJrU2tpbGwiLCJyZWFsbSI6InBvZTIifV0/cc1b216a01/BeserkSkill.png",
-        "gemSockets": ["W", "W"],
+        "gemSockets": [
+          "W",
+          "W"
+        ],
         "gemTabs": [
           {
             "name": "盛怒",
@@ -2258,13 +2934,23 @@
             "displayMode": 0,
             "name": "等级",
             "type": 5,
-            "values": [["14", 0]]
+            "values": [
+              [
+                "14",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "保留",
             "type": 104,
-            "values": [["30 [Spirit|精魂]", 0]]
+            "values": [
+              [
+                "30 [Spirit|精魂]",
+                0
+              ]
+            ]
           }
         ],
         "realm": "poe2",
@@ -2273,13 +2959,23 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["58", 0]]
+            "values": [
+              [
+                "58",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Strength|力量]",
             "type": 63,
-            "values": [["103", 0]]
+            "values": [
+              [
+                "103",
+                0
+              ]
+            ]
           }
         ],
         "secDescrText": "激活时，强化你的[Rage|怒火]，但在未失去[Rage|怒火]时使你损失生命。",
@@ -2307,7 +3003,10 @@
         "frameType": 4,
         "frameTypeId": "Gem",
         "gemSkill": "https://poecdn.game.qq.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvQ2hhcmdlTWFzdGVyeURlYXRoIiwicmVhbG0iOiJwb2UyIn1d/7a22894a53/ChargeMasteryDeath.png",
-        "gemSockets": ["W", "W"],
+        "gemSockets": [
+          "W",
+          "W"
+        ],
         "gemTabs": [
           {
             "name": "能量球调节",
@@ -2342,13 +3041,23 @@
             "displayMode": 0,
             "name": "等级",
             "type": 5,
-            "values": [["15", 0]]
+            "values": [
+              [
+                "15",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 0,
             "name": "保留",
             "type": 104,
-            "values": [["30 [Spirit|精魂]", 0]]
+            "values": [
+              [
+                "30 [Spirit|精魂]",
+                0
+              ]
+            ]
           }
         ],
         "realm": "poe2",
@@ -2357,19 +3066,34 @@
             "displayMode": 0,
             "name": "等级",
             "type": 62,
-            "values": [["64", 0]]
+            "values": [
+              [
+                "64",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Dexterity|敏捷]",
             "type": 64,
-            "values": [["62", 0]]
+            "values": [
+              [
+                "62",
+                0
+              ]
+            ]
           },
           {
             "displayMode": 1,
             "name": "[Intelligence|智慧]",
             "type": 65,
-            "values": [["62", 0]]
+            "values": [
+              [
+                "62",
+                0
+              ]
+            ]
           }
         ],
         "secDescrText": "激活时，你会根据激活的[Charges|能量球]而获得强大的[Buff|增益状态]。然而，维持[Buff|增益状态]时每隔几秒都会消耗[Charges|能量球]。",

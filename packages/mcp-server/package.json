@@ -17,8 +17,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.24.0",
-    "@poe2-copilot/contracts": "*",
-    "@poe2-copilot/core": "*",
+    "@poe2-copilot/contracts": "0.1.0",
+    "@poe2-copilot/core": "0.1.0",
     "zod": "^3.25.76"
   }
 }

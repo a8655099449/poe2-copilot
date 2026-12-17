@@ -1,246 +1,269 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import type {
-  NinjaAnalyzeHttpInput,
-  NinjaAnalyzeMetaOutput,
-  NinjaHarCharacterEntry,
-  NinjaImportHarOutput,
-  NinjaImportHttpInput,
-  NinjaMetaBucket,
-  ToolResult,
+import {
+  type NinjaAnalyzeMetaInput,
+  type NinjaAnalyzeMetaOutput,
+  type NinjaImportHarInput,
+  type NinjaImportHarOutput,
+  okResult,
+  type ToolResult,
 } from "@poe2-copilot/contracts";
-import { okResult } from "@poe2-copilot/contracts";
 import { CoreError } from "../errors.js";
-import { asRecord, readInt, readString } from "../parsers/wegame/raw-fields.js";
+import {
+  type Archive,
+  type NinjaSearch,
+  readNinjaFile,
+  scanArchive,
+} from "../parsers/poe-ninja/har.js";
 import { failureResult } from "./result.js";
 
-async function loadHarRoot(
-  filePath: string | undefined,
-  harText: string | undefined,
-): Promise<Record<string, unknown>> {
-  let text = harText;
-  if (text === undefined) {
-    if (filePath === undefined || filePath.trim().length === 0) {
-      throw new CoreError("INVALID_INPUT", "缺少 HAR 文件路径 filePath");
+type Group = NinjaAnalyzeMetaOutput["groups"][string];
+type Key = number | string;
+const dictKeys = new Map(
+  Object.entries({
+    skills: "gem",
+    allskills: "gem",
+    spiritgems: "gem",
+    rowSkills: "gem",
+    dpsSkills: "gem",
+    keypassives: "keypassive",
+    rowPassives: "keypassive",
+    items: "item",
+    traits: "skilltrait",
+  }),
+);
+function range(values: number[]): NinjaImportHarOutput["searches"][number]["level"] {
+  const sorted = values.sort((a, b) => a - b);
+  const left = sorted[Math.floor((sorted.length - 1) / 2)],
+    right = sorted[Math.floor(sorted.length / 2)];
+  if (left === undefined || right === undefined) return null;
+  return { min: sorted[0] ?? left, max: sorted.at(-1) ?? right, median: (left + right) / 2 };
+}
+function summary(board: NinjaSearch): NinjaImportHarOutput["searches"][number] {
+  const { searchId, matched, rows, columnCount, overview, className } = board;
+  const dpsReported = rows.filter((x) => x.dps !== null).length;
+  return {
+    searchId,
+    overview,
+    className,
+    columnCount,
+    matched,
+    rows: rows.length,
+    dpsReported,
+    dpsMissing: rows.length - dpsReported,
+    level: range(rows.map((x) => x.level)),
+    life: range(rows.map((x) => x.life)),
+    energyShield: range(rows.map((x) => x.energyShield)),
+  };
+}
+function hints(archive: Archive): string[] {
+  return [
+    "离线分析，未保存角色或切换当前构筑。编号仅适用于同一份未改动的 HAR。",
+    ...(archive.skipped ? [`部分目标响应缺失或格式无效，已跳过 ${archive.skipped} 条。`] : []),
+  ];
+}
+function overview(
+  archive: Archive,
+  { offset = 0, limit = 10 }: NinjaImportHarInput,
+  elapsed: () => number,
+): ToolResult<NinjaImportHarOutput> {
+  const { characters, searches, skipped } = archive;
+  const searchCount = searches.length,
+    characterCount = characters.length;
+  if (!searchCount && !characterCount)
+    throw new CoreError("NINJA_HAR_INVALID", "未找到有效的 PoE2 榜单或角色详情");
+  const data = {
+    searchCount,
+    characterCount,
+    skipped,
+    searches: searches.slice(offset, offset + limit).map(summary),
+    characters: characters
+      .slice(offset, offset + limit)
+      .map(({ characterId, className, level, mainSkill, version, identity }) => ({
+        characterId,
+        className,
+        level,
+        mainSkill,
+        links: searches.flatMap((s) => {
+          const i = s.version === version ? s.rows.findIndex((r) => r.identity === identity) : -1;
+          return i < 0 ? [] : [{ searchId: s.searchId, row: i + 1 }];
+        }),
+      })),
+  };
+  return okResult(
+    data,
+    {
+      source: "static_parser",
+      durationMs: elapsed(),
+      truncated: offset > 0 || Math.max(searchCount, characterCount) > limit,
+      totalCount: searchCount + characterCount,
+    },
+    hints(archive),
+  );
+}
+
+function increment(map: Map<Key, number>, key: Key): void {
+  map.set(key, (map.get(key) ?? 0) + 1);
+}
+const category = new Map(
+  Object.entries({
+    physical: "物理",
+    lightning: "闪电",
+    cold: "冰霜",
+    fire: "火焰",
+    chaos: "混沌",
+    mixed: "混合",
+  }),
+);
+function analyze(
+  archive: Archive,
+  input: NinjaAnalyzeMetaInput,
+  elapsed: () => number,
+): ToolResult<NinjaAnalyzeMetaOutput> {
+  const board = archive.searches.find((s) => s.searchId === input.searchId);
+  if (!board)
+    throw new CoreError("INVALID_INPUT", "此 HAR 中没有该 searchId，请先调用 ninja_import_har");
+  const { rows, dictionaries } = board;
+  const search = summary(board);
+  const { section = "summary", offset = 0, topN = section === "summary" ? 5 : 10 } = input;
+  const groups: NinjaAnalyzeMetaOutput["groups"] = {};
+  const local = {
+    rowSkills: new Map<Key, number>(),
+    rowPassives: new Map<Key, number>(),
+    combinations: new Map<Key, number>(),
+    dpsSkills: new Map<Key, number>(),
+    damageTypes: new Map<Key, number>(),
+  };
+  const inferred = new Map<number, string | null>();
+  const details = new Map(
+    archive.characters
+      .filter((c) => c.version === board.version && c.identity)
+      .map((c) => [c.identity, c]),
+  );
+  const outputRows: NinjaAnalyzeMetaOutput["rows"] = [];
+  for (const [index, { identity, ...row }] of rows.entries()) {
+    const detail = details.get(identity);
+    if (section === "rows" && index >= offset && index < offset + topN)
+      outputRows.push({ ...row, row: index + 1, characterId: detail?.characterId ?? null });
+    for (const id of row.skills) increment(local.rowSkills, id);
+    for (const id of row.keypassives) increment(local.rowPassives, id);
+    if (section === "summary" || section === "combinations") {
+      const skills = [...row.skills].sort((a, b) => a - b);
+      for (const [i, id] of skills.entries())
+        for (const other of skills.slice(i + 1)) increment(local.combinations, `${id}+${other}`);
     }
+    if (row.dpsSkill !== null) {
+      increment(local.dpsSkills, row.dpsSkill);
+      // 只有榜单技能、最高伤害技能和 PoB 主技能相互印证时才给出候选名。
+      const top = detail?.record.skills
+        .flatMap((s) => s.dps ?? [])
+        .sort((a, b) => b.dps - a.dps)[0];
+      if (
+        top &&
+        detail?.mainSkill === top.name &&
+        row.skills.includes(row.dpsSkill) &&
+        detail.level === row.level
+      ) {
+        const prior = inferred.get(row.dpsSkill);
+        inferred.set(row.dpsSkill, prior === undefined || prior === top.name ? top.name : null);
+      }
+    }
+    if (row.damageShare) {
+      const primary = Object.entries(row.damageShare).find(([, v]) => v > 50);
+      if (Object.values(row.damageShare).some(Boolean))
+        increment(local.damageTypes, primary?.[0] ?? "mixed");
+    }
+  }
+  let truncated = offset > 0,
+    missing = false;
+  const add = (key: string, scope: Group["scope"], counts: ReadonlyMap<Key, number>): void => {
+    if (section !== "summary" && key !== section) return;
+    if (
+      section === "summary" &&
+      ![
+        "skills",
+        "items",
+        "keypassives",
+        "weaponmode",
+        "dpsSkills",
+        "damageTypes",
+        "combinations",
+      ].includes(key)
+    )
+      return;
+    const denominator =
+      scope === "matches" ? search.matched : scope === "rows" ? rows.length : search.dpsReported;
+    const kind = dictKeys.get(key) ?? (key === "combinations" ? "gem" : key);
+    const table = archive.tables.get(dictionaries.get(kind) ?? "");
+    const names = table?.kind === kind ? table.names : undefined;
+    const total = counts.size;
+    if (total > offset + topN) truncated = true;
+    const entries = [...counts]
+      .sort(
+        (a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "en", { numeric: true }),
+      )
+      .slice(offset, offset + topN)
+      .map(([id, count]): Group["entries"][number] => {
+        const ids = String(id).split("+").map(Number);
+        const known = ids.map((n) => names?.[n]);
+        const label = key === "damageTypes" ? category.get(String(id)) : null;
+        const dictionary = known.every(Boolean) ? known.join(" + ") : null;
+        const guess = kind === "gem" && typeof id === "number" ? inferred.get(id) : null;
+        if (!label && !dictionary && !guess) missing = true;
+        return {
+          id,
+          count,
+          percent: denominator ? Math.round((count * 10000) / denominator) / 100 : null,
+          name: label ?? dictionary ?? guess ?? null,
+          nameSource: label ? "category" : dictionary ? "dictionary" : guess ? "detail" : null,
+        };
+      });
+    groups[key] = { scope, denominator, total, entries };
+  };
+  for (const [key, counts] of board.groups) add(key, "matches", counts);
+  for (const [key, counts] of Object.entries(local))
+    add(key, key === "dpsSkills" || key === "damageTypes" ? "reportedDps" : "rows", counts);
+  if (section === "rows") truncated ||= offset + topN < rows.length;
+  if (section !== "summary" && section !== "rows" && !groups[section])
+    throw new CoreError("INVALID_INPUT", "所选榜单未提供该分组");
+  const data = {
+    search,
+    groups,
+    rows: outputRows,
+    dictionaryVersions: Object.fromEntries(dictionaries),
+  };
+  const totalCount =
+    section === "rows" ? rows.length : Object.values(groups).reduce((n, g) => n + g.total, 0);
+  return okResult(data, { source: "static_parser", durationMs: elapsed(), totalCount, truncated }, [
+    ...hints(archive),
+    "matches 为筛选全量，rows 为返回行，reportedDps 仅含有 DPS 的行。多选占比可重叠。网站展示值未经 PoB2 复算。",
+    ...(missing ? ["缺少同版词典的条目保留 ID，不推测名称。"] : []),
+    ...(inferred.size ? ["detail 名称由匹配角色的最高伤害技能和 PoB 主技能推断，仅供核对。"] : []),
+  ]);
+}
+
+export function createNinjaService(now: () => number, read = readNinjaFile) {
+  async function run<T>(
+    input: NinjaImportHarInput | NinjaAnalyzeMetaInput,
+    fn: (archive: Archive, elapsed: () => number) => ToolResult<T>,
+  ): Promise<ToolResult<T>> {
+    const start = now(),
+      elapsed = () => now() - start;
     try {
-      text = await readFile(resolve(filePath), "utf8");
-    } catch (error) {
-      throw new CoreError(
-        "INVALID_INPUT",
-        `无法读取 HAR 文件：${error instanceof Error ? error.message : String(error)}`,
+      return fn(
+        scanArchive("harText" in input ? input.harText : await read(input.filePath)),
+        elapsed,
+      );
+    } catch (e) {
+      return failureResult(
+        e instanceof CoreError ? e : new CoreError("NINJA_HAR_INVALID", "无法解析忍者网数据"),
+        "static_parser",
+        elapsed(),
       );
     }
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    throw new CoreError(
-      "POB_PARSE_FAILED",
-      `HAR 文件不是合法 JSON：${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  const root = asRecord(parsed);
-  if (root === null) {
-    throw new CoreError("POB_PARSE_FAILED", "HAR JSON 根节点必须是对象");
-  }
-  return root;
-}
-
-function readHarResponseJsonBodies(root: Record<string, unknown>): Array<{
-  url: string;
-  body: Record<string, unknown>;
-}> {
-  const log = asRecord(root.log);
-  const entries = log !== null && Array.isArray(log.entries) ? log.entries : null;
-  if (entries === null) {
-    throw new CoreError("POB_PARSE_FAILED", "HAR 文件缺少 log.entries 数组");
-  }
-  const out: Array<{ url: string; body: Record<string, unknown> }> = [];
-  for (const entry of entries) {
-    const rec = asRecord(entry);
-    if (rec === null) continue;
-    const req = asRecord(rec.request);
-    const url = req !== null ? (readString(req, "url") ?? "") : "";
-    const res = asRecord(rec.response);
-    const content = res !== null ? asRecord(res.content) : null;
-    const bodyText = content !== null ? readString(content, "text") : null;
-    if (bodyText === null || bodyText.trim().length === 0) continue;
-    try {
-      const parsed = asRecord(JSON.parse(bodyText));
-      if (parsed !== null) {
-        out.push({ url, body: parsed });
-      }
-    } catch {
-      // 忽略非 JSON 响应体
-    }
-  }
-  return out;
-}
-
-export function createNinjaService(deps: { now?: () => number } = {}) {
-  const now = deps.now ?? Date.now;
-
   return {
-    async ninjaImportHar(input: NinjaImportHttpInput): Promise<ToolResult<NinjaImportHarOutput>> {
-      const started = now();
-      try {
-        const root = await loadHarRoot(input.filePath, input.harText);
-        const responses = readHarResponseJsonBodies(root);
-        const searchIds: string[] = [];
-        const characters: NinjaHarCharacterEntry[] = [];
-        const seen = new Set<string>();
-
-        for (const { url, body } of responses) {
-          const searchId = readString(body, "searchId") ?? (url.includes("search") ? url : null);
-          if (searchId !== null && !searchIds.includes(searchId)) {
-            searchIds.push(searchId);
-          }
-          const pobExport = readString(body, "pathOfBuildingExport");
-          if (pobExport !== null) {
-            const name = readString(body, "name");
-            const account = readString(body, "account");
-            const id = `${account ?? "unknown"}:${name ?? `char_${characters.length + 1}`}`;
-            if (!seen.has(id)) {
-              seen.add(id);
-              characters.push({
-                characterId: id,
-                name,
-                account,
-                league: readString(body, "league"),
-                className: readString(body, "class"),
-                level: readInt(body, "level"),
-                dps: typeof body.dps === "number" ? body.dps : null,
-                hasPobExport: true,
-              });
-            }
-          }
-          const results = Array.isArray(body.results)
-            ? body.results
-            : Array.isArray(body.characters)
-              ? body.characters
-              : null;
-          if (results !== null) {
-            for (const item of results) {
-              const row = asRecord(item);
-              if (row === null) continue;
-              const name = readString(row, "name");
-              const account = readString(row, "account");
-              const id =
-                readString(row, "id") ??
-                `${account ?? "unknown"}:${name ?? `char_${characters.length + 1}`}`;
-              if (seen.has(id)) continue;
-              seen.add(id);
-              characters.push({
-                characterId: id,
-                name,
-                account,
-                league: readString(row, "league"),
-                className: readString(row, "class"),
-                level: readInt(row, "level"),
-                dps: typeof row.dps === "number" ? row.dps : null,
-                hasPobExport: readString(row, "pathOfBuildingExport") !== null,
-              });
-            }
-          }
-        }
-
-        const totalCharacters = characters.length;
-        const paged = characters.slice(input.offset, input.offset + input.limit);
-        return okResult(
-          {
-            searchIds,
-            totalCharacters,
-            offset: input.offset,
-            limit: input.limit,
-            characters: paged,
-          },
-          {
-            source: "static_parser",
-            durationMs: now() - started,
-            truncated: input.offset + paged.length < totalCharacters,
-          },
-        );
-      } catch (error) {
-        return failureResult(error, "static_parser", now() - started);
-      }
-    },
-
-    async ninjaAnalyzeMeta(
-      input: NinjaAnalyzeHttpInput,
-    ): Promise<ToolResult<NinjaAnalyzeMetaOutput>> {
-      const started = now();
-      try {
-        const root = await loadHarRoot(input.filePath, input.harText);
-        const responses = readHarResponseJsonBodies(root);
-        const classCounts = new Map<string, number>();
-        let sampleCount = 0;
-        let dpsSampleCount = 0;
-        let totalFiltered = 0;
-        let matchedSearchId: string | null = input.searchId ?? null;
-
-        for (const { body } of responses) {
-          const sid = readString(body, "searchId");
-          if (input.searchId !== undefined && sid !== null && sid !== input.searchId) continue;
-          if (matchedSearchId === null && sid !== null) matchedSearchId = sid;
-          const total = readInt(body, "total");
-          if (total !== null && total > totalFiltered) totalFiltered = total;
-
-          const rows = Array.isArray(body.results)
-            ? body.results
-            : Array.isArray(body.characters)
-              ? body.characters
-              : null;
-          if (rows !== null) {
-            for (const r of rows) {
-              const rec = asRecord(r);
-              if (rec === null) continue;
-              sampleCount += 1;
-              if (typeof rec.dps === "number" && rec.dps > 0) dpsSampleCount += 1;
-              const cls = readString(rec, "class") ?? "Unknown";
-              classCounts.set(cls, (classCounts.get(cls) ?? 0) + 1);
-            }
-          } else if (readString(body, "pathOfBuildingExport") !== null) {
-            sampleCount += 1;
-            if (typeof body.dps === "number" && body.dps > 0) dpsSampleCount += 1;
-            const cls = readString(body, "class") ?? "Unknown";
-            classCounts.set(cls, (classCounts.get(cls) ?? 0) + 1);
-          }
-        }
-
-        if (totalFiltered === 0) totalFiltered = sampleCount;
-        const denom = sampleCount > 0 ? sampleCount : 1;
-        const allBuckets: NinjaMetaBucket[] = [...classCounts.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .map(([name, count]) => ({
-            id: name,
-            name,
-            count,
-            sharePct: Math.round((count / denom) * 1000) / 10,
-          }));
-        const paged = allBuckets.slice(input.offset, input.offset + input.topN);
-
-        return okResult(
-          {
-            searchId: matchedSearchId,
-            section: input.section,
-            totalFiltered,
-            sampleCount,
-            dpsSampleCount,
-            offset: input.offset,
-            topN: input.topN,
-            entries: paged,
-          },
-          {
-            source: "static_parser",
-            durationMs: now() - started,
-            truncated: input.offset + paged.length < allBuckets.length,
-          },
-        );
-      } catch (error) {
-        return failureResult(error, "static_parser", now() - started);
-      }
-    },
+    ninjaImportHar: (input: NinjaImportHarInput) =>
+      run(input, (data, time) => overview(data, input, time)),
+    ninjaAnalyzeMeta: (input: NinjaAnalyzeMetaInput) =>
+      run(input, (data, time) => analyze(data, input, time)),
   };
 }

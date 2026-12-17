@@ -220,10 +220,26 @@ local function source_path(name)
 end
 
 -- A packaged engine can be launched from a directory other than src.
+-- 上游文件（如 Launch.lua / HeadlessWrapper.lua）首行可能含 EmmyLua 标记 "#@"，LuaJIT 仅接受 "#!"，统一按源码注释加载。
+local function loadfile_resolved(path)
+  local chunk, err = native_loadfile(path)
+  if chunk then return chunk, err end
+  local handle = native_open(path, "rb")
+  if not handle then return nil, err end
+  local head = handle:read(2)
+  if head == "#@" then
+    local rest = handle:read("*a") or ""
+    handle:close()
+    return loadstring("--" .. rest, "@" .. path)
+  end
+  handle:close()
+  return nil, err
+end
+
 function loadfile(name)
-  local chunk, err = native_loadfile(name)
+  local chunk, err = loadfile_resolved(name)
   if chunk or not source_path(name) then return chunk, err end
-  return native_loadfile(source_path(name))
+  return loadfile_resolved(source_path(name))
 end
 
 function dofile(name)
@@ -297,7 +313,7 @@ local function ensure_wrapper()
   source = source:gsub('dofile%("_SimpleGraphic.def.lua"%)',
     'dofile("_SimpleGraphic.def.lua")\npoe2InstallModuleLoader()', 1)
   -- Upstream waits for interactive input on startup failure; RPC must fail immediately.
-  source = source:gsub('io%.read%("%*l"%)', 'error("PoB2 initialization failed")', 1)
+  source = source:gsub('io%.read%("%*l"%)', 'error("PoB2 initialization failed: " .. tostring(__mainObject__.promptMsg))', 1)
   local user_dir = os.getenv("POE2_POB_USER_DIR")
   if user_dir and user_dir ~= "" then
     -- Headless wrapper installs dummy path functions before launching PoB.
@@ -313,6 +329,77 @@ local function ensure_wrapper()
     pob_dir .. "/runtime/lua/?/init.lua",
     package.path,
   }, ";")
+  -- PoB2 v0.25.0+ 在 Common.lua / EditControl.lua 中 require("lua-utf8")；
+  -- pob2-slim 精简引擎不带原生 C DLL，提供纯 Lua UTF-8 兜底。
+  if package.preload["lua-utf8"] == nil then
+    package.preload["lua-utf8"] = function()
+      local function utf8_chars(s)
+        local chars = {}
+        local starts = {}
+        local i, n = 1, #s
+        while i <= n do
+          local b = string.byte(s, i)
+          local len = 1
+          if b >= 240 then len = 4
+          elseif b >= 224 then len = 3
+          elseif b >= 192 then len = 2
+          end
+          starts[#starts + 1] = i
+          chars[#chars + 1] = s:sub(i, i + len - 1)
+          i = i + len
+        end
+        return chars, starts
+      end
+      return {
+        len = function(s)
+          local chars = utf8_chars(tostring(s or ""))
+          return #chars
+        end,
+        reverse = function(s)
+          local chars = utf8_chars(tostring(s or ""))
+          local rev = {}
+          for i = #chars, 1, -1 do rev[#rev + 1] = chars[i] end
+          return table.concat(rev)
+        end,
+        sub = function(s, i, j)
+          local chars = utf8_chars(tostring(s or ""))
+          local n = #chars
+          if i < 0 then i = n + i + 1 end
+          if i < 1 then i = 1 end
+          j = j or n
+          if j < 0 then j = n + j + 1 end
+          if j > n then j = n end
+          if i > j then return "" end
+          local out = {}
+          for k = i, j do out[#out + 1] = chars[k] end
+          return table.concat(out)
+        end,
+        find = function(s, pat, init, plain)
+          s = tostring(s or "")
+          local b1, b2 = string.find(s, pat, init, plain)
+          if not b1 then return nil end
+          local _, starts = utf8_chars(s)
+          local c1, c2 = 1, #starts
+          for idx = 1, #starts do
+            if starts[idx] == b1 then c1 = idx end
+            if starts[idx] <= b2 then c2 = idx end
+          end
+          return c1, c2
+        end,
+        gsub = string.gsub,
+        match = string.match,
+        next = function(s, idx, step)
+          local _, starts = utf8_chars(tostring(s or ""))
+          local pos = 1
+          for k = 1, #starts do
+            if starts[k] >= (idx or 1) then pos = k break end
+          end
+          local target = pos + (step or 1)
+          return starts[target]
+        end,
+      }
+    end
+  end
   local chunk, compile_error = loadstring(source, "@" .. wrapper)
   if chunk == nil then
     return false, "ENGINE_UNAVAILABLE", "编译 HeadlessWrapper 失败：" .. tostring(compile_error)
@@ -465,8 +552,8 @@ local function panel_from_output(output)
     recovery = {
       lifePerSecond = first_number(output, { "LifeRegen", "LifeRegenRecovery" }),
       esPerSecond = first_number(output, { "EnergyShieldRegen", "EnergyShieldRegenRecovery" }),
-      lifeLeechPerSecond = first_number(output, { "LifeLeechRate" }),
-      esLeechPerSecond = first_number(output, { "EnergyShieldLeechRate" }),
+      lifeLeechPerSecond = first_number(output, { "LifeLeechRateTotal", "LifeLeechRate" }),
+      esLeechPerSecond = first_number(output, { "EnergyShieldLeechRateTotal", "EnergyShieldLeechRate" }),
       lifeOnHit = first_number(output, { "LifeOnHit" }),
       esOnHit = first_number(output, { "EnergyShieldOnHit" }),
       esRechargePerSecond = first_number(output, { "EnergyShieldRecharge" }),
@@ -497,7 +584,7 @@ end
 
 local function mana_details(output)
   local regen = first_number(output, { "ManaRegenRecovery", "ManaRegen" })
-  local leech = first_number(output, { "ManaLeechRate" })
+  local leech = first_number(output, { "ManaLeechRateTotal", "ManaLeechRate" })
   local onHit = first_number(output, { "ManaOnHitRate" })
   local perSecond = first_number(output, { "ManaPerSecondCost" })
   local net = null

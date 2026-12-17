@@ -1,87 +1,136 @@
 import { z } from "zod";
 
-export const NinjaImportHarInputSchema = z.object({
-  filePath: z.string().min(1),
-  offset: z.number().int().min(0).default(0),
-  limit: z.number().int().min(1).max(100).default(20),
-});
-export type NinjaImportHarInput = z.infer<typeof NinjaImportHarInputSchema>;
-
-export const NinjaImportHttpSchema = z
+const count = z.number().int().nonnegative();
+const id = z.number().int().nonnegative();
+export const NinjaCharacterIdSchema = z.string().regex(/^character_[1-9]\d*$/);
+const searchId = z.string().regex(/^search_[1-9]\d*$/);
+const file = z.string().trim().min(1).max(4096);
+const page = { offset: count.optional(), limit: z.number().int().min(1).max(50).optional() };
+export const NinjaImportHarInputSchema = z.object({ filePath: file, ...page }).strict();
+export const NinjaGroups = [
+  "skills",
+  "keypassives",
+  "items",
+  "weaponmode",
+  "allskills",
+  "spiritgems",
+  "traits",
+  "anointed",
+  "class",
+] as const;
+export const NinjaAnalyzeMetaInputSchema = z
   .object({
-    filePath: z.string().min(1).optional(),
-    harText: z.string().min(1).optional(),
-    offset: z.number().int().min(0).default(0),
-    limit: z.number().int().min(1).max(100).default(20),
+    filePath: file,
+    searchId,
+    section: z
+      .enum([
+        "summary",
+        "rows",
+        "combinations",
+        "dpsSkills",
+        "damageTypes",
+        "rowSkills",
+        "rowPassives",
+        ...NinjaGroups,
+      ])
+      .optional(),
+    topN: z.number().int().min(1).max(50).optional(),
+    offset: count.optional(),
   })
-  .refine((val) => val.filePath !== undefined || val.harText !== undefined, {
-    message: "必须提供 filePath 或 harText",
-  });
-export type NinjaImportHttpInput = z.infer<typeof NinjaImportHttpSchema>;
-
-export const NinjaHarCharacterEntrySchema = z.object({
-  characterId: z.string().min(1),
-  name: z.string().nullable(),
-  account: z.string().nullable(),
-  league: z.string().nullable(),
+  .strict();
+const range = z.object({ min: count, median: z.number().nonnegative(), max: count }).nullable();
+const summary = z.object({
+  searchId,
+  overview: z.string().nullable(),
   className: z.string().nullable(),
-  level: z.number().int().nullable(),
-  dps: z.number().nullable(),
-  hasPobExport: z.boolean(),
+  matched: count,
+  rows: count,
+  dpsReported: count,
+  dpsMissing: count,
+  level: range,
+  life: range,
+  energyShield: range,
+  columnCount: count,
 });
-export type NinjaHarCharacterEntry = z.infer<typeof NinjaHarCharacterEntrySchema>;
-
 export const NinjaImportHarOutputSchema = z.object({
-  searchIds: z.array(z.string()),
-  totalCharacters: z.number().int().nonnegative(),
-  offset: z.number().int().nonnegative(),
-  limit: z.number().int().positive(),
-  characters: z.array(NinjaHarCharacterEntrySchema),
+  searchCount: count,
+  characterCount: count,
+  skipped: count,
+  searches: z.array(summary),
+  characters: z.array(
+    z.object({
+      characterId: NinjaCharacterIdSchema,
+      className: z.string().nullable(),
+      level: count.nullable(),
+      mainSkill: z.string().nullable(),
+      links: z.array(z.object({ searchId, row: count })),
+    }),
+  ),
 });
-export type NinjaImportHarOutput = z.infer<typeof NinjaImportHarOutputSchema>;
-
-export const NinjaMetaSectionSchema = z.enum(["summary", "classes", "skills", "items", "keystones"]);
-export type NinjaMetaSection = z.infer<typeof NinjaMetaSectionSchema>;
-
-export const NinjaAnalyzeMetaInputSchema = z.object({
-  filePath: z.string().min(1),
-  searchId: z.string().min(1).optional(),
-  section: NinjaMetaSectionSchema.default("summary"),
-  topN: z.number().int().min(1).max(100).default(20),
-  offset: z.number().int().min(0).default(0),
+const frequency = z.object({
+  id: z.union([id, z.string()]),
+  name: z.string().nullable(),
+  nameSource: z.enum(["dictionary", "detail", "category"]).nullable(),
+  count,
+  percent: z.number().nullable(),
 });
-export type NinjaAnalyzeMetaInput = z.infer<typeof NinjaAnalyzeMetaInputSchema>;
-
-export const NinjaAnalyzeHttpSchema = z
-  .object({
-    filePath: z.string().min(1).optional(),
-    harText: z.string().min(1).optional(),
-    searchId: z.string().min(1).optional(),
-    section: NinjaMetaSectionSchema.default("summary"),
-    topN: z.number().int().min(1).max(100).default(20),
-    offset: z.number().int().min(0).default(0),
-  })
-  .refine((val) => val.filePath !== undefined || val.harText !== undefined, {
-    message: "必须提供 filePath 或 harText",
-  });
-export type NinjaAnalyzeHttpInput = z.infer<typeof NinjaAnalyzeHttpSchema>;
-
-export const NinjaMetaBucketSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  count: z.number().int().nonnegative(),
-  sharePct: z.number().nonnegative(),
+const group = z.object({
+  scope: z.enum(["matches", "rows", "reportedDps"]),
+  denominator: count,
+  total: count,
+  entries: z.array(frequency),
 });
-export type NinjaMetaBucket = z.infer<typeof NinjaMetaBucketSchema>;
-
+export const NinjaRowStats = [
+  "rate",
+  "critchance",
+  "critmulti",
+  "hitchance",
+  "projectiles",
+  "forks",
+  "chains",
+  "splits",
+  "pierces",
+  "aoeradius",
+  "duration",
+] as const;
+const row = z.object({
+  stats: z.record(z.enum(NinjaRowStats), z.string()),
+  dpsMode: id.nullable(),
+  row: count,
+  characterId: NinjaCharacterIdSchema.nullable(),
+  classId: id,
+  level: count,
+  life: count,
+  energyShield: count,
+  skills: z.array(id),
+  keypassives: z.array(id),
+  dps: z.string().nullable(),
+  ehp: z.string().nullable(),
+  dpsSkill: id.nullable(),
+  damageShare: z
+    .object({ physical: count, lightning: count, cold: count, fire: count, chaos: count })
+    .nullable(),
+});
 export const NinjaAnalyzeMetaOutputSchema = z.object({
-  searchId: z.string().nullable(),
-  section: NinjaMetaSectionSchema,
-  totalFiltered: z.number().int().nonnegative(),
-  sampleCount: z.number().int().nonnegative(),
-  dpsSampleCount: z.number().int().nonnegative(),
-  offset: z.number().int().nonnegative(),
-  topN: z.number().int().positive(),
-  entries: z.array(NinjaMetaBucketSchema),
+  search: summary,
+  groups: z.record(group),
+  rows: z.array(row),
+  dictionaryVersions: z.record(z.string()),
 });
+// 本地渲染端没有文件系统路径，HTTP 允许直接提交已选文件。MCP 仅暴露路径入参。
+const text = {
+  harText: z
+    .string()
+    .min(1)
+    .max(64 * 1024 * 1024),
+};
+export const NinjaImportHttpSchema = NinjaImportHarInputSchema.or(
+  NinjaImportHarInputSchema.omit({ filePath: true }).extend(text),
+);
+export const NinjaAnalyzeHttpSchema = NinjaAnalyzeMetaInputSchema.or(
+  NinjaAnalyzeMetaInputSchema.omit({ filePath: true }).extend(text),
+);
+export type NinjaImportHarInput = z.infer<typeof NinjaImportHttpSchema>;
+export type NinjaImportHarOutput = z.infer<typeof NinjaImportHarOutputSchema>;
+export type NinjaAnalyzeMetaInput = z.infer<typeof NinjaAnalyzeHttpSchema>;
 export type NinjaAnalyzeMetaOutput = z.infer<typeof NinjaAnalyzeMetaOutputSchema>;

@@ -444,23 +444,33 @@ function parseJewels(spec: XmlNode, itemTextById: ReadonlyMap<string, string>): 
   return jewels;
 }
 
+function parseNodeIdList(raw: string | null): number[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((token) => Number.parseInt(token.trim(), 10))
+    .filter((id) => Number.isFinite(id) && id > 0);
+}
+
 function parseTree(root: XmlNode, itemTextById: ReadonlyMap<string, string>): TreeSummary {
   const treeNode = asNode(root.Tree);
   const spec = pickActive(asArray(treeNode?.Spec), intAttr(treeNode, "activeSpec"));
   if (spec === null) {
     return { allocatedNodeCount: null, keystoneCount: null, masteryEffectCount: null };
   }
-  const nodesRaw = attr(spec, "nodes") ?? "";
-  const hashes = nodesRaw
-    .split(",")
-    .map((token) => Number.parseInt(token.trim(), 10))
-    .filter((id) => Number.isFinite(id) && id > 0);
+  const hashes = parseNodeIdList(attr(spec, "nodes"));
+  const weaponSet1Hashes = parseNodeIdList(attr(asNode(spec.WeaponSet1), "nodes"));
+  const weaponSet2Hashes = parseNodeIdList(attr(asNode(spec.WeaponSet2), "nodes"));
+  const specialisationCount = Math.max(weaponSet1Hashes.length, weaponSet2Hashes.length);
   const jewels = parseJewels(spec, itemTextById);
   return {
     allocatedNodeCount: hashes.length,
     keystoneCount: null,
     masteryEffectCount: null,
     ...(hashes.length > 0 ? { hashes } : {}),
+    ...(weaponSet1Hashes.length > 0 ? { weaponSet1Hashes } : {}),
+    ...(weaponSet2Hashes.length > 0 ? { weaponSet2Hashes } : {}),
+    ...(specialisationCount > 0 ? { specialisationCount } : {}),
     ...(jewels.length > 0 ? { jewelCount: jewels.length, jewels } : {}),
   };
 }

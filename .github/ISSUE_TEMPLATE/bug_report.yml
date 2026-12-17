@@ -1,0 +1,52 @@
+name: Bug 反馈
+description: 反馈桌面端、PoB2 模拟、词缀解析或 MCP/CLI 接口问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请确认**已移除所有个人 Cookie（POESESSID）、Token 或未脱敏 `.har` 文件**。
+  - type: input
+    id: version
+    attributes:
+      label: 版本号
+      description: 桌面端可在「设置 → 系统与接入」查看；源码运行请填写 commit hash
+      placeholder: 例如 v0.1.14 / commit 6f41d94
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行方式
+      options:
+        - Windows 桌面安装版
+        - Windows 桌面便携版
+        - 本地源码开发（pnpm dev:desktop）
+        - MCP Server / CLI
+        - Linux / 云端 Web 模式
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简明描述发生了什么，以及你预期的结果
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请尽量给出可复现的具体步骤、脱敏后的物品剪贴板文本或 PoB2 分享码
+      placeholder: |
+        1. 打开 ...
+        2. 导入 / 点击 ...
+        3. 实际现象 ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错信息或截图（请先脱敏）
+      description: 粘贴终端报错、MCP 返回的 ToolResult JSON 或界面截图

@@ -1,0 +1,28 @@
+name: 功能建议
+description: 提出新能力、MCP 工具、界面体验或词库支持建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        注意：本项目坚持 **LLM-Free Core**（不内置大模型）与 **GGG ToS 合规红线**（不做内存读写与游戏内自动操作）。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与痛点
+      description: 描述你希望解决的问题或希望外部 AI Agent 能够调用什么能力
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述你期望的交互方式、接口输入输出或界面呈现
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充资料
+      description: 相关数据样本、截图或参考链接（可选）

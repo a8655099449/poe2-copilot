@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 param([switch]$UnsignedPreview, [switch]$RequireSignature)
 
 $ErrorActionPreference = 'Stop'
@@ -228,12 +228,21 @@ foreach ($path in @($installer.FullName, $checksumPath, $releaseNotesPath, $bund
 
 Write-Host "草稿地址 $($draft.html_url)"
 Write-Host "SHA-256 $digest"
+if (!$UnsignedPreview) {
+  Write-Host '提示：在 GitHub 审核并点击 Publish release 时，请勾选 "Set as the latest release"，客户端检查更新才能识别到此正式版。'
+}
 if ($env:GITHUB_STEP_SUMMARY) {
+  $latestHint = if ($UnsignedPreview) {
+    '预览版发布时保持 `Set as a pre-release` 勾选，不要设为 Latest。'
+  } else {
+    '**发布正式版前请确认勾选 `Set as the latest release`**，否则客户端 `/releases/latest` 检查更新不会切换到新版本。'
+  }
   @"
 ## PoE2 Copilot $tag 发版草稿
 
 [打开 GitHub 草稿审核]($($draft.html_url))
 
-SHA-256 $digest
+- SHA-256: ``$digest``
+- 发布提醒: $latestHint
 "@ >> $env:GITHUB_STEP_SUMMARY
 }

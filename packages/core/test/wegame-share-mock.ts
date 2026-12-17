@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 
-const ENDPOINT_MAP: Readonly<Record<string, string>> = {
-  GetRoleInfo: "roleInfo",
+export interface ShareMockCall {
+  url: string;
+  body: Record<string, unknown>;
+}
+
+const SECTION_BY_ENDPOINT: Readonly<Record<string, string>> = {
   GetPanelAttr: "panelAttr",
   GetEquipments: "equipments",
   GetTalentTree: "talentTree",
@@ -10,25 +14,32 @@ const ENDPOINT_MAP: Readonly<Record<string, string>> = {
   GetSkillsDps: "skillsDps",
 };
 
-export function createShareMockFetch(snapshotFilePath: string): {
-  fetch: typeof fetch;
-  calls: string[];
-} {
-  const snapshot = JSON.parse(readFileSync(snapshotFilePath, "utf8")) as Record<string, unknown>;
-  const calls: string[] = [];
-  const mockFetch: typeof fetch = async (input) => {
+/** 用真实脱敏快照充当 WeGame 接口响应，供 CLI / MCP / core 单测 100% 离线运行。 */
+export function createShareMockFetch(
+  snapshotPath: string,
+  overrides: Record<string, unknown> = {},
+): { fetch: typeof fetch; calls: ShareMockCall[] } {
+  const snapshot = JSON.parse(readFileSync(snapshotPath, "utf8")) as Record<string, unknown>;
+  const calls: ShareMockCall[] = [];
+  const fetchImpl = (async (
+    input: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1],
+  ) => {
     const url = String(input);
-    calls.push(url);
+    const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    calls.push({ url, body });
     const endpoint = url.split("/").at(-1) ?? "";
-    const key = ENDPOINT_MAP[endpoint];
-    if (key === undefined) {
+    if (endpoint in overrides) {
+      return new Response(JSON.stringify(overrides[endpoint]), { status: 200 });
+    }
+    if (endpoint === "GetRoleInfo") {
+      return new Response(JSON.stringify(snapshot.roleInfo), { status: 200 });
+    }
+    const sectionKey = SECTION_BY_ENDPOINT[endpoint];
+    if (sectionKey === undefined) {
       return new Response("not found", { status: 404 });
     }
-    const payload = snapshot[key] ?? { result: { error_code: 0 } };
-    return new Response(JSON.stringify(payload), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
-  };
-  return { fetch: mockFetch, calls };
+    return new Response(JSON.stringify(snapshot[sectionKey]), { status: 200 });
+  }) as typeof fetch;
+  return { fetch: fetchImpl, calls };
 }

@@ -53,6 +53,7 @@ export function detectPobRuntime(options: DetectOptions = {}): PobRuntimeDetecti
     env.POE2_LUAJIT_PATH,
     join(repoRoot, "vendor", "luajit", luajitBinaryName()),
     join(repoRoot, "vendor", luajitBinaryName()),
+    ...(process.platform === "win32" ? [] : ["/usr/local/bin/luajit", "/usr/bin/luajit"]),
   ]);
   const pob = firstExistingPath([env.POE2_POB_DIR, join(repoRoot, "vendor", "pob2")]);
   const bridge = firstExistingPath([join(packageRoot, "lua", "headless_bridge.lua")]);

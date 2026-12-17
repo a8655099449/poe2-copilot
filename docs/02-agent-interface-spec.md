@@ -201,7 +201,7 @@
   "mcpServers": {
     "poe2-copilot": {
       "command": "node",
-      "args": ["D:/projects/poe2-copilot/packages/mcp-server/dist/index.js"]
+      "args": ["<path-to-repo>/packages/mcp-server/dist/index.js"]
     }
   }
 }

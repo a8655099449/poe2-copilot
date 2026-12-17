@@ -18,6 +18,7 @@ import {
   SimCalcStatsInputSchema,
   SimDiagnoseDefenseInputSchema,
   SimDiffItemInputSchema,
+  SimDiffTreeInputSchema,
   SimStatWeightsInputSchema,
   SystemDoctorInputSchema,
   SystemStatusInputSchema,
@@ -35,6 +36,8 @@ import { type DaemonClient, daemonUnavailable } from "./daemon-client.js";
 export type ToolName =
   | "system_status"
   | "system_doctor"
+  | "ninja_import_har"
+  | "ninja_analyze_meta"
   | "build_import"
   | "build_save"
   | "build_export"
@@ -42,14 +45,13 @@ export type ToolName =
   | "build_delete"
   | "build_list"
   | "build_inspect"
-  | "ninja_import_har"
-  | "ninja_analyze_meta"
   | "clipboard_parse_text"
   | "clipboard_read_latest"
   | "sim_calc_stats"
   | "sim_diagnose_defense"
   | "sim_stat_weights"
   | "sim_diff_item"
+  | "sim_diff_tree"
   | "item_share"
   | "trade_item_link"
   | "trade_build_weighted_query"
@@ -62,6 +64,8 @@ export type ToolName =
 export const TOOL_NAMES: readonly ToolName[] = [
   "system_status",
   "system_doctor",
+  "ninja_import_har",
+  "ninja_analyze_meta",
   "build_import",
   "build_save",
   "build_export",
@@ -69,14 +73,13 @@ export const TOOL_NAMES: readonly ToolName[] = [
   "build_delete",
   "build_list",
   "build_inspect",
-  "ninja_import_har",
-  "ninja_analyze_meta",
   "clipboard_parse_text",
   "clipboard_read_latest",
   "sim_calc_stats",
   "sim_diagnose_defense",
   "sim_stat_weights",
   "sim_diff_item",
+  "sim_diff_tree",
   "item_share",
   "trade_item_link",
   "trade_build_weighted_query",
@@ -152,10 +155,32 @@ export function createToolDefinitions(
       },
     },
     {
+      name: "ninja_import_har",
+      title: "读取忍者网 HAR",
+      description:
+        "只读本机 HAR，返回脱敏榜单、角色编号和关联行。filePath 为本地文件路径，offset、limit 分页。不会创建或选中角色。",
+      inputSchema: NinjaImportHarInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(NinjaImportHarInputSchema, args);
+        return parsed.ok ? local().ninjaImportHar(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "ninja_analyze_meta",
+      title: "统计忍者网流派",
+      description:
+        "使用同一 filePath 和 searchId 离线统计。默认返回摘要，section 可查 rows、skills、keypassives、items、weaponmode、combinations、damageTypes 等，按 topN 和 offset 翻页。请区分全量、返回行和 DPS 有效行。",
+      inputSchema: NinjaAnalyzeMetaInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(NinjaAnalyzeMetaInputSchema, args);
+        return parsed.ok ? local().ninjaAnalyzeMeta(parsed.data) : parsed.result;
+      },
+    },
+    {
       name: "build_import",
       title: "导入角色构筑",
       description:
-        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml）、国服 WeGame 角色数据（wegame_share / wegame_file / wegame_json）、poe.ninja 角色数据（poe_ninja_url / poe_ninja_file / poe_ninja_json）、角色文件 JSON（character_bundle）或 PoE2 Copilot 角色分享码（character_code）。返回短 buildId 并设为 activeBuild。",
+        "导入构筑：PoB2 分享码（pob_code）、本地 XML 路径（xml_file）、原始 XML（raw_xml）、国服 WeGame 角色数据（wegame_share / wegame_file / wegame_json）、poe.ninja 角色数据（poe_ninja_url / poe_ninja_file / poe_ninja_json）、角色文件 JSON（character_bundle）或 PoE2 Copilot 角色分享码（character_code）。多角色 HAR 请传 ninja_import_har 返回的 characterId。保存并选中构筑，返回 build.buildId。",
       inputSchema: BuildImportInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(BuildImportInputSchema, args);
@@ -228,28 +253,6 @@ export function createToolDefinitions(
       },
     },
     {
-      name: "ninja_import_har",
-      title: "离线预览忍者网 HAR",
-      description:
-        "用本机 filePath 离线预览 poe.ninja HAR 记录，返回榜单和角色编号，支持 offset、limit，不保存或选中角色。",
-      inputSchema: NinjaImportHarInputSchema,
-      handler: async (args) => {
-        const parsed = parseArgs(NinjaImportHarInputSchema, args);
-        return parsed.ok ? local().ninjaImportHar(parsed.data) : parsed.result;
-      },
-    },
-    {
-      name: "ninja_analyze_meta",
-      title: "分析忍者网 HAR 流派统计",
-      description:
-        "用本机 filePath 与可选 searchId 读取离线 HAR 流派统计，按 section、topN、offset 展开。",
-      inputSchema: NinjaAnalyzeMetaInputSchema,
-      handler: async (args) => {
-        const parsed = parseArgs(NinjaAnalyzeMetaInputSchema, args);
-        return parsed.ok ? local().ninjaAnalyzeMeta(parsed.data) : parsed.result;
-      },
-    },
-    {
       name: "clipboard_parse_text",
       title: "解析国服物品文本",
       description:
@@ -313,6 +316,17 @@ export function createToolDefinitions(
       handler: async (args) => {
         const parsed = parseArgs(SimDiffItemInputSchema, args);
         return parsed.ok ? local().simDiffItem(parsed.data) : parsed.result;
+      },
+    },
+    {
+      name: "sim_diff_tree",
+      title: "模拟点天赋收益对比",
+      description:
+        "基于已有构筑的当前天赋树，传入 addNodes / removeNodes 增量调整节点（或传 nodes 完整节点集合），通过 Headless PoB2 计算点前与点后的 DPS、EHP、一击线、血量/护盾/魔力/精魂、抗性与属性变化；不会修改已保存构筑，结果包含 finalNodes 供 ui_preview_tree 或 build_save 继续使用。",
+      inputSchema: SimDiffTreeInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(SimDiffTreeInputSchema, args);
+        return parsed.ok ? local().simDiffTree(parsed.data) : parsed.result;
       },
     },
     {

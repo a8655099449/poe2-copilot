@@ -24,18 +24,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
       - name: 安装锁定的依赖
-        run: |
-          npm install --global pnpm@10.33.3
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: 准备打包内核
         shell: pwsh
         run: |
           $vendorRepo = @(
-            @{path = "vendor/pob2"; url = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git"; commit = "a758a130a7cf3f8fecfb8286c0fca8bc0c0e961e"},
+            @{path = "vendor/pob2"; url = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git"; commit = "9a094f80853e72e5ca4a71530363dd5ea478dcb0"},
             @{path = "vendor/luajit-source"; url = "https://github.com/LuaJIT/LuaJIT.git"; commit = "b82d612fe6d4d9901e63cb9fb9d7ddd201b03180"}
           )
           foreach ($source in $vendorRepo) {

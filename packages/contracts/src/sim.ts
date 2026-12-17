@@ -330,6 +330,60 @@ export const SimDiffItemOutputSchema = z.object({
 export type SimDiffItemOutput = z.infer<typeof SimDiffItemOutputSchema>;
 
 // ---------------------------------------------------------------------------
+// sim_diff_tree
+// ---------------------------------------------------------------------------
+export const TreeNodeIdSchema = z.number().int().positive().safe();
+
+export const SimDiffTreeInputSchema = z.object({
+  buildId: z.string().min(1),
+  /** 完整目标天赋节点 ID 集合；传入时直接覆盖当前活动天赋树。 */
+  nodes: z.array(TreeNodeIdSchema).max(600).optional(),
+  /** 在当前已点天赋基础上追加分配的节点 ID 列表。 */
+  addNodes: z.array(TreeNodeIdSchema).max(200).optional(),
+  /** 在当前已点天赋基础上取消分配的节点 ID 列表。 */
+  removeNodes: z.array(TreeNodeIdSchema).max(200).optional(),
+  preset: SimPresetSchema.default("mapping"),
+  mapMods: z.array(z.string().min(1)).max(50).optional(),
+});
+export type SimDiffTreeInput = z.infer<typeof SimDiffTreeInputSchema>;
+
+export const SimTreeSnapshotSchema = z.object({
+  fullDps: z.number().nullable(),
+  ehp: z.number().nullable(),
+  life: z.number().nullable(),
+  energyShield: z.number().nullable(),
+  mana: z.number().nullable(),
+  spirit: SpiritSummarySchema,
+  resists: ResistsSchema,
+  maxHit: MaxHitSchema,
+  characterStats: CharacterStatsSchema.optional(),
+});
+export type SimTreeSnapshot = z.infer<typeof SimTreeSnapshotSchema>;
+
+export const SimDiffTreeOutputSchema = z.object({
+  buildId: z.string().min(1),
+  preset: SimPresetSchema,
+  baselineNodeCount: z.number().int().nonnegative(),
+  candidateNodeCount: z.number().int().nonnegative(),
+  netNodeDelta: z.number().int(),
+  addedNodes: z.array(TreeNodeIdSchema),
+  removedNodes: z.array(TreeNodeIdSchema),
+  finalNodes: z.array(TreeNodeIdSchema),
+  dpsDeltaPct: z.number().nullable(),
+  ehpDeltaPct: z.number().nullable(),
+  lifeDelta: z.number().nullable(),
+  energyShieldDelta: z.number().nullable(),
+  manaDelta: z.number().nullable(),
+  spiritDelta: z.number().nullable(),
+  maxHitDelta: MaxHitSchema,
+  resistDelta: ResistDeltaSchema,
+  baseline: SimTreeSnapshotSchema,
+  candidate: SimTreeSnapshotSchema,
+  engineWarnings: z.array(z.string()).optional(),
+});
+export type SimDiffTreeOutput = z.infer<typeof SimDiffTreeOutputSchema>;
+
+// ---------------------------------------------------------------------------
 // system_doctor
 // ---------------------------------------------------------------------------
 export const RuntimePathSchema = z.object({
