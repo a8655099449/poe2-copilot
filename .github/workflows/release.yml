@@ -11,7 +11,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: windows-release-drafts
@@ -50,6 +50,7 @@ jobs:
           node scripts/pack-engine.mjs --bootstrap
       - name: 打包、校验并上传发行草稿
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           UNSIGNED_PREVIEW: ${{ inputs.unsigned_preview }}
         shell: pwsh

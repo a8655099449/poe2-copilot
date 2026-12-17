@@ -24,7 +24,7 @@
     "electron-builder": "^26.0.12"
   },
   "description": "PoE2 Copilot local desktop",
-  "poe2ReleaseRepository": "a8655099449/poe2-copilot-releases",
+  "poe2ReleaseRepository": "a8655099449/poe2-copilot",
   "author": "PoE2 Copilot contributors",
   "packageManager": "pnpm@10.33.3"
 }

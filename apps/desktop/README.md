@@ -38,7 +38,7 @@ Electron 是项目的主要客户端。验证用户功能时使用桌面窗口�
 
 ## 公开发包与检查更新
 
-独立发行仓库由桌面包清单的 `poe2ReleaseRepository` 指定，默认是 `a8655099449/poe2-copilot-releases`。仓库需要公开可读，并且有一个初始化提交。源码仓库的 Actions secret `RELEASES_TOKEN` 使用仅对发行仓库有 Contents 写入权限的凭证。
+发行仓库由桌面包清单的 `poe2ReleaseRepository` 指定，默认直接发布到当前开源仓库 `a8655099449/poe2-copilot`。GitHub Actions 工作流使用自带的 `GITHUB_TOKEN`（`permissions: contents: write`）直接创建发行草稿并上传附件，无需额外配置独立发行仓库或手动 `RELEASES_TOKEN`（如需跨仓库发布，仍可选择配置 `RELEASES_TOKEN` 覆盖）。
 
 准备版本时更新 `apps/desktop/package.json` 中的 `version`，并写入 `docs/releases/<版本>.md`。工作流进入源码仓库的默认分支后，在 Actions 运行「打包 Windows 安装包并创建发行草稿」，或推送与版本一致的 `v<版本>` 源码标签。默认创建未签名正式版草稿。
 

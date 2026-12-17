@@ -1,12 +1,12 @@
 # PoE2 Copilot
 
 [![CI](https://github.com/a8655099449/poe2-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/a8655099449/poe2-copilot/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/a8655099449/poe2-copilot-releases?label=Windows%20%E5%AE%89%E8%A3%85%E5%8C%85)](https://github.com/a8655099449/poe2-copilot-releases/releases/latest)
+[![Release](https://img.shields.io/github/v/release/a8655099449/poe2-copilot?label=Windows%20%E5%AE%89%E8%A3%85%E5%8C%85)](https://github.com/a8655099449/poe2-copilot/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-C8A86B.svg)](LICENSE)
 
 > **面向 AI Agent（AGY / Codex / Claude Code / WorkBuddy）的《流放之路 2》国服确定性能力底座 + 本地战术副屏**
 
-- **Windows 安装包下载**：前往 [PoE2 Copilot Releases](https://github.com/a8655099449/poe2-copilot-releases/releases/latest) 下载最新版安装包。
+- **Windows 安装包下载**：前往 [PoE2 Copilot Releases](https://github.com/a8655099449/poe2-copilot/releases/latest) 下载最新版安装包。
 
 本项目**不内置大模型**，当前阶段**聚焦支持《流放之路 2》国服（简体中文客户端、国服市集与数据）**，把最核心的确定性能力封装为高可靠本地引擎，并通过 **MCP Server + CLI (`--json`) + Local HTTP/WS API** 三口同源的方式开放给 **AGY、Codex** 等外部 AI Agent 直接编排与调用。
 

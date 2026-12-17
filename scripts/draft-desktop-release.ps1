@@ -11,8 +11,13 @@ function Get-ReleaseToken {
     Remove-Item Env:RELEASES_TOKEN
     return $token
   }
+  if ($env:GITHUB_TOKEN) {
+    $token = ConvertTo-SecureString $env:GITHUB_TOKEN -AsPlainText -Force
+    Remove-Item Env:GITHUB_TOKEN
+    return $token
+  }
   if ($env:GITHUB_ACTIONS -eq 'true') {
-    throw '请配置允许写入发行仓库 Contents 的 RELEASES_TOKEN。'
+    throw '请为当前工作流授予 contents: write 权限（GITHUB_TOKEN）或配置允许写入发行仓库的 RELEASES_TOKEN。'
   }
 
   $origin = git remote get-url origin
@@ -86,9 +91,8 @@ if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$' -or
     ($env:GITHUB_REF -like 'refs/tags/*' -and $env:GITHUB_REF -cne "refs/tags/$tag")) {
   throw "桌面版本必须为 x.y.z，Git 标签必须与桌面版本一致。"
 }
-if ($repository -notmatch '^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$' -or
-    $repository -eq $env:GITHUB_REPOSITORY) {
-  throw '请在桌面包清单指定独立的公开发行仓库。'
+if ($repository -notmatch '^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$') {
+  throw '请在桌面包清单指定合法的公开发行仓库（owner/repo）。'
 }
 $notesPath = "docs/releases/$version.md"
 if (!(Test-Path -LiteralPath $notesPath -PathType Leaf) -or
@@ -102,8 +106,11 @@ if (git status --porcelain) { $sourceDescription += '，构建包含未提交改
 $releaseToken = Get-ReleaseToken
 $api = "https://api.github.com/repos/$repository"
 $repo = Invoke-GitHub $api
-if ($repo.full_name -ine $repository -or $repo.private -ne $false -or $repo.permissions.push -ne $true) {
-  throw '发行仓库必须公开，当前 GitHub 凭证必须拥有写入权限。'
+if ($repo.full_name -ine $repository -or $repo.private -ne $false) {
+  throw '发行仓库必须公开可读。'
+}
+if ($null -ne $repo.permissions -and $repo.permissions.push -ne $true) {
+  throw '当前 GitHub 凭证缺少发行仓库写入权限。'
 }
 $draft = $null
 for ($page = 1; ; $page++) {

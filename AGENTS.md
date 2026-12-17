@@ -90,7 +90,7 @@ pnpm test        # 全部单元测试与黄金样本测试通过
 1. **版本与产物一致。** 发包前更新 `apps/desktop/package.json` 中的版本，将第 7 节累计的 `docs/releases/<版本>.md` 整理为正式更新说明。源码标签（如有）、GitHub Release 标签 `v<版本>` 和安装包名 `PoE2-Copilot-Setup-<版本>-x64.exe` 必须对应同一版本。
 2. **通过质量门禁与安装包自检。** 上传前运行第 4 节的全部检查。打包脚本必须实际启动打包后的桌面程序，验证 Web 入口、随应用启动的 MCP HTTP 服务、PoB2 模拟和 AI 活动上报。
 3. **面向大众上线前，正式版默认使用未签名安装包。** 校验安装包为 `NotSigned`，对最终文件计算 SHA-256，并在更新说明标注「未签名安装包」。正式草稿保持 `prerelease: false`，公开后进入客户端正式更新源。已签名客户端校验后续安装包的 Authenticode 签名、发布者和可信时间戳。
-4. **统一由工作流或脚本上传 GitHub 草稿。** 使用 `.github/workflows/release.yml`，或在 Windows 本机运行 `pnpm release:draft`。只有明确要求预览版时才使用 `unsigned_preview` 或 `pnpm release:draft -UnsignedPreview`。将安装包、同版后台更新 ZIP、更新说明及 `.exe.sha256` 上传到桌面包清单指定的独立发行仓库，逐一核对 GitHub 返回的文件大小和摘要。
+4. **统一由工作流或脚本上传 GitHub 草稿。** 使用 `.github/workflows/release.yml`，或在 Windows 本机运行 `pnpm release:draft`。只有明确要求预览版时才使用 `unsigned_preview` 或 `pnpm release:draft -UnsignedPreview`。将安装包、同版后台更新 ZIP、更新说明及 `.exe.sha256` 上传到桌面包清单 `poe2ReleaseRepository` 指定的公开发行仓库（默认即当前开源仓库 `a8655099449/poe2-copilot`），逐一核对 GitHub 返回的文件大小和摘要。
 5. **审核与公开由用户完成。** 校验通过后，从 GitHub Actions 的 Summary 或命令输出取得草稿链接并交给用户。自动化默认停在草稿，由用户在 GitHub 手动点击 **Publish release**。已发布的同版本附件不得覆盖。
 6. **记录可追溯信息。** 草稿更新说明须包含最终安装包的完整 SHA-256 和实际构建的源码提交。本机打包包含未提交改动时须注明。公开后核对发版状态与预期一致，再将发布时间、文件名、SHA-256、源码提交和发行链接写入 `docs/releases/history.md`。
 
