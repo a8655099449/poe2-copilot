@@ -6,6 +6,14 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ($UnsignedPreview -and $RequireSignature) { throw '未签名预览和签名选项不能同时启用。' }
 
 function Get-ReleaseToken {
+  param([string]$TargetRepository)
+
+  if ($env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_TOKEN -and
+      $TargetRepository -ieq $env:GITHUB_REPOSITORY) {
+    $token = ConvertTo-SecureString $env:GITHUB_TOKEN -AsPlainText -Force
+    Remove-Item Env:GITHUB_TOKEN
+    return $token
+  }
   if ($env:RELEASES_TOKEN) {
     $token = ConvertTo-SecureString $env:RELEASES_TOKEN -AsPlainText -Force
     Remove-Item Env:RELEASES_TOKEN
@@ -103,7 +111,7 @@ $source = git rev-parse HEAD
 $sourceDescription = '`{0}`' -f $source
 if (git status --porcelain) { $sourceDescription += '，构建包含未提交改动' }
 
-$releaseToken = Get-ReleaseToken
+$releaseToken = Get-ReleaseToken -TargetRepository $repository
 $api = "https://api.github.com/repos/$repository"
 $repo = Invoke-GitHub $api
 if ($repo.full_name -ine $repository -or $repo.private -ne $false) {
