@@ -21,6 +21,8 @@ jobs:
   draft:
     runs-on: windows-2022
     steps:
+      - name: 禁用 Windows 自动 CRLF 转换
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
