@@ -12,17 +12,17 @@ function Get-ReleaseToken {
       $TargetRepository -ieq $env:GITHUB_REPOSITORY) {
     $token = ConvertTo-SecureString $env:GITHUB_TOKEN -AsPlainText -Force
     Remove-Item Env:GITHUB_TOKEN
-    return $token
+    return @{ Token = $token; IsActionsToken = $true }
   }
   if ($env:RELEASES_TOKEN) {
     $token = ConvertTo-SecureString $env:RELEASES_TOKEN -AsPlainText -Force
     Remove-Item Env:RELEASES_TOKEN
-    return $token
+    return @{ Token = $token; IsActionsToken = $false }
   }
   if ($env:GITHUB_TOKEN) {
     $token = ConvertTo-SecureString $env:GITHUB_TOKEN -AsPlainText -Force
     Remove-Item Env:GITHUB_TOKEN
-    return $token
+    return @{ Token = $token; IsActionsToken = ($env:GITHUB_ACTIONS -eq 'true') }
   }
   if ($env:GITHUB_ACTIONS -eq 'true') {
     throw '请为当前工作流授予 contents: write 权限（GITHUB_TOKEN）或配置允许写入发行仓库的 RELEASES_TOKEN。'
@@ -39,7 +39,10 @@ function Get-ReleaseToken {
   $credentials = @("$query`n" | git credential fill 2>$null)
   $password = $credentials | Where-Object { $_.StartsWith('password=') } | Select-Object -First 1
   if (!$password) { throw '本机 Git Credential Manager 没有可用的 GitHub 凭证。' }
-  return ConvertTo-SecureString $password.Substring('password='.Length) -AsPlainText -Force
+  return @{
+    Token = ConvertTo-SecureString $password.Substring('password='.Length) -AsPlainText -Force
+    IsActionsToken = $false
+  }
 }
 
 function Invoke-GitHub {
@@ -111,13 +114,14 @@ $source = git rev-parse HEAD
 $sourceDescription = '`{0}`' -f $source
 if (git status --porcelain) { $sourceDescription += '，构建包含未提交改动' }
 
-$releaseToken = Get-ReleaseToken -TargetRepository $repository
+$tokenInfo = Get-ReleaseToken -TargetRepository $repository
+$releaseToken = $tokenInfo.Token
 $api = "https://api.github.com/repos/$repository"
 $repo = Invoke-GitHub $api
 if ($repo.full_name -ine $repository -or $repo.private -ne $false) {
   throw '发行仓库必须公开可读。'
 }
-if ($null -ne $repo.permissions -and $repo.permissions.push -ne $true) {
+if (!$tokenInfo.IsActionsToken -and $null -ne $repo.permissions -and $repo.permissions.push -ne $true) {
   throw '当前 GitHub 凭证缺少发行仓库写入权限。'
 }
 $draft = $null
