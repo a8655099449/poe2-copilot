@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getRequestListener } from "@hono/node-server";
 import { MCP_HTTP_PATH, type McpCommand, type RuntimeInfo } from "@poe2-copilot/contracts";
@@ -20,6 +21,7 @@ import { EventHub, makeEvent } from "./events.js";
 import { invalidInput, isAllowedOrigin, jsonResponse } from "./http.js";
 import { McpSessions } from "./mcp-sessions.js";
 import { registerAgentActivityRoutes } from "./routes/agent-activity.js";
+import { registerAssetRoutes } from "./routes/assets.js";
 import { registerBuildRoutes } from "./routes/builds.js";
 import { registerClipboardRoutes } from "./routes/clipboard.js";
 import { registerItemRoutes } from "./routes/items.js";
@@ -74,15 +76,26 @@ function resolveMcpEntryPath(): string {
 }
 
 export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHandle> {
+  const webDistDir = resolveWebDistDir(options.webDistDir);
   const clipboard =
     options.clipboard ?? options.coreOptions?.clipboard ?? new WindowsClipboardProvider();
   const service =
     options.service ??
     createPoe2CoreService({
+      probeBundledPacks: () => ({
+        hasBundledDict:
+          webDistDir !== null && existsSync(join(webDistDir, "locales", "mods-cn.json")),
+        hasBundledTree:
+          webDistDir !== null && existsSync(join(webDistDir, "tree", "wegame_tree.json")),
+        hasBundledIcons: webDistDir !== null && existsSync(join(webDistDir, "icons")),
+      }),
       ...(options.coreOptions ?? {}),
       clipboard,
     });
   const hub = new EventHub();
+  const unsubscribeAssets = service.onAssetProgress?.((pack) =>
+    hub.broadcast(makeEvent("asset_pack_progress", { pack })),
+  );
   const now = options.coreOptions?.now ?? Date.now;
   const startedAt = now();
   const activity = new AgentActivityService(
@@ -105,10 +118,11 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
         }),
       ),
   });
-  const webDistDir = resolveWebDistDir(options.webDistDir);
   const mcpHttp = options.mcpHttp;
   const desktopUpdate = options.desktopUpdate;
   const checkUpdate = desktopUpdate ? createUpdateCheck(desktopUpdate) : undefined;
+  const assetsRootDir =
+    service.assetsRoot ?? resolve(options.coreOptions?.dataDir ?? defaultDataDir(), "assets");
   let url: string | undefined;
 
   const app = new Hono();
@@ -122,6 +136,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
   });
   registerMcpRoutes(app, sessions, hub, service);
   registerAgentActivityRoutes(app, activity, options.allowProxiedOrigin ?? false);
+  registerAssetRoutes(app, { service, allowProxiedOrigin: options.allowProxiedOrigin ?? false });
   registerBuildRoutes(app, { service, hub });
   registerClipboardRoutes(app, { service, hub, watcher });
   registerSimRoutes(app, { service });
@@ -131,7 +146,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
   app.all("/api/*", (c) =>
     jsonResponse(invalidInput(`未知接口 ${c.req.method} ${c.req.path}`), 404),
   );
-  app.all("*", (c) => serveWebAsset(webDistDir, c.req.path));
+  app.all("*", (c) => serveWebAsset(webDistDir, c.req.path, assetsRootDir));
 
   const listener = getRequestListener(app.fetch);
   const server = createServer((req, res) => {
@@ -263,6 +278,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     watcher,
     ...(checkUpdate ? { checkUpdate } : {}),
     async close(): Promise<void> {
+      unsubscribeAssets?.();
       watcher.stop();
       stopTimers();
       if (runtimeFile !== null) await clearRuntime(runtimeFile, runtime);

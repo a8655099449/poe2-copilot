@@ -4,11 +4,13 @@ import {
   POE2_GAME_VERSION,
 } from "@poe2-copilot/contracts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { AssetPacksController } from "../api/useAssetPacks.js";
 import type { useDesktopUpdate } from "../api/useDesktopUpdate.js";
 import { severityClass } from "../format.js";
 import type { BuildDraft, PackTarget } from "../lib/backpack.js";
 import { useLanguage } from "../lib/i18n.js";
 import type { BuildViewData, DaemonEvent, McpClientSession, SystemStatusOutput } from "../types.js";
+import { AssetPacksCard } from "./AssetPacksCard.js";
 import { BackpackPanel } from "./BackpackPanel.js";
 import { ClipboardPanel } from "./ClipboardPanel.js";
 import { DesktopUpdatePanel } from "./DesktopUpdatePanel.js";
@@ -29,6 +31,7 @@ interface WorkbenchToolsProps {
   onPanelChange(panel: WorkbenchPanel | null): void;
   status: SystemStatusOutput | null;
   desktopUpdate: ReturnType<typeof useDesktopUpdate>;
+  assetPacks: AssetPacksController;
   wsConnected: boolean;
   mcpClients: McpClientSession[];
   copying: boolean;
@@ -122,6 +125,7 @@ export function WorkbenchTools({
   onPanelChange,
   status,
   desktopUpdate,
+  assetPacks,
   wsConnected,
   mcpClients,
   copying,
@@ -357,6 +361,7 @@ export function WorkbenchTools({
               </div>
             </section>
             <TradeAuthCard />
+            <AssetPacksCard state={assetPacks} />
             <section className="poe-card-frame poe-card-frame-compact flex flex-wrap items-center justify-between gap-2 p-2.5">
               <h3 className="text-xs font-semibold text-gold">{t("当前版本")}</h3>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">

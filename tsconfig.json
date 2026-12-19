@@ -9,7 +9,9 @@
       "@poe2-copilot/contracts": ["packages/contracts/src/index.ts"],
       "@poe2-copilot/pob-bridge": ["packages/pob-bridge/src/index.ts"],
       "@poe2-copilot/core": ["packages/core/src/index.ts"],
-      "@poe2-copilot/trade": ["packages/trade/src/index.ts"]
+      "@poe2-copilot/trade": ["packages/trade/src/index.ts"],
+      "@poe2-copilot/daemon": ["apps/daemon/src/index.ts"],
+      "@poe2-copilot/daemon/server": ["apps/daemon/src/server.ts"]
     }
   },
   "include": [

@@ -6,8 +6,8 @@ import classesData from "../data/dict/classes.json" with { type: "json" };
 import gemsData from "../data/dict/gems.json" with { type: "json" };
 import iconsData from "../data/dict/icons.json" with { type: "json" };
 import itemsData from "../data/dict/items.json" with { type: "json" };
-import modsData from "../data/dict/mods.json" with { type: "json" };
 import { findMageLegacy } from "./mages-legacy.js";
+import { initialModsDict, type ModsDictPayload } from "./mods-dict-seed.js";
 
 const CLASS_MAP: Readonly<Record<string, string>> = {
   ...classesData.classes,
@@ -72,8 +72,12 @@ const CN_BASE_KEYS_BY_LEN: readonly string[] = keysByLength(CN_TO_BASE_KEYS);
 const CN_UNIQUE_KEYS_BY_LEN: readonly string[] = keysByLength(CN_TO_UNIQUE_KEYS);
 const CN_GEM_KEYS_BY_LEN: readonly string[] = keysByLength(CN_TO_GEM_KEYS);
 
-const CN_TRADE_MOD_RULES: ReadonlyArray<readonly [RegExp, string]> = modsData.cnTradeRules.flatMap(
-  ([en, cn]) =>
+type CompiledModPair = readonly [RegExp, string];
+
+function compileCnTradeRules(
+  entries: ReadonlyArray<readonly [string, string]>,
+): ReadonlyArray<CompiledModPair> {
+  return entries.flatMap(([en, cn]) =>
     en && cn
       ? [
           [
@@ -85,17 +89,65 @@ const CN_TRADE_MOD_RULES: ReadonlyArray<readonly [RegExp, string]> = modsData.cn
               "i",
             ),
             cn.replace("#", "$1"),
-          ],
+          ] as const,
         ]
       : [],
-);
+  );
+}
 
-const COMPILED_MOD_RULES: ReadonlyArray<readonly [RegExp, string]> = modsData.rules.flatMap(
-  ([pattern, replacement]) =>
+function compileRegexRules(
+  entries: ReadonlyArray<readonly [string, string]>,
+): ReadonlyArray<CompiledModPair> {
+  return entries.flatMap(([pattern, replacement]) =>
     pattern !== undefined && replacement !== undefined
       ? ([[new RegExp(pattern, "i"), replacement]] as const)
       : [],
-);
+  );
+}
+
+let cnTradeModRules: ReadonlyArray<CompiledModPair> =
+  initialModsDict !== null ? compileCnTradeRules(initialModsDict.cnTradeRules) : [];
+let compiledModRules: ReadonlyArray<CompiledModPair> =
+  initialModsDict !== null ? compileRegexRules(initialModsDict.rules) : [];
+let modsDictLoaded = initialModsDict !== null;
+let modsDictPromise: Promise<boolean> | null = null;
+const modsDictListeners = new Set<() => void>();
+
+function applyModsDictPayload(payload: ModsDictPayload): void {
+  cnTradeModRules = compileCnTradeRules(payload.cnTradeRules ?? []);
+  compiledModRules = compileRegexRules(payload.rules ?? []);
+  modsDictLoaded = true;
+  for (const listener of modsDictListeners) listener();
+}
+
+export function isCnModsDictLoaded(): boolean {
+  return modsDictLoaded;
+}
+
+export function subscribeCnModsDict(listener: () => void): () => void {
+  modsDictListeners.add(listener);
+  return () => {
+    modsDictListeners.delete(listener);
+  };
+}
+
+/** 浏览器端按需异步拉取国服词缀翻译字典（/locales/mods-cn.json），加载完成后通知界面刷新。 */
+export function ensureCnModsDictLoaded(): Promise<boolean> {
+  if (modsDictLoaded) return Promise.resolve(true);
+  if (typeof fetch !== "function") return Promise.resolve(false);
+  modsDictPromise ??= fetch("/locales/mods-cn.json")
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = (await response.json()) as ModsDictPayload;
+      applyModsDictPayload(payload);
+      return true;
+    })
+    .catch(() => {
+      modsDictPromise = null;
+      return false;
+    });
+  return modsDictPromise;
+}
 
 function extractMatchedBase(text: string): string | null {
   for (const key of BASE_KEYS_BY_LEN) {
@@ -438,10 +490,10 @@ export function translateModLine(mod: string): string {
   for (const [pattern, replacement] of CHARM_AND_BELT_MOD_RULES) {
     if (pattern.test(text)) return `${prefix}${text.replace(pattern, replacement)}`;
   }
-  for (const [pattern, replacement] of CN_TRADE_MOD_RULES) {
+  for (const [pattern, replacement] of cnTradeModRules) {
     if (pattern.test(text)) return `${prefix}${text.replace(pattern, replacement)}`;
   }
-  for (const [pattern, replacement] of COMPILED_MOD_RULES) {
+  for (const [pattern, replacement] of compiledModRules) {
     if (pattern.test(text)) {
       return `${prefix}${text.replace(pattern, replacement)}`;
     }

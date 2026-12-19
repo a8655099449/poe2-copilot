@@ -1,4 +1,10 @@
+import { resolve } from "node:path";
 import type {
+  AssetCancelInput,
+  AssetInstallInput,
+  AssetPackId,
+  AssetPackStatus,
+  AssetStatusOutput,
   BuildDeleteInput,
   BuildDeleteOutput,
   BuildExportInput,
@@ -61,6 +67,7 @@ import type { ClipboardProvider } from "../clipboard/provider.js";
 import { WindowsClipboardProvider } from "../clipboard/windows-provider.js";
 import { fetchPoeNinjaCharacter } from "../parsers/poe-ninja/fetch-ninja.js";
 import { fetchWeGameShareSnapshot } from "../parsers/wegame/fetch-share.js";
+import { AssetManager, type BundledPacksProbe } from "../store/asset-manager.js";
 import { BuildStore, defaultDataDir } from "../store/build-store.js";
 import { createTradeAuthStore } from "../store/trade-auth-store.js";
 import { createBuildService } from "./build-service.js";
@@ -92,6 +99,12 @@ export interface CoreServiceOptions {
   tradeRealm?: TradeRealm;
   /** 国服 POESESSID；仅本地持有，绝不写入日志或返回值。 */
   tradePoeSessionId?: string | null;
+  /** 外置资源包清单地址覆盖（测试或私有镜像源用）。 */
+  assetManifestUrl?: string | null;
+  /** 外置资源包镜像前缀地址。 */
+  assetMirrorBaseUrl?: string | null;
+  /** 探测当前前端或宿主是否已内置静态资源包。 */
+  probeBundledPacks?: () => BundledPacksProbe;
 }
 
 export interface Poe2CoreService {
@@ -124,17 +137,50 @@ export interface Poe2CoreService {
   tradeAuthStatus(): Promise<ToolResult<TradeAuthStatusOutput>>;
   tradeAuthSet(input: TradeAuthUpdateInput): Promise<ToolResult<TradeAuthStatusOutput>>;
   tradeAuthClear(): Promise<ToolResult<TradeAuthStatusOutput>>;
+  assetStatus(): Promise<ToolResult<AssetStatusOutput>>;
+  assetInstall(input: AssetInstallInput): Promise<ToolResult<AssetPackStatus>>;
+  assetCancel(input: AssetCancelInput): Promise<ToolResult<AssetPackStatus>>;
+  assetImport(
+    packId: AssetPackId,
+    archiveBytes: Uint8Array,
+    options?: { expectedSha256?: string; version?: string },
+  ): Promise<ToolResult<AssetPackStatus>>;
+  onAssetProgress?(listener: (pack: AssetPackStatus) => void): () => void;
+  readonly assetsRoot?: string;
   /** 释放常驻引擎子进程（CLI 单次执行结束时必须调用，否则进程不会退出）。 */
   dispose(): Promise<void>;
 }
 
 export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2CoreService {
   const store = new BuildStore(options.dataDir ?? defaultDataDir());
+  const assetsDir = resolve(store.dataDir, "assets");
   const clipboard: ClipboardProvider =
     options.clipboard ?? new WindowsClipboardProvider(options.platform);
   const now = options.now ?? Date.now;
-  const engine = options.pobEngine !== undefined ? options.pobEngine : createPobEngineFromRuntime();
-  const pobEngineReady = options.pobEngineReady ?? engine !== null;
+  let engine =
+    options.pobEngine !== undefined ? options.pobEngine : createPobEngineFromRuntime({ assetsDir });
+  let pobEngineReady = options.pobEngineReady ?? engine !== null;
+  const assetManager = new AssetManager({
+    dataDir: store.dataDir,
+    ...(options.assetManifestUrl !== undefined ? { manifestUrl: options.assetManifestUrl } : {}),
+    ...(options.assetMirrorBaseUrl !== undefined
+      ? { mirrorBaseUrl: options.assetMirrorBaseUrl }
+      : {}),
+    ...(options.fetch !== undefined ? { fetchImpl: options.fetch } : {}),
+    now,
+    probeBundled: () => ({
+      hasBundledPob2: pobEngineReady,
+      ...(options.probeBundledPacks ? options.probeBundledPacks() : {}),
+    }),
+  });
+  const refreshEngineIfInstalled = (): void => {
+    if (options.pobEngine !== undefined || engine !== null) return;
+    const detected = createPobEngineFromRuntime({ assetsDir });
+    if (detected !== null) {
+      engine = detected;
+      pobEngineReady = true;
+    }
+  };
 
   const simService = createSimService({
     store,
@@ -332,6 +378,50 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
         return failureResult(error, "local_store", now() - startedAt);
       }
     },
+    async assetStatus() {
+      const startedAt = now();
+      try {
+        const data = await assetManager.getStatus();
+        return okResult(data, { source: "local_store", durationMs: now() - startedAt });
+      } catch (error) {
+        return failureResult(error, "local_store", now() - startedAt);
+      }
+    },
+    async assetInstall(input) {
+      const startedAt = now();
+      try {
+        const data = await assetManager.installPack(input.packId, input.manifestUrl);
+        if (input.packId === "pack-pob2" && data.state === "installed") {
+          refreshEngineIfInstalled();
+        }
+        return okResult(data, { source: "local_store", durationMs: now() - startedAt });
+      } catch (error) {
+        return failureResult(error, "local_store", now() - startedAt);
+      }
+    },
+    async assetCancel(input) {
+      const startedAt = now();
+      try {
+        const data = await assetManager.cancelPack(input.packId);
+        return okResult(data, { source: "local_store", durationMs: now() - startedAt });
+      } catch (error) {
+        return failureResult(error, "local_store", now() - startedAt);
+      }
+    },
+    async assetImport(packId, archiveBytes, importOptions) {
+      const startedAt = now();
+      try {
+        const data = await assetManager.importPackArchive(packId, archiveBytes, importOptions);
+        if (packId === "pack-pob2" && data.state === "installed") {
+          refreshEngineIfInstalled();
+        }
+        return okResult(data, { source: "local_store", durationMs: now() - startedAt });
+      } catch (error) {
+        return failureResult(error, "local_store", now() - startedAt);
+      }
+    },
+    onAssetProgress: (listener) => assetManager.onProgress(listener),
+    assetsRoot: assetManager.assetsRoot,
     dispose: () => (engine === null ? Promise.resolve() : engine.dispose()),
   };
 }

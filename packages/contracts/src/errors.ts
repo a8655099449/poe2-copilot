@@ -75,7 +75,7 @@ export const ERROR_CATALOG: Readonly<Record<ErrorCode, ErrorCodeDefault>> = {
     retryable: true,
     description: "Headless PoB2 (LuaJIT) 计算引擎未就绪",
     suggestedNextAction:
-      "当前里程碑未启用 PoB2 引擎；精确 DPS/EHP 模拟将在 M1.2 提供。可先使用 build_inspect 的 gear/skills/tree 静态数据。",
+      "请在客户端「设置 → 离线资源包管理」点击一键下载 PoB2 精确计算引擎包（pack-pob2），或调用 POST /api/v1/assets/install/pack-pob2 触发下载后重试；未下载期间可先使用 build_inspect 的静态装备/技能/天赋数据。",
   },
   TRADE_RATE_LIMITED: {
     retryable: true,

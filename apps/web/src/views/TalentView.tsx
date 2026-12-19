@@ -1,5 +1,6 @@
 import type { ItemRarity, TreeJewel, TreeSummary } from "@poe2-copilot/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AssetPacksController } from "../api/useAssetPacks.js";
 import type { BuildSimulation } from "../api/useBuildSimulation.js";
 import { GameIcon } from "../components/GameIcon.js";
 import { ItemPopover, useItemPreview } from "../components/ItemPopover.js";
@@ -22,7 +23,12 @@ import {
   validateTreeRoute,
 } from "../lib/tree-graph.js";
 import { computeTreeStats, type TreeStatsSummary } from "../lib/tree-stats.js";
-import { loadTreeAssets, type TreeAssets } from "../lib/use-tree-data.js";
+import {
+  loadTreeAssets,
+  resetTreeAssetsCache,
+  type TreeAssets,
+  TreeAssetsMissingError,
+} from "../lib/use-tree-data.js";
 import type { TreePreview } from "../types.js";
 
 interface TalentViewProps {
@@ -45,6 +51,7 @@ interface TalentViewProps {
   onHashesChange: (hashes: number[] | null, removed: TreeJewel[]) => void;
   draftJewels: TreeJewel[];
   onRemoveJewel: (jewel: TreeJewel) => void;
+  assetPacks?: AssetPacksController;
 }
 
 const JEWEL_RARITY_BORDER: Partial<Record<ItemRarity, string>> = {
@@ -370,17 +377,21 @@ function TreeSimulation({
   changed,
   ready,
   onRefresh,
+  assetPacks,
 }: {
   baseline: BuildSimulation;
   current: BuildSimulation;
   changed: boolean;
   ready: boolean;
   onRefresh: () => void;
+  assetPacks?: AssetPacksController | undefined;
 }) {
   const { t, game, language } = useLanguage();
   const base = baseline.stats;
   const next = current.stats;
   const errors = [...new Set([baseline.error, current.error].filter(Boolean))];
+  const pobPack = assetPacks?.getPack("pack-pob2") ?? null;
+  const pobDownloading = pobPack?.state === "downloading" || pobPack?.state === "verifying";
   const metrics = [
     ["DPS", base?.fullDps, next?.fullDps, ""],
     ["EHP", base?.ehp, next?.ehp, ""],
@@ -393,17 +404,31 @@ function TreeSimulation({
     value == null ? "—" : `${value.toLocaleString(language, { maximumFractionDigits: 2 })}${unit}`;
   return (
     <div className="poe-card-frame">
-      <div className="poe-card-title flex-wrap justify-between">
+      <div className="poe-card-title flex-wrap justify-between gap-2">
         <span>{t("PoB2 构筑对比 · 已保存 → 当前草稿")}</span>
-        <span className="poe-chip">
-          {!ready
-            ? t("引擎未就绪")
-            : current.pending || baseline.pending
-              ? t("计算中…")
-              : changed
-                ? t("临时模拟")
-                : t("原构筑")}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!ready && assetPacks !== undefined && (
+            <button
+              type="button"
+              className="poe-btn-gold text-xs"
+              disabled={pobDownloading}
+              onClick={() => void assetPacks.install("pack-pob2")}
+            >
+              {pobDownloading
+                ? `${t("下载 PoB2 引擎中")} ${pobPack?.progressPct ?? 0}%`
+                : t("下载 PoB2 引擎包 (~7.3 MB)")}
+            </button>
+          )}
+          <span className="poe-chip">
+            {!ready
+              ? t("引擎未就绪")
+              : current.pending || baseline.pending
+                ? t("计算中…")
+                : changed
+                  ? t("临时模拟")
+                  : t("原构筑")}
+          </span>
+        </div>
       </div>
       <div className="grid gap-2 p-3 sm:grid-cols-3 lg:grid-cols-6">
         {metrics.map(([label, before, after, unit]) => {
@@ -479,6 +504,7 @@ function TalentSandbox({
   draftJewels,
   onRemoveJewel,
   progressPhrase,
+  assetPacks,
 }: TalentViewProps) {
   const { t, game } = useLanguage();
   const originalHashes = tree?.hashes ?? EMPTY_HASHES;
@@ -538,18 +564,32 @@ function TalentSandbox({
   const [assets, setAssets] = useState<TreeAssets | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [treePackMissing, setTreePackMissing] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  const treeImportInputRef = useRef<HTMLInputElement>(null);
+  const treePackStatus = assetPacks?.getPack("pack-tree") ?? null;
 
   useEffect(() => {
     let cancelled = false;
+    if (reloadToken > 0) {
+      resetTreeAssetsCache();
+    }
     setLoading(true);
+    setLoadError(null);
     loadTreeAssets()
       .then((data) => {
         if (cancelled) return;
         setAssets(data);
+        setTreePackMissing(false);
         if (data === null) setLoadError("天赋树数据解析失败。");
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        if (error instanceof TreeAssetsMissingError) {
+          setTreePackMissing(true);
+          setLoadError(null);
+          return;
+        }
         setLoadError(error instanceof Error ? error.message : "天赋树加载失败");
       })
       .finally(() => {
@@ -558,7 +598,13 @@ function TalentSandbox({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadToken]);
+
+  useEffect(() => {
+    if (treePackMissing && treePackStatus?.state === "installed") {
+      setReloadToken((value) => value + 1);
+    }
+  }, [treePackMissing, treePackStatus?.state]);
 
   const budget = useMemo(
     () =>
@@ -918,6 +964,95 @@ function TalentSandbox({
                 <div className="flex h-[620px] items-center justify-center text-[11px] text-slate-500">
                   {t("尚未加载天赋数据，请先导入构筑。")}
                 </div>
+              ) : treePackMissing ? (
+                <div className="flex h-[460px] items-center justify-center p-4">
+                  <div className="poe-card-frame max-w-md space-y-3 bg-abyss/90 p-5 text-center text-xs">
+                    <h3 className="text-sm font-semibold text-gold">
+                      {t("尚未下载天赋星图资源包")}
+                    </h3>
+                    <p className="leading-relaxed text-slate-300">
+                      {t(
+                        "为将客户端安装包压缩至 2~4 MB，星图节点坐标与 22 张高清雪碧图（约 7.5 MB）已拆为按需懒加载子包，一次下载并经 SHA-256 校验后永久离线可用。",
+                      )}
+                    </p>
+                    {treePackStatus &&
+                      (treePackStatus.state === "downloading" ||
+                        treePackStatus.state === "verifying") && (
+                        <div className="space-y-1 text-left">
+                          <div className="h-2 w-full overflow-hidden rounded bg-slate-800">
+                            <div
+                              className="h-full bg-gold transition-all duration-150"
+                              style={{ width: `${Math.max(4, treePackStatus.progressPct)}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] text-slate-400">
+                            <span>
+                              {treePackStatus.state === "verifying"
+                                ? t("正在校验 SHA-256 并原子解包…")
+                                : `${t("下载中")} ${treePackStatus.progressPct}%`}
+                            </span>
+                            <span>
+                              {(treePackStatus.receivedBytes / (1024 * 1024)).toFixed(1)} /{" "}
+                              {(treePackStatus.totalBytes / (1024 * 1024)).toFixed(1)} MB
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    {treePackStatus?.error && (
+                      <p className="text-[11px] text-ember">{t(treePackStatus.error)}</p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        className="poe-btn-gold"
+                        disabled={
+                          treePackStatus?.state === "downloading" ||
+                          treePackStatus?.state === "verifying"
+                        }
+                        onClick={() => {
+                          if (!assetPacks) return;
+                          void assetPacks.install("pack-tree").then((ok) => {
+                            if (ok) {
+                              resetTreeAssetsCache();
+                              setReloadToken((value) => value + 1);
+                            }
+                          });
+                        }}
+                      >
+                        {t("一键下载星图资源包（~7.5 MB）")}
+                      </button>
+                      {assetPacks !== undefined && (
+                        <>
+                          <input
+                            ref={treeImportInputRef}
+                            type="file"
+                            accept=".tar.gz,.tgz,application/gzip"
+                            className="sr-only"
+                            aria-label={t("导入天赋星图离线资源包")}
+                            onChange={(event) => {
+                              const file = event.currentTarget.files?.[0];
+                              event.currentTarget.value = "";
+                              if (!file) return;
+                              void assetPacks.importArchive("pack-tree", file).then((ok) => {
+                                if (ok) {
+                                  resetTreeAssetsCache();
+                                  setReloadToken((value) => value + 1);
+                                }
+                              });
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="poe-btn"
+                            onClick={() => treeImportInputRef.current?.click()}
+                          >
+                            {t("导入离线包 (.tar.gz)")}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <TalentCanvas
                   layout={assets?.layout ?? null}
@@ -985,6 +1120,7 @@ function TalentSandbox({
           changed={usingDraft}
           ready={pobEngineReady}
           onRefresh={refreshSimulation}
+          assetPacks={assetPacks}
         />
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <TreeStatsPanel stats={treeStats} original={originalStats} changed={changed} />

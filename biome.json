@@ -11,6 +11,8 @@
       "apps/**",
       "scripts/**",
       "!**/dist",
+      "!**/bundle",
+      "!**/release",
       "!**/node_modules",
       "!apps/web/public/tree/*.json",
       "!apps/web/public/locales/game-en.json",

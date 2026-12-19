@@ -1,4 +1,5 @@
 export * from "./agent-activity.js";
+export * from "./assets.js";
 export * from "./desktop-update.js";
 export * from "./errors.js";
 export * from "./item-share.js";

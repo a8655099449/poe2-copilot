@@ -56,14 +56,34 @@ async function readAsset(
   }
 }
 
-/**
- * 静态托管 apps/web/dist：非 /api 与 /ws 的请求全部落到这里。
- * 命中真实文件直接返回；无扩展名的未知路径回退 index.html（SPA 路由）。
- */
-export async function serveWebAsset(rootDir: string | null, pathname: string): Promise<Response> {
-  if (rootDir === null) {
-    return notFoundResponse("apps/web/dist 未构建，当前仅提供 /api 与 /ws 服务");
+async function readExternalPackAsset(
+  assetsRootDir: string | null | undefined,
+  relativePath: string,
+): Promise<{ data: Buffer; path: string } | null> {
+  if (!assetsRootDir) return null;
+  if (relativePath.startsWith("/icons/") || relativePath.startsWith("/tree/")) {
+    return readAsset(assetsRootDir, relativePath);
   }
+  if (relativePath.startsWith("/locales/")) {
+    return (
+      (await readAsset(assetsRootDir, `/dict${relativePath}`)) ??
+      (await readAsset(assetsRootDir, relativePath))
+    );
+  }
+  return null;
+}
+
+/**
+ * 静态托管已安装外置资源包（userData/assets）与 apps/web/dist：
+ * - /icons/*、/tree/*、/locales/* 优先命中本地按需下载的外置资源包，支持独立热更；
+ * - 未安装或未命中时回退到内置 webDistDir；
+ * - 无扩展名的未知路径回退 index.html（SPA 路由）。
+ */
+export async function serveWebAsset(
+  rootDir: string | null,
+  pathname: string,
+  assetsRootDir?: string | null,
+): Promise<Response> {
   let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);
@@ -71,6 +91,20 @@ export async function serveWebAsset(rootDir: string | null, pathname: string): P
     return notFoundResponse("请求路径不是合法 URL 编码");
   }
   const relative = decoded === "/" || decoded === "" ? "/index.html" : decoded;
+  const externalAsset = await readExternalPackAsset(assetsRootDir, relative);
+  if (externalAsset !== null) {
+    const ext = extname(externalAsset.path).toLowerCase();
+    return new Response(new Uint8Array(externalAsset.data), {
+      status: 200,
+      headers: {
+        "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
+        "cache-control": "no-cache",
+      },
+    });
+  }
+  if (rootDir === null) {
+    return notFoundResponse("apps/web/dist 未构建，当前仅提供 /api 与 /ws 服务");
+  }
   const asset = await readAsset(rootDir, relative);
   if (asset !== null) {
     const ext = extname(asset.path).toLowerCase();

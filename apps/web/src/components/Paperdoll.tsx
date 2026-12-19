@@ -153,6 +153,11 @@ function SlotButton({
                 sources={[rune.icon]}
                 alt={rune.name}
                 className="h-full w-full rounded-full object-contain"
+                fallback={
+                  <span className="flex h-full w-full items-center justify-center text-[7px] text-gold">
+                    ◆
+                  </span>
+                }
               />
             </span>
           ))}

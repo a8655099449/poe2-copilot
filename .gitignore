@@ -1,5 +1,6 @@
 node_modules/
 dist/
+bundle/
 build/
 coverage/
 .turbo/
@@ -41,3 +42,15 @@ vendor/pob2-slim/
 vendor/luajit-source/
 vendor/pob2-slim.zip
 apps/desktop/release/
+
+# Rust & Tauri 构建产物与外置资源包（严禁提交二进制与打包归档）
+target/
+apps/tauri/src-tauri/gen/
+release-packs/
+*.tar.gz
+
+# 容器与浏览器自动化临时目录
+.aistudio/
+.playwright-cli/
+/public/
+bun.lock

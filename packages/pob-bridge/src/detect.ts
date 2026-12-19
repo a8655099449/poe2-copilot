@@ -9,6 +9,7 @@ export interface DetectOptions {
   env?: NodeJS.ProcessEnv;
   repoRoot?: string;
   packageRoot?: string;
+  assetsDir?: string;
 }
 
 export interface PobRuntimeDetection {
@@ -41,22 +42,36 @@ function luajitBinaryName(): string {
 }
 
 /**
- * 探测 Headless PoB2 运行环境：环境变量优先，其次仓库内 vendor/luajit 与 vendor/pob2。
+ * 探测 Headless PoB2 运行环境：环境变量优先，其次外置已安装资源包 assets/pob2，最后仓库内 vendor/。
  * 仅做只读存在性检查，绝不自动下载或修改用户环境。
  */
 export function detectPobRuntime(options: DetectOptions = {}): PobRuntimeDetection {
   const env = options.env ?? process.env;
   const packageRoot = options.packageRoot ?? PACKAGE_ROOT;
   const repoRoot = options.repoRoot ?? resolve(packageRoot, "..", "..");
+  const assetsDir = options.assetsDir ?? env.POE2_ASSETS_DIR;
+  const packedPobRoot =
+    assetsDir !== undefined && assetsDir.trim().length > 0 ? join(assetsDir, "pob2") : undefined;
 
   const luajit = firstExistingPath([
     env.POE2_LUAJIT_PATH,
+    packedPobRoot ? join(packedPobRoot, "luajit", luajitBinaryName()) : undefined,
+    packedPobRoot ? join(packedPobRoot, luajitBinaryName()) : undefined,
     join(repoRoot, "vendor", "luajit", luajitBinaryName()),
     join(repoRoot, "vendor", luajitBinaryName()),
     ...(process.platform === "win32" ? [] : ["/usr/local/bin/luajit", "/usr/bin/luajit"]),
   ]);
-  const pob = firstExistingPath([env.POE2_POB_DIR, join(repoRoot, "vendor", "pob2")]);
-  const bridge = firstExistingPath([join(packageRoot, "lua", "headless_bridge.lua")]);
+  const pob = firstExistingPath([
+    env.POE2_POB_DIR,
+    packedPobRoot ? join(packedPobRoot, "pob2-slim") : undefined,
+    packedPobRoot ? join(packedPobRoot, "pob2") : undefined,
+    join(repoRoot, "vendor", "pob2"),
+    join(repoRoot, "vendor", "pob2-slim"),
+  ]);
+  const bridge = firstExistingPath([
+    packedPobRoot ? join(packedPobRoot, "headless_bridge.lua") : undefined,
+    join(packageRoot, "lua", "headless_bridge.lua"),
+  ]);
 
   return {
     luajitPath: luajit.found,

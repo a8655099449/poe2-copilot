@@ -10,5 +10,7 @@ export * from "./parsers/wegame/fetch-share.js";
 export * from "./service/agent-activity-service.js";
 export * from "./service/core-service.js";
 export * from "./service/update-service.js";
+export * from "./store/asset-manager.js";
 export * from "./store/build-store.js";
 export * from "./store/daemon-location.js";
+export * from "./store/tar-archive.js";

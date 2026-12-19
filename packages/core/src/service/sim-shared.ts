@@ -108,7 +108,7 @@ export async function callEngine<T>(
   if (engine === null) {
     throw new CoreError(
       "ENGINE_UNAVAILABLE",
-      "Headless PoB2 引擎未就绪：请运行 poe2 system doctor --json 检查 LuaJIT、PoB2 数据目录与桥接脚本",
+      "Headless PoB2 引擎未就绪：可在客户端「设置 → 离线资源包管理」一键下载 PoB2 引擎包（pack-pob2），或运行 poe2 system doctor --json 查看诊断",
     );
   }
   try {

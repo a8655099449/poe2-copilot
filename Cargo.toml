@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/contracts",
+  "crates/pob-bridge",
+  "crates/trade",
+]
+
+[workspace.package]
+version = "0.1.15"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/a8655099449/poe2-copilot"
+
+[workspace.dependencies]
+base64 = "0.22"
+flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "gzip"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "2.0"
+tokio = { version = "1.40", default-features = false, features = [
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
+urlencoding = "2.1"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

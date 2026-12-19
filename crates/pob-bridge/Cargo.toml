@@ -1,0 +1,15 @@
+[package]
+name = "poe2-pob-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Persistent Headless PoB2 (LuaJIT) JSON-RPC process bridge for PoE2 Copilot"
+
+[dependencies]
+poe2-contracts = { path = "../contracts" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }

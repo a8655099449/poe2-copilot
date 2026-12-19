@@ -1,6 +1,7 @@
 import type {
   AgentActivitySnapshot,
   AgentActivityUpdate,
+  AssetPackStatus,
   BuildDeleteOutput,
   BuildSelectOutput,
   BuildSummary,
@@ -19,6 +20,7 @@ export interface DaemonEventPayloads {
   ui_action: UiAction;
   agent_activity_snapshot: AgentActivitySnapshot;
   agent_activity_reported: AgentActivityUpdate;
+  asset_pack_progress: { pack: AssetPackStatus };
   daemon_heartbeat: { uptimeMs: number };
 }
 

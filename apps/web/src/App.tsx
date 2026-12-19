@@ -15,6 +15,7 @@ import {
 } from "@poe2-copilot/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "./api/client.js";
+import { useAssetPacks } from "./api/useAssetPacks.js";
 import { useBuildData } from "./api/useBuildData.js";
 import { useBuildSimulation } from "./api/useBuildSimulation.js";
 import { useDaemon } from "./api/useDaemon.js";
@@ -36,7 +37,7 @@ import { WorkspaceSidebar } from "./components/WorkspaceSidebar.js";
 import { type BuildDraft, jewelGear, type PackTarget, packItem } from "./lib/backpack.js";
 import { characterDisplayName } from "./lib/character-display.js";
 import { useLanguage } from "./lib/i18n.js";
-import { translateClass } from "./lib/poe2-cn-dict.js";
+import { ensureCnModsDictLoaded, translateClass } from "./lib/poe2-cn-dict.js";
 import type { ItemPreview, TreePreview, ViewKey } from "./types.js";
 import { type CharacterAction, CharacterSelectView } from "./views/CharacterSelectView.js";
 import { OverviewView } from "./views/OverviewView.js";
@@ -49,6 +50,15 @@ export function App() {
   const { t, game, language } = useLanguage();
   const daemon = useDaemon();
   const desktopUpdate = useDesktopUpdate(daemon.status?.desktopVersion);
+  const assetPacks = useAssetPacks(daemon.lastEvent, (installed) => {
+    if (installed.packId === "pack-pob2") {
+      void daemon.refresh();
+      setSimulationRevision((value) => value + 1);
+    }
+    if (installed.packId === "pack-dict") {
+      void ensureCnModsDictLoaded();
+    }
+  });
   const [view, setView] = useState<ViewKey>("overview");
   const [showCharacters, setShowCharacters] = useState(true);
   const [characterAction, setCharacterAction] = useState<CharacterAction | null>(null);
@@ -678,6 +688,7 @@ export function App() {
                           treePreview?.buildId === selectedBuild.buildId ? treePreview : null
                         }
                         onSelectJewel={(slot) => openEquipmentPicker({ kind: "jewel", slot })}
+                        assetPacks={assetPacks}
                       />
                     </section>
                   </div>
@@ -689,6 +700,7 @@ export function App() {
 
         <WorkbenchTools
           desktopUpdate={desktopUpdate}
+          assetPacks={assetPacks}
           panel={panel}
           onPanelChange={setPanel}
           status={daemon.status}

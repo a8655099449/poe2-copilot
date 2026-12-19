@@ -7,6 +7,13 @@ export interface TreeAssets {
   sprites: SpriteAtlas;
 }
 
+export class TreeAssetsMissingError extends Error {
+  constructor(status: number) {
+    super(`尚未安装天赋星图资源包（HTTP ${status}）`);
+    this.name = "TreeAssetsMissingError";
+  }
+}
+
 let cache: Promise<TreeAssets | null> | null = null;
 
 async function load(): Promise<TreeAssets | null> {
@@ -14,6 +21,9 @@ async function load(): Promise<TreeAssets | null> {
     fetch("/tree/wegame_tree.json"),
     fetch("/tree/wegame_sprites.json"),
   ]);
+  if (treeResponse.status === 404 || spriteResponse.status === 404) {
+    throw new TreeAssetsMissingError(404);
+  }
   if (!treeResponse.ok) throw new Error(`天赋树数据加载失败：HTTP ${treeResponse.status}`);
   if (!spriteResponse.ok)
     throw new Error(`天赋雪碧图解析数据加载失败：HTTP ${spriteResponse.status}`);
@@ -21,6 +31,11 @@ async function load(): Promise<TreeAssets | null> {
   if (layout === null) return null;
   const sprites = parseSpriteAtlas((await spriteResponse.json()) as unknown);
   return { layout, sprites: sprites ?? {} };
+}
+
+/** 重置天赋树资源单例缓存，供按需安装完 pack-tree 后立即重载星图。 */
+export function resetTreeAssetsCache(): void {
+  cache = null;
 }
 
 /** 全局单例加载 wegame_tree.json + wegame_sprites.json（约 2.5MB，只拉取一次）。 */

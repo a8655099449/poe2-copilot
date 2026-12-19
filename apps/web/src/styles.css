@@ -333,7 +333,7 @@
   .wegame-stage {
     position: relative;
     padding: 86px 42px 48px;
-    background-image: url("/ui/share-top-bg.png"), url("/ui/share-bottom-bg.png");
+    background-image: url("/ui/share-top-bg.webp"), url("/ui/share-bottom-bg.webp");
     background-position:
       center top,
       center bottom;
@@ -350,7 +350,7 @@
     right: 0;
     top: 170px;
     bottom: 150px;
-    background: url("/ui/share-middle-bg.png") repeat-y center top;
+    background: url("/ui/share-middle-bg.webp") repeat-y center top;
     background-size: 100% auto;
     pointer-events: none;
     z-index: 0;
@@ -362,7 +362,7 @@
     right: -14px;
     top: -10px;
     height: 150px;
-    background: url("/ui/share-adorn1.png") no-repeat center top;
+    background: url("/ui/share-adorn1.webp") no-repeat center top;
     background-size: 100% 100%;
     pointer-events: none;
     z-index: 2;
@@ -374,7 +374,7 @@
     right: -14px;
     bottom: -10px;
     height: 110px;
-    background: url("/ui/share-adorn2.png") no-repeat center bottom;
+    background: url("/ui/share-adorn2.webp") no-repeat center bottom;
     background-size: 100% 100%;
     pointer-events: none;
     z-index: 2;
@@ -400,7 +400,7 @@
   .wegame-equip-bg {
     background:
       radial-gradient(circle at 50% 45%, transparent 55%, rgba(6, 7, 10, 0.55) 100%),
-      url("/ui/equip-bg.png") no-repeat center center;
+      url("/ui/equip-bg.webp") no-repeat center center;
     background-size: 100% 100%;
     border: 1px solid rgba(120, 96, 56, 0.55);
     box-shadow:
@@ -409,7 +409,7 @@
   }
 
   .wegame-msg-bg {
-    background: url("/ui/equip-msg-bg.png") no-repeat center center;
+    background: url("/ui/equip-msg-bg.webp") no-repeat center center;
     background-size: 100% 100%;
     padding: 30px 36px;
   }
@@ -417,7 +417,7 @@
   .poe-card-frame {
     border: solid transparent;
     border-width: 17px 17px 19px;
-    border-image: url("/ui/equip-msg-bg.png") 118 94 120 94 fill stretch;
+    border-image: url("/ui/equip-msg-bg.webp") 118 94 120 94 fill stretch;
   }
 
   .poe-card-frame-compact {
@@ -527,7 +527,7 @@
   }
 
   .poe-skill-row {
-    background: url("/ui/skill-row-bg.png") no-repeat center center;
+    background: url("/ui/skill-row-bg.webp") no-repeat center center;
     background-size: 100% 100%;
   }
 

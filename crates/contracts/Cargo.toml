@@ -1,0 +1,13 @@
+[package]
+name = "poe2-contracts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "PoE2 Copilot 1:1 Rust serde contracts compatible with @poe2-copilot/contracts"
+
+[dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

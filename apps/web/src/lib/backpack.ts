@@ -22,8 +22,7 @@ export interface BuildDraft {
 }
 
 export type PackTarget =
-  | { kind: "gear" | "jewel"; slot: string }
-  | { kind: "gem"; group: number; support: boolean };
+  { kind: "gear" | "jewel"; slot: string } | { kind: "gem"; group: number; support: boolean };
 
 export function engineSlot(item: GearSlot): string {
   const slots: Record<string, string> = {

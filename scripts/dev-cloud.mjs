@@ -23,20 +23,6 @@ const env = {
 mkdirSync(env.POE2_DATA_DIR, { recursive: true });
 mkdirSync(env.POE2_POB_USER_DIR, { recursive: true });
 
-const coreBuilt = existsSync(join(root, "packages", "core", "dist", "index.js"));
-const prodWebBuilt = existsSync(join(webDir, "dist", "index.html"));
-const prodDaemonBuilt = existsSync(join(daemonDir, "dist", "index.js"));
-
-if (!coreBuilt || (isProd && (!prodWebBuilt || !prodDaemonBuilt))) {
-  console.log("[poe2-copilot] 检测到构建产物缺失，正在首次编译工作区...");
-  const build = spawnSync(process.execPath, [join(root, "scripts", "build-all.mjs")], {
-    cwd: root,
-    env,
-    stdio: "inherit",
-  });
-  if (build.status !== 0) process.exit(build.status ?? 1);
-}
-
 const children = new Set();
 let stopping = false;
 
@@ -49,8 +35,12 @@ function stopAll(code = 0) {
   process.exitCode = code;
 }
 
-function spawnManaged(name, command, args, cwd, onExit) {
-  const child = spawn(command, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
+function spawnManaged(name, command, args, cwd, customEnv = env, onExit) {
+  const child = spawn(command, args, {
+    cwd,
+    env: customEnv,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
   children.add(child);
   child.once("error", (err) => {
     console.error(`[poe2-copilot] ${name} 启动失败：${err.message}`);
@@ -68,16 +58,61 @@ function spawnManaged(name, command, args, cwd, onExit) {
   return child;
 }
 
-function resolveBin(fromDir, specifier) {
+function resolveBin(fromDir, pkgName, binName = pkgName) {
   const req = createRequire(join(fromDir, "package.json"));
-  return req.resolve(specifier);
+  const pkgJsonPath = req.resolve(`${pkgName}/package.json`);
+  const pkgJson = req(`${pkgName}/package.json`);
+  const binRel = typeof pkgJson.bin === "string" ? pkgJson.bin : pkgJson.bin?.[binName];
+  if (typeof binRel !== "string" || binRel.length === 0) {
+    throw new Error(`Unable to resolve bin "${binName}" from ${pkgJsonPath}`);
+  }
+  return resolve(dirname(pkgJsonPath), binRel);
+}
+
+function runBackendBuildAsync() {
+  return new Promise((resolveBuild, rejectBuild) => {
+    const child = spawn(
+      process.execPath,
+      [join(root, "scripts", "build-all.mjs"), "--backend-only"],
+      {
+        cwd: root,
+        env,
+        stdio: ["ignore", "inherit", "inherit"],
+      },
+    );
+    child.once("error", rejectBuild);
+    child.once("exit", (code) => {
+      if (code === 0) resolveBuild();
+      else rejectBuild(new Error(`后端构建退出码 ${code}`));
+    });
+  });
 }
 
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
 
+const coreBuilt = existsSync(join(root, "packages", "core", "dist", "index.js"));
+const prodWebBuilt = existsSync(join(webDir, "dist", "index.html"));
+const prodDaemonBuilt = existsSync(join(daemonDir, "dist", "index.js"));
+
 if (isProd) {
-  await ensureCloudEngine(root);
+  if (!coreBuilt || !prodWebBuilt || !prodDaemonBuilt) {
+    console.log("[poe2-copilot] 检测到生产构建产物缺失，正在完整编译工作区...");
+    const build = spawnSync(process.execPath, [join(root, "scripts", "build-all.mjs")], {
+      cwd: root,
+      env,
+      stdio: "inherit",
+    });
+    if (build.status !== 0) process.exit(build.status ?? 1);
+  }
+  const cloudRes = await ensureCloudEngine(root);
+  const daemonEnv = {
+    ...env,
+    ...(cloudRes.pobDir && !env.POE2_POB_DIR ? { POE2_POB_DIR: cloudRes.pobDir } : {}),
+    ...(cloudRes.luajitPath && !env.POE2_LUAJIT_PATH
+      ? { POE2_LUAJIT_PATH: cloudRes.luajitPath }
+      : {}),
+  };
   const daemonArgs = [
     join(daemonDir, "dist", "index.js"),
     "--host",
@@ -88,9 +123,10 @@ if (isProd) {
     join(webDir, "dist"),
     ...(isCloud ? ["--cloud-web"] : []),
   ];
-  spawnManaged("Daemon", process.execPath, daemonArgs, root);
+  spawnManaged("Daemon", process.execPath, daemonArgs, root, daemonEnv);
 } else {
-  const viteBin = resolveBin(webDir, "vite/bin/vite.js");
+  // 开发模式优先立即拉起 Vite 监听 3000 端口，确保容器健康检查秒过，再并行就绪后端 Daemon
+  const viteBin = resolveBin(webDir, "vite");
   const viteArgs = [
     viteBin,
     "--host",
@@ -103,20 +139,25 @@ if (isProd) {
 
   let tsxCli = null;
   try {
-    tsxCli = resolveBin(daemonDir, "tsx/cli");
+    tsxCli = resolveBin(daemonDir, "tsx");
   } catch {
     tsxCli = null;
   }
 
   let daemonChild = null;
+  let daemonExtraEnv = {};
+
   const startDaemonProc = () => {
+    if (stopping) return;
     const baseArgs = ["--port", String(daemonPort), ...(isCloud ? ["--cloud-web"] : [])];
+    const mergedEnv = { ...env, ...daemonExtraEnv };
     if (tsxCli !== null) {
       daemonChild = spawnManaged(
         "Daemon",
         process.execPath,
         [tsxCli, "watch", join(daemonDir, "src", "index.ts"), ...baseArgs],
         daemonDir,
+        mergedEnv,
       );
     } else {
       daemonChild = spawnManaged(
@@ -124,23 +165,48 @@ if (isProd) {
         process.execPath,
         [join(daemonDir, "dist", "index.js"), ...baseArgs],
         daemonDir,
+        mergedEnv,
       );
     }
   };
-  startDaemonProc();
 
-  if (process.platform !== "win32") {
-    void ensureCloudEngine(root).then((res) => {
-      if (stopping || !res.changed || daemonChild === null) return;
-      console.log("[poe2-copilot] PoB2 云端引擎已就绪，正在重载 Daemon 以启用模拟计算...");
-      const old = daemonChild;
-      daemonChild = null;
-      children.delete(old);
-      old.removeAllListeners("exit");
-      old.once("exit", () => {
-        if (!stopping) startDaemonProc();
-      });
-      old.kill("SIGTERM");
-    });
-  }
+  void (async () => {
+    try {
+      if (!coreBuilt || !prodDaemonBuilt) {
+        console.log("[poe2-copilot] 检测到后端构建产物缺失，正在后台编译核心包...");
+        await runBackendBuildAsync();
+      }
+      if (stopping) return;
+      startDaemonProc();
+
+      if (process.platform !== "win32") {
+        const res = await ensureCloudEngine(root);
+        if (stopping) return;
+        const nextExtra = {
+          ...(res.pobDir && !env.POE2_POB_DIR ? { POE2_POB_DIR: res.pobDir } : {}),
+          ...(res.luajitPath && !env.POE2_LUAJIT_PATH
+            ? { POE2_LUAJIT_PATH: res.luajitPath }
+            : {}),
+        };
+        const envAdded =
+          nextExtra.POE2_POB_DIR !== daemonExtraEnv.POE2_POB_DIR ||
+          nextExtra.POE2_LUAJIT_PATH !== daemonExtraEnv.POE2_LUAJIT_PATH;
+        daemonExtraEnv = nextExtra;
+        if ((res.changed || envAdded) && daemonChild !== null) {
+          console.log("[poe2-copilot] PoB2 云端引擎已就绪，正在重载 Daemon 以启用模拟计算...");
+          const old = daemonChild;
+          daemonChild = null;
+          children.delete(old);
+          old.removeAllListeners("exit");
+          old.once("exit", () => {
+            if (!stopping) startDaemonProc();
+          });
+          old.kill("SIGTERM");
+        }
+      }
+    } catch (err) {
+      console.error("[poe2-copilot] 后台编译或启动 Daemon 失败：", err);
+      stopAll(1);
+    }
+  })();
 }

@@ -7,6 +7,7 @@ import {
   type UiTranslate,
 } from "./locale.js";
 import { type EnglishGameData, gameText, loadEnglishGameData } from "./localized-game.js";
+import { ensureCnModsDictLoaded, isCnModsDictLoaded, subscribeCnModsDict } from "./poe2-cn-dict.js";
 
 interface LocaleContext {
   language: UiLanguage;
@@ -25,10 +26,20 @@ const Locale = createContext<LocaleContext>({
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState(() => readLanguage(document.cookie));
   const [englishData, setEnglishData] = useState<EnglishGameData | null>(null);
+  const [cnModsVersion, setCnModsVersion] = useState(() => (isCnModsDictLoaded() ? 1 : 0));
+
+  useEffect(() => {
+    return subscribeCnModsDict(() => setCnModsVersion((value) => value + 1));
+  }, []);
+
   useEffect(() => {
     document.documentElement.lang = language;
     // biome-ignore lint/suspicious/noDocumentCookie: This enum-only preference must persist across loopback ports, including browsers without Cookie Store.
     document.cookie = languageCookie(language);
+    if (language === "zh-CN") {
+      void ensureCnModsDictLoaded();
+      return;
+    }
     if (language === "en") {
       let active = true;
       void loadEnglishGameData()
@@ -42,6 +53,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, [language]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: cnModsVersion triggers fresh game.mod closures after async /locales/mods-cn.json finishes loading.
   const context = useMemo<LocaleContext>(
     () => ({
       language,
@@ -49,7 +61,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       t: (message, ...values) => translateUi(language, message, ...values),
       game: gameText(language, englishData),
     }),
-    [language, englishData],
+    [language, englishData, cnModsVersion],
   );
   return <Locale.Provider value={context}>{children}</Locale.Provider>;
 }
