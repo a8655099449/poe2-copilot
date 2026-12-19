@@ -57,6 +57,7 @@ export async function ensureCloudEngine(
     if (!commandExists("git")) {
       console.warn("[cloud-engine] 未检测到 git，跳过自动拉取 PoB2 数据目录。");
     } else {
+      rmSync(pobDir, { recursive: true, force: true });
       mkdirSync(cloudVendorDir, { recursive: true });
       console.log("[cloud-engine] 正在浅克隆 PathOfBuilding-PoE2 到系统临时缓存 ...");
       const ok = await runAsync(
@@ -69,6 +70,7 @@ export async function ensureCloudEngine(
         changed = true;
         console.log("[cloud-engine] PoB2 数据目录就绪。");
       } else {
+        rmSync(pobDir, { recursive: true, force: true });
         console.warn("[cloud-engine] 拉取 PathOfBuilding-PoE2 失败，将保持无引擎模式。");
       }
     }
@@ -82,6 +84,9 @@ export async function ensureCloudEngine(
     if (commandExists("git") && hasCompiler) {
       const srcDir = join(cloudVendorDir, "luajit-source");
       mkdirSync(cloudVendorDir, { recursive: true });
+      if (!existsSync(join(srcDir, "src", "Makefile"))) {
+        rmSync(srcDir, { recursive: true, force: true });
+      }
       const cloned = existsSync(join(srcDir, "src", "Makefile"))
         ? true
         : await runAsync(

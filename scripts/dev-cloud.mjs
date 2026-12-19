@@ -9,8 +9,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const daemonDir = join(root, "apps", "daemon");
 const webDir = join(root, "apps", "web");
 const isProd = process.argv.includes("--prod");
-const isCloud = process.env.PORT !== undefined || process.platform !== "win32";
-const webPort = Number(process.env.PORT ?? (isCloud ? 3000 : 5173));
+const isCloud =
+  process.env.DEFAULT_APP_PORT !== undefined ||
+  process.env.PORT !== undefined ||
+  process.platform !== "win32";
+const rawWebPort =
+  process.env.DEFAULT_APP_PORT ??
+  (process.env.PORT && process.env.PORT !== process.env.NGINX_PORT ? process.env.PORT : undefined);
+const webPort = Number(rawWebPort ?? (isCloud ? 3000 : 5173));
 const daemonPort = Number(process.env.POE2_DAEMON_PORT ?? 18_888);
 
 const env = {
