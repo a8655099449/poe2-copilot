@@ -1,14 +1,23 @@
 use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
 
 use poe2_contracts::{
-    BuildDetail, BuildSaveInput, BuildSourceType, GearSlot, ItemRarity, ModKind, SkillGem,
-    SkillGroup, TreeJewel, WeaponSet,
+    BuildDetail, BuildSaveInput, BuildSourceType, GearSlot, ItemKind, ModKind, ParsedItem,
+    ParsedMod, Realm, SkillGem, SkillGroup, TreeJewel, WeaponSet,
 };
 use quick_xml::events::{BytesCData, BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 
 use crate::errors::{CoreError, CoreResult};
 use crate::parsers::cn_clipboard::{looks_like_cn_clipboard_text, parse_cn_clipboard_text};
+use crate::service::item_text::parsed_item_to_pob_text_with;
+use crate::service::wegame_dict::{
+    load_wegame_dicts_from, pob_gem_exists, resolve_gem, GemContext, ResolvedGem, WegameDicts,
+};
+use crate::service::wegame_pob_xml::{
+    build_gear_item_with, build_jewel_item_with, parse_jewel_socket_index as parse_wegame_socket_idx,
+    parsed_jewel_to_pob_text_with, slot_name_of as wegame_slot_name_of,
+};
 
 use super::parse_pob2::load_jewel_slots;
 
@@ -73,175 +82,35 @@ pub fn apply_build_save_overrides(previous: &BuildDetail, input: &BuildSaveInput
 
 /// 将 WeGame 或前端槽位别名归一为 PoB2 标准槽位名。
 pub fn slot_name_of(gear: &GearSlot) -> String {
-    match gear.slot.as_str() {
-        "Helm" => "Helmet".to_owned(),
-        "BodyArmour" => "Body Armour".to_owned(),
-        "Weapon" => "Weapon 1".to_owned(),
-        "Offhand" => "Weapon 2".to_owned(),
-        "Weapon2" => "Weapon 1 Swap".to_owned(),
-        "Offhand2" => "Weapon 2 Swap".to_owned(),
-        "Ring" => format!("Ring {}", gear.slot_index.unwrap_or(0) + 1),
-        "Ring2" => "Ring 2".to_owned(),
-        "Ring3" => "Ring 3".to_owned(),
-        "Flask" => format!("Flask {}", gear.slot_index.unwrap_or(0) + 1),
-        "Charm" => format!("Charm {}", gear.slot_index.unwrap_or(0) + 1),
-        "IncursionArmLeft" => "Arm 1".to_owned(),
-        "IncursionArmRight" => "Arm 2".to_owned(),
-        "IncursionLegLeft" => "Leg 1".to_owned(),
-        "IncursionLegRight" => "Leg 2".to_owned(),
-        other => other.to_owned(),
-    }
+    wegame_slot_name_of(gear).unwrap_or_else(|| gear.slot.clone())
 }
 
-fn parse_jewel_socket_index(socket_name: &str) -> Option<i64> {
-    let digits: String = socket_name
-        .chars()
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    if digits.is_empty() {
-        None
-    } else {
-        digits.parse::<i64>().ok()
-    }
-}
-
-fn resolve_jewel_socket_id(jewel: &TreeJewel) -> CoreResult<String> {
-    let Some(idx) = parse_jewel_socket_index(&jewel.socket_name) else {
+fn resolve_jewel_socket_id(jewel: &TreeJewel, dicts: Option<&WegameDicts>) -> CoreResult<String> {
+    let Some(idx) = parse_wegame_socket_idx(&jewel.socket_name) else {
         return Err(CoreError::invalid_input("Unrecognized jewel socket"));
     };
     if jewel.socket_name.starts_with("插槽 ") || jewel.socket_name.starts_with("Jewel ") {
         return Ok(idx.to_string());
     }
-    let slots = load_jewel_slots();
-    if idx >= 0 {
-        if let Some(&mapped) = slots.get(idx as usize) {
+    if let Some(d) = dicts {
+        if let Some(&mapped) = d.jewel_slots.get(idx) {
+            return Ok(mapped.to_string());
+        }
+    } else {
+        let slots = load_jewel_slots();
+        if let Some(&mapped) = slots.get(idx) {
             return Ok(mapped.to_string());
         }
     }
     Err(CoreError::invalid_input("Unrecognized jewel socket"))
 }
 
-fn rarity_label(rarity: ItemRarity) -> &'static str {
-    match rarity {
-        ItemRarity::Normal => "NORMAL",
-        ItemRarity::Magic => "MAGIC",
-        ItemRarity::Rare => "RARE",
-        ItemRarity::Unique => "UNIQUE",
-        _ => "RARE",
-    }
-}
-
-fn synthesize_gear_pob_text(gear: &GearSlot, slot: &str, warnings: &mut Vec<String>) -> String {
-    let title = if gear.name.trim().is_empty() {
-        slot
-    } else {
-        gear.name.trim()
-    };
-    let base = gear
-        .base_type
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let mut lines = vec![format!("Rarity: {}", rarity_label(gear.rarity)), title.to_owned()];
-    if let Some(base_name) = base {
-        if !matches!(gear.rarity, ItemRarity::Normal | ItemRarity::Magic) || base_name != title {
-            lines.push(base_name.to_owned());
-        }
-    }
-    if let Some(ilvl) = gear.item_level {
-        lines.push(format!("Item Level: {ilvl}"));
-    }
-
-    let implicits = gear.implicit_mods.clone().unwrap_or_default();
-    let enchants = gear.enchant_mods.clone().unwrap_or_default();
-    let runes = gear.rune_mods.clone().unwrap_or_default();
-    let explicits = if let Some(exp) = &gear.explicit_mods {
-        exp.clone()
-    } else if implicits.is_empty() && enchants.is_empty() && runes.is_empty() {
-        gear.mods.clone().unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-
-    let implicit_total = implicits.len() + enchants.len() + runes.len();
-    lines.push(format!("Implicits: {implicit_total}"));
-    for m in &enchants {
-        lines.push(format!("{{enchant}}{m}"));
-    }
-    for m in &runes {
-        lines.push(format!("{{rune}}{m}"));
-    }
-    for m in &implicits {
-        lines.push(m.clone());
-    }
-    for m in &explicits {
-        lines.push(m.clone());
-    }
-    if gear.corrupted {
-        lines.push("Corrupted".to_owned());
-    }
-    if lines
-        .iter()
-        .any(|line| line.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)))
-    {
-        warnings.push(format!(
-            "槽位「{slot}」包含未翻译为英文的词缀或基底（WeGame 词缀字典将在 Phase 3B 接入）。"
-        ));
-    }
-    lines.join("\n")
-}
-
-fn synthesize_cn_clipboard_pob_text(
-    raw_cn: &str,
-    slot: &str,
-    warnings: &mut Vec<String>,
-) -> CoreResult<String> {
-    let parsed = parse_cn_clipboard_text(raw_cn)?;
-    let mut lines = vec![
-        format!("Rarity: {}", rarity_label(parsed.rarity)),
-        parsed.name.clone(),
-    ];
-    if let Some(bt) = parsed.base_type.as_deref().filter(|s| !s.is_empty()) {
-        lines.push(bt.to_owned());
-    }
-    if let Some(ilvl) = parsed.item_level {
-        lines.push(format!("Item Level: {ilvl}"));
-    }
-    if let Some(q) = parsed.quality.filter(|&q| q > 0) {
-        lines.push(format!("Quality: {q}"));
-    }
-    if !parsed.sockets.is_empty() {
-        lines.push(format!("Sockets: {}", parsed.sockets.join(" ")));
-    }
-    if let Some(lvl) = parsed.requirements.as_ref().and_then(|r| r.level) {
-        lines.push(format!("LevelReq: {lvl}"));
-    }
-    lines.push(format!("Implicits: {}", parsed.implicit_mods.len()));
-    for m in &parsed.implicit_mods {
-        lines.push(m.text.clone());
-    }
-    for m in &parsed.explicit_mods {
-        if m.kind == ModKind::Enchant {
-            lines.push(format!("{{enchant}}{}", m.text));
-        } else {
-            lines.push(m.text.clone());
-        }
-    }
-    if parsed.corrupted {
-        lines.push("Corrupted".to_owned());
-    }
-    warnings.push(format!(
-        "槽位「{slot}」使用国服剪贴板文本直写（WeGame/CN→EN 词缀翻译将在 Phase 3B 接入）。"
-    ));
-    Ok(lines.join("\n"))
-}
-
 fn resolve_gear_text(
     previous: &BuildDetail,
     gear: &mut GearSlot,
     slot: &str,
+    dicts: Option<&WegameDicts>,
+    assets_dir: Option<&Path>,
     warnings: &mut Vec<String>,
 ) -> CoreResult<String> {
     let old = previous
@@ -271,33 +140,99 @@ fn resolve_gear_text(
         if !looks_like_cn_clipboard_text(raw) {
             return Ok(raw.to_owned());
         }
-        return synthesize_cn_clipboard_pob_text(raw, slot, warnings);
+        let parsed = parse_cn_clipboard_text(raw)?;
+        let built = parsed_item_to_pob_text_with(&parsed, slot, dicts, assets_dir);
+        warnings.extend(built.warnings);
+        return Ok(built.text);
     }
 
-    let built = synthesize_gear_pob_text(gear, slot, warnings);
-    if !built.is_empty() {
-        gear.raw_text = Some(built.clone());
+    let Some(d) = dicts else {
+        return Err(CoreError::pob_parse("Missing WeGame dictionary for item conversion"));
+    };
+    let built = build_gear_item_with(d, gear, slot, assets_dir);
+    warnings.extend(built.warnings);
+    if !built.text.is_empty() {
+        gear.raw_text = Some(built.text.clone());
     }
-    Ok(built)
+    Ok(built.text)
 }
 
-fn resolve_jewel_text(jewel: &TreeJewel, warnings: &mut Vec<String>) -> CoreResult<String> {
+fn resolve_jewel_text(
+    jewel: &TreeJewel,
+    dicts: Option<&WegameDicts>,
+    assets_dir: Option<&Path>,
+    warnings: &mut Vec<String>,
+) -> CoreResult<String> {
     if let Some(raw) = jewel.item.as_ref().and_then(|i| i.raw_text.as_deref()) {
         if !looks_like_cn_clipboard_text(raw) {
             return Ok(raw.to_owned());
         }
-        return synthesize_cn_clipboard_pob_text(raw, &jewel.socket_name, warnings);
+        let parsed = parse_cn_clipboard_text(raw)?;
+        let built = parsed_jewel_to_pob_text_with(&parsed, dicts, assets_dir);
+        warnings.extend(built.warnings);
+        return Ok(built.text);
     }
-    if let Some(item) = &jewel.item {
-        return Ok(synthesize_gear_pob_text(item, &jewel.socket_name, warnings));
+    if let Some(item) = jewel.item.as_ref().filter(|i| i.base_type.is_some()) {
+        let explicit_source = item
+            .explicit_mods
+            .as_ref()
+            .or(item.mods.as_ref())
+            .cloned()
+            .unwrap_or_else(|| jewel.mods.clone());
+        let parsed = ParsedItem {
+            realm: Realm::Cn,
+            kind: ItemKind::Equipment,
+            item_class: Some("珠宝".to_owned()),
+            name: item.name.clone(),
+            base_type: item.base_type.clone(),
+            rarity: item.rarity,
+            item_level: item.item_level,
+            quality: None,
+            requirements: None,
+            sockets: Vec::new(),
+            runes: Vec::new(),
+            soul_cores: Vec::new(),
+            corrupted: item.corrupted,
+            implicit_mods: item
+                .implicit_mods
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|text| ParsedMod {
+                    text,
+                    kind: ModKind::Implicit,
+                    value: None,
+                })
+                .collect(),
+            explicit_mods: explicit_source
+                .into_iter()
+                .map(|text| ParsedMod {
+                    text,
+                    kind: ModKind::Explicit,
+                    value: None,
+                })
+                .collect(),
+            flavour_text: item.flavour_text.clone(),
+            waystone: None,
+            gem: None,
+            raw_text: None,
+        };
+        let built = parsed_jewel_to_pob_text_with(&parsed, dicts, assets_dir);
+        warnings.extend(built.warnings);
+        return Ok(built.text);
+    }
+    if let Some(d) = dicts {
+        let built = build_jewel_item_with(d, jewel, assets_dir);
+        warnings.extend(built.warnings);
+        return Ok(built.text);
     }
     let rarity = match jewel.rarity {
-        Some(1) => ItemRarity::Magic,
-        Some(3) => ItemRarity::Unique,
-        _ => ItemRarity::Rare,
+        Some(1) => "MAGIC",
+        Some(3) => "UNIQUE",
+        _ => "RARE",
     };
     let mut lines = vec![
-        format!("Rarity: {}", rarity_label(rarity)),
+        format!("Rarity: {rarity}"),
         jewel.jewel_name.clone(),
         "Ruby".to_owned(),
         "Implicits: 0".to_owned(),
@@ -601,8 +536,22 @@ fn update_skills_dom(
     root: &mut DomElement,
     previous: &BuildDetail,
     detail: &mut BuildDetail,
-    _warnings: &mut Vec<String>,
+    dicts: Option<&WegameDicts>,
+    warnings: &mut Vec<String>,
 ) {
+    let resolve = |gem: &SkillGem| -> Option<ResolvedGem> {
+        let d = dicts?;
+        resolve_gem(
+            d,
+            &gem.name,
+            GemContext {
+                support: gem.support,
+                icon: gem.icon.as_deref(),
+                gem_skill_icon: gem.gem_skill_icon.as_deref(),
+            },
+        )
+    };
+
     let build_idx = root.ensure_child_element("Build");
     let original_main = root
         .child_element_mut(build_idx)
@@ -668,16 +617,21 @@ fn update_skills_dom(
         let old_gem = old.and_then(|o| o.gems.iter().find(|g| !g.support));
 
         let matched_src_idx = if converted {
+            let expected_name = old_gem.map(|og| {
+                resolve(og)
+                    .map(|r| r.name)
+                    .unwrap_or_else(|| og.name.clone())
+            });
             source_groups.iter().enumerate().find_map(|(s_idx, entry)| {
                 if used_source_indices.contains(&s_idx) {
                     return None;
                 }
-                let og = old_gem?;
-                let label_matches =
-                    entry.attr("label").unwrap_or("") == old.and_then(|o| o.label.as_deref()).unwrap_or("");
+                let exp = expected_name.as_deref()?;
+                let label_matches = entry.attr("label").unwrap_or("")
+                    == old.and_then(|o| o.label.as_deref()).unwrap_or("");
                 let gem_matches = gem_nodes_in_skill(entry)
                     .iter()
-                    .any(|g| g.attr("nameSpec") == Some(og.name.as_str()));
+                    .any(|g| g.attr("nameSpec") == Some(exp));
                 (label_matches && gem_matches).then_some(s_idx)
             })
         } else {
@@ -718,11 +672,23 @@ fn update_skills_dom(
             .gems
             .iter()
             .map(|gem| {
+                let resolved = resolve(gem);
+                let name_spec = resolved
+                    .as_ref()
+                    .map_or(gem.name.as_str(), |r| r.name.as_str());
+                if resolved.is_none()
+                    && gem.gem_id.is_none()
+                    && !dicts.is_some_and(|d| pob_gem_exists(d, &gem.name))
+                {
+                    warnings.push(format!("技能宝石「{}」未匹配到 PoB2 宝石。", gem.name));
+                }
+
                 if let Some((sg_idx, saved)) =
                     saved_gems.iter().enumerate().find(|(sg_idx, node)| {
                         let node_name = node.attr("nameSpec").or_else(|| node.attr("name"));
                         !used_saved_gems.contains(sg_idx)
-                            && node_name == Some(gem.name.as_str())
+                            && (node_name == Some(name_spec)
+                                || node_name == Some(gem.name.as_str()))
                             && previous_gems.iter().any(|before| before == gem)
                     })
                 {
@@ -734,10 +700,12 @@ fn update_skills_dom(
                 if let Some(ref gem_id) = gem.gem_id {
                     gem_el.set_attr("gemId", gem_id.clone());
                 }
-                gem_el.set_attr("nameSpec", gem.name.clone());
+                gem_el.set_attr("nameSpec", name_spec.to_owned());
                 gem_el.set_attr(
                     "level",
-                    gem.level.unwrap_or(if gem.support { 1 } else { 20 }).to_string(),
+                    gem.level
+                        .unwrap_or(if gem.support { 1 } else { 20 })
+                        .to_string(),
                 );
                 gem_el.set_attr("quality", gem.quality.unwrap_or(0).to_string());
                 gem_el.set_attr("enabled", gem.enabled.to_string());
@@ -762,17 +730,20 @@ fn update_skills_dom(
         let active: Vec<&SkillGem> = group
             .gems
             .iter()
-            .filter(|g| g.enabled && !g.support)
+            .filter(|g| g.enabled && resolve(g).map_or(!g.support, |r| r.produces_active_skill))
             .collect();
+        let matches_skill = |gem: &SkillGem, target: &str| -> bool {
+            gem.name == target || resolve(gem).is_some_and(|r| r.name == target)
+        };
         let desired_idx = detail
             .main_skill
             .as_deref()
-            .and_then(|ms| active.iter().position(|g| g.name == ms));
+            .and_then(|ms| active.iter().position(|g| matches_skill(g, ms)));
         let named_idx = desired_idx.or_else(|| {
             group
                 .main_skill
                 .as_deref()
-                .and_then(|ms| active.iter().position(|g| g.name == ms))
+                .and_then(|ms| active.iter().position(|g| matches_skill(g, ms)))
         });
         let main_active_1based = named_idx.map_or(1, |i| i + 1).max(1).to_string();
 
@@ -839,10 +810,11 @@ fn update_skills_dom(
     if let Some(chosen_idx) = chosen_opt {
         if let Some(chosen_group) = detail.skills.get(chosen_idx) {
             let keeps_embedded_main = detail.main_skill.as_deref().is_some_and(|ms| {
-                chosen_group
-                    .gems
-                    .iter()
-                    .any(|g| g.enabled && g.name == ms)
+                chosen_group.gems.iter().any(|g| {
+                    g.enabled
+                        && resolve(g).map_or(!g.support, |r| r.produces_active_skill)
+                        && (g.name == ms || resolve(g).is_some_and(|r| r.name == ms))
+                })
             });
             if !keeps_embedded_main {
                 detail.main_skill = chosen_group.main_skill.clone();
@@ -867,6 +839,17 @@ pub fn update_build_xml(
     input: &BuildXmlPatch,
     warnings: &mut Vec<String>,
 ) -> CoreResult<String> {
+    update_build_xml_with(xml, previous, detail, input, warnings, None)
+}
+
+pub fn update_build_xml_with(
+    xml: &str,
+    previous: &BuildDetail,
+    detail: &mut BuildDetail,
+    input: &BuildXmlPatch,
+    warnings: &mut Vec<String>,
+    assets_dir: Option<&Path>,
+) -> CoreResult<String> {
     let gear_changed = input.gear.is_some() && previous.gear != detail.gear;
     let prev_hashes = previous.tree.hashes.as_deref().unwrap_or(&[]);
     let tree_changed = input
@@ -886,6 +869,9 @@ pub fn update_build_xml(
         return Ok(xml.to_owned());
     }
 
+    let dicts = load_wegame_dicts_from(assets_dir).ok();
+    let dicts_ref = dicts.as_deref();
+
     let mut doc = parse_dom(xml)?;
     let Some(root_pos) = doc.iter().position(|node| {
         matches!(
@@ -903,7 +889,7 @@ pub fn update_build_xml(
         root.self_closing = false;
 
         if skills_changed {
-            update_skills_dom(root, previous, detail, warnings);
+            update_skills_dom(root, previous, detail, dicts_ref, warnings);
         }
 
         let items_idx = root.ensure_child_element("Items");
@@ -995,7 +981,7 @@ pub fn update_build_xml(
                 if old_by_slot.get(&slot).copied() == Some(&*g) {
                     continue;
                 }
-                let text = resolve_gear_text(previous, g, &slot, warnings)?;
+                let text = resolve_gear_text(previous, g, &slot, dicts_ref, assets_dir, warnings)?;
                 let new_id = alloc_item(text)?;
                 updated_slots.push((slot, new_id));
             }
@@ -1055,17 +1041,17 @@ pub fn update_build_xml(
         if jewels_changed {
             let mut old_jewels: BTreeMap<String, &TreeJewel> = BTreeMap::new();
             for j in previous.tree.jewels.as_deref().unwrap_or(&[]) {
-                old_jewels.insert(resolve_jewel_socket_id(j)?, j);
+                old_jewels.insert(resolve_jewel_socket_id(j, dicts_ref)?, j);
             }
             let mut curr_jewel_map: BTreeMap<String, &TreeJewel> = BTreeMap::new();
             for j in detail.tree.jewels.as_deref().unwrap_or(&[]) {
-                curr_jewel_map.insert(resolve_jewel_socket_id(j)?, j);
+                curr_jewel_map.insert(resolve_jewel_socket_id(j, dicts_ref)?, j);
             }
             for (sock_id, jewel) in &curr_jewel_map {
                 if old_jewels.get(sock_id) == Some(jewel) {
                     continue;
                 }
-                let text = resolve_jewel_text(jewel, warnings)?;
+                let text = resolve_jewel_text(jewel, dicts_ref, assets_dir, warnings)?;
                 let item_id = alloc_item(text)?;
                 jewel_updates.push((sock_id.clone(), item_id));
             }
@@ -1077,7 +1063,6 @@ pub fn update_build_xml(
         }
 
         if !newly_added_items.is_empty() {
-            // 保持与 TS `itemChildren.unshift(...)` 一致的插入顺序（后分配的在前）
             newly_added_items.reverse();
             let items_el = root.child_element_mut(items_idx);
             let mut combined = newly_added_items;

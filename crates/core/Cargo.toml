@@ -10,6 +10,7 @@ description = "Deterministic PoE2 CN core engine: local stores, asset manager, c
 base64 = { workspace = true }
 flate2 = { workspace = true }
 poe2-contracts = { path = "../contracts" }
+poe2-pob-bridge = { path = "../pob-bridge" }
 poe2-trade = { path = "../trade" }
 quick-xml = { workspace = true }
 regex = { workspace = true }

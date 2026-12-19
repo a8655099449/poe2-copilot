@@ -53,6 +53,10 @@ impl CoreError {
         Self::new(ErrorCode::UnsupportedOperation, message)
     }
 
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::unsupported_operation(message)
+    }
+
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::InternalError, message)
     }

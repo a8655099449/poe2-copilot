@@ -47,3 +47,27 @@ jobs:
 
       - name: Vitest 单元测试与黄金样本回归
         run: pnpm test
+
+  rust-verify:
+    name: Rust Clippy & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 安装 Rust 稳定工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: 缓存 Cargo 依赖与编译产物
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cargo Clippy 零告警检查
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Cargo 单元测试与黄金样本对拍
+        run: cargo test --workspace
+

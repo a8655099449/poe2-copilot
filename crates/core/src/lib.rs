@@ -1,8 +1,14 @@
+pub mod clipboard;
 pub mod errors;
 pub mod parsers;
+pub mod service;
 pub mod store;
 pub mod util;
 
+pub use clipboard::{
+    create_default_clipboard_provider, ClipboardFuture, ClipboardProvider, StaticClipboardProvider,
+    WindowsClipboardProvider,
+};
 pub use errors::{build_tool_error, failure_result, CoreError, CoreResult};
 pub use parsers::cn_clipboard::{
     compute_danger_score, looks_like_cn_clipboard_text, match_danger_tags, parse_cn_clipboard_text,
@@ -11,7 +17,7 @@ pub use parsers::pob2::{
     apply_build_save_overrides, decode_pob_code, encode_character_share, encode_pob_code,
     has_ring_reflection_mod, parse_character_bundle, parse_pob_item_text, parse_pob_xml,
     refresh_pob_gear_display, restore_kalandra_ring_mods, slot_name_of, unpack_character_share,
-    update_build_xml, BuildXmlPatch, ParsedPobBuild,
+    update_build_xml, update_build_xml_with, BuildXmlPatch, ParsedPobBuild,
 };
 pub use parsers::poe_ninja::{
     extract_poe_ninja_character_json, extract_poe_ninja_page_state, fetch_poe_ninja_character,
@@ -22,14 +28,27 @@ pub use parsers::poe_ninja::{
     NinjaDictionary, NinjaRow, NinjaSearch, NinjaService, PoeNinjaCharacterTarget,
     PoeNinjaExtractResult, PoeNinjaFetchResult, PoeNinjaPageState,
 };
+pub use parsers::wegame::{
+    alias_candidates, clean_flavour_text, clean_mod_text, extract_share_code,
+    fetch_wegame_share_snapshot, parse_gear, parse_gear_list, parse_gear_record,
+    parse_official_panel, parse_skills, parse_tree, parse_wegame_snapshot, pick_main_skill,
+    resolve_skill_cn_name, strip_rich_text, FetchWeGameShareOptions, ParsedSkillsResult,
+    ParsedWeGameBuild, SharePostFn, SharePostFuture, WeGameShareSnapshot, WEGAME_PROFILE_API,
+    WEGAME_SNAPSHOT_SCHEMA,
+};
+pub use service::*;
 pub use store::{
-    create_tar_gz_buffer, default_data_dir, extract_tar_gz_buffer, sanitize_archive_entry_path,
-    sha256_hex, AssetFetchFuture, AssetFetchResponse, AssetFetcher, AssetManager,
+    clear_daemon_location, create_tar_gz_buffer, daemon_location_path, default_data_dir,
+    extract_tar_gz_buffer, read_daemon_location, sanitize_archive_entry_path, sha256_hex,
+    write_daemon_location, AssetFetchFuture, AssetFetchResponse, AssetFetcher, AssetManager,
     AssetManagerOptions, BuildFiles, BuildSnapshot, BuildStore, BundledPacksProbe,
     DeletedBuildRecord, ExtractedTarStats, ImportArchiveOptions, ProgressCallback,
     ReqwestAssetFetcher, SaveBuildDetailInput, SaveBuildInput, StoredIndex, TarFileEntry,
     TradeAuthStore,
 };
+
+#[cfg(test)]
+mod tests_phase3b;
 
 #[cfg(test)]
 mod tests {

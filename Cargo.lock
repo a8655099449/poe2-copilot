@@ -729,6 +729,7 @@ dependencies = [
  "base64 0.22.1",
  "flate2",
  "poe2-contracts",
+ "poe2-pob-bridge",
  "poe2-trade",
  "quick-xml",
  "regex",
