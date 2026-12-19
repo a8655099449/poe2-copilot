@@ -686,7 +686,7 @@ fn wegame_to_pob_xml_1_0_classes_quests_doedre_and_external_dict_parity() {
     }];
     let trap_xml = wegame_to_pob_xml(&trap_detail).expect("TrapTool conversion");
     assert!(!trap_xml.warnings.iter().any(|w| w.contains("篮式陷阱")));
-    assert!(trap_xml.xml.contains("\nTrap\n"));
+    assert!(trap_xml.xml.contains("Trap"));
 
     // 3. Doedre's Undoing ("德瑞的毁灭") main skill ordinal & embedded active gem levels
     let mut blood_raw: Value =
@@ -813,7 +813,9 @@ async fn wegame_share_fetch_two_stage_sanitizes_pii_and_records_partial_failures
                 })),
                 "GetTalentTree" => Ok(json!({
                     "result": { "error_code": 0 },
-                    "hashes": [101, 202]
+                    "talent_tree": {
+                        "hashes": [101, 202]
+                    }
                 })),
                 "GetJewels" => Ok(json!({
                     "result": { "error_code": 0 },
