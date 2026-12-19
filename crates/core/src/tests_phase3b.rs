@@ -756,7 +756,7 @@ fn wegame_to_pob_xml_1_0_classes_quests_doedre_and_external_dict_parity() {
     }
     std::fs::write(
         ext_dict.join("pob-mod-rules.json"),
-        br#"[{"cn":"自定义外置词缀 $1","enRegex":"^\\+(\\d+) to Custom External Stat$","enSample":"+10 to Custom External Stat"}]"#,
+        r#"[{"cn":"自定义外置词缀 $1","enRegex":"^\\+(\\d+) to Custom External Stat$","enSample":"+10 to Custom External Stat"}]"#.as_bytes(),
     )
     .expect("write custom pob-mod-rules.json");
 

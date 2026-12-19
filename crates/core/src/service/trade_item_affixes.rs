@@ -36,7 +36,7 @@ impl AffixGroup {
         }
     }
 
-    fn lines_from<'a>(self, affixes: &'a TradeItemAffixes) -> &'a [String] {
+    fn lines_from(self, affixes: &TradeItemAffixes) -> &[String] {
         match self {
             AffixGroup::Explicit => affixes.explicit_mods.as_deref().unwrap_or(&[]),
             AffixGroup::Implicit => affixes.implicit_mods.as_deref().unwrap_or(&[]),

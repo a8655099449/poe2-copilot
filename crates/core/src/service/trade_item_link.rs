@@ -52,7 +52,7 @@ pub fn build_trade_item_link_with(
             .filter(|s| !s.is_empty())
             .or_else(|| {
                 (input.rarity == ItemRarity::Normal)
-                    .then(|| input.name.as_deref())
+                    .then_some(input.name.as_deref())
                     .flatten()
                     .filter(|s| !s.is_empty())
             })
