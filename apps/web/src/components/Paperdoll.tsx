@@ -47,7 +47,7 @@ type Box = readonly [x: number, y: number, width: number, height: number];
 const IMAGE_WIDTH = 1548;
 const IMAGE_HEIGHT = 1200;
 
-// Coordinates of the inner frames in public/ui/equip-bg.png.
+// Coordinates of the inner frames in public/ui/equip-bg.webp.
 const SLOT_FRAMES: Record<DollCell, Box> = {
   weapon: [199, 108, 232, 469],
   offhand: [1136, 108, 232, 469],
