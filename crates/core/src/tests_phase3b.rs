@@ -70,6 +70,7 @@ impl Drop for TempDir {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 enum RecordedEngineCall {
     CalcStats(CalcStatsRequest),
     DiffItem(DiffItemRequest),
@@ -864,12 +865,14 @@ async fn core_service_build_lifecycle_clipboard_share_update_activity_and_doctor
         "clipboard/04_waystone_t15.txt",
     ))));
 
-    let mut opts = CoreServiceOptions::default();
-    opts.data_dir = Some(tmp.path.clone());
-    opts.clipboard = Some(clip.clone());
-    opts.now = Some(Arc::new(|| 1_700_000_000_000));
-    opts.pob_engine = Some(None);
-    opts.trade_client = Some(None);
+    let opts = CoreServiceOptions {
+        data_dir: Some(tmp.path.clone()),
+        clipboard: Some(clip.clone()),
+        now: Some(Arc::new(|| 1_700_000_000_000)),
+        pob_engine: Some(None),
+        trade_client: Some(None),
+        ..Default::default()
+    };
     let service = create_poe2_core_service(opts).expect("create core service");
 
     // 1. system_status & system_doctor without engine -> honest ENGINE_UNAVAILABLE on sim_*
@@ -1343,12 +1346,14 @@ async fn core_service_sim_and_trade_orchestration_with_mock_engine_and_trade_ser
         limiter: None,
     }));
 
-    let mut opts = CoreServiceOptions::default();
-    opts.data_dir = Some(tmp.path.clone());
-    opts.clipboard = Some(Arc::new(StaticClipboardProvider::new(None)));
-    opts.now = Some(Arc::new(|| 1_700_000_000_000));
-    opts.pob_engine = Some(Some(mock_engine.clone() as Arc<dyn PobEngine>));
-    opts.trade_client = Some(Some(trade_client));
+    let opts = CoreServiceOptions {
+        data_dir: Some(tmp.path.clone()),
+        clipboard: Some(Arc::new(StaticClipboardProvider::new(None))),
+        now: Some(Arc::new(|| 1_700_000_000_000)),
+        pob_engine: Some(Some(mock_engine.clone() as Arc<dyn PobEngine>)),
+        trade_client: Some(Some(trade_client)),
+        ..Default::default()
+    };
     let service = create_poe2_core_service(opts).expect("create service with engine");
 
     // Import WeGame Martial Artist 79
