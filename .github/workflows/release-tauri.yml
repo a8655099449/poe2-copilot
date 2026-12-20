@@ -178,7 +178,7 @@ jobs:
             body = $notes
             draft = $false
             prerelease = $false
-            release_url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases"
+            release_url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/tag/v$($env:VERSION)"
             download_url = "https://poe2-assets.kkjss.top/$canonicalName"
             assets = @(
               @{
@@ -205,10 +205,11 @@ jobs:
             Write-Warning "未配置 ASSETS_SSH_HOST / ASSETS_SSH_KEY Secrets，跳过自动推送自建服务器。"
             exit 0
           }
-          $user = if ([string]::IsNullOrWhiteSpace($env:ASSETS_SSH_USER)) { "ubuntu" } else { $env:ASSETS_SSH_USER }
-          $remoteDir = if ([string]::IsNullOrWhiteSpace($env:ASSETS_REMOTE_DIR)) { "/opt/poe2-packs" } else { $env:ASSETS_REMOTE_DIR }
+          $user = if ([string]::IsNullOrWhiteSpace($env:ASSETS_SSH_USER)) { "poe2upload" } else { $env:ASSETS_SSH_USER }
+          $remoteDir = if ([string]::IsNullOrWhiteSpace($env:ASSETS_REMOTE_DIR)) { "/poe2-packs" } else { $env:ASSETS_REMOTE_DIR }
           $keyPath = Join-Path $env:RUNNER_TEMP "poe2_assets_key"
-          Set-Content -Path $keyPath -Value $env:ASSETS_SSH_KEY -NoNewline -Encoding ASCII
+          $normalizedKey = ($env:ASSETS_SSH_KEY -replace "`r`n", "`n").TrimEnd() + "`n"
+          [System.IO.File]::WriteAllText($keyPath, $normalizedKey, [System.Text.UTF8Encoding]::new($false))
           icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):R" | Out-Null
           try {
             $toUpload = @()
