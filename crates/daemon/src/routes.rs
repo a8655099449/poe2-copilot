@@ -11,10 +11,11 @@ use axum::response::Response;
 use axum::routing::{any, delete, get, post};
 use axum::Router;
 use poe2_contracts::{
-    ok_result, AgentActivityHttpInput, AgentActivityReceipt, AssetCancelInput, AssetInstallInput,
-    BuildDeleteOutput, BuildInspectInput, BuildInspectSection, BuildSelectOutput, BuildSummary,
-    McpClientSession, McpCommand, McpSessionInput, McpSessionOutput, ParsedItem, ToolMetaInput,
-    ToolMetaSource, ToolResult, UiAction, UiActionOutput, AGENT_ACTIVITY_PATH, MCP_HTTP_PATH,
+    err_result, ok_result, AgentActivityHttpInput, AgentActivityReceipt, AssetCancelInput,
+    AssetInstallInput, BuildDeleteOutput, BuildInspectInput, BuildInspectSection,
+    BuildSelectOutput, BuildSummary, ErrorCode, McpClientSession, McpCommand, McpSessionInput,
+    McpSessionOutput, ParsedItem, ToolError, ToolMetaInput, ToolMetaSource, ToolResult, UiAction,
+    UiActionOutput, AGENT_ACTIVITY_PATH, MCP_HTTP_PATH,
 };
 use poe2_core::{AgentActivityService, ImportArchiveOptions, Poe2CoreService, UpdateService};
 use poe2_mcp::validation::{
