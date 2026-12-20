@@ -169,7 +169,10 @@ pub async fn serve_web_asset(
         Err(_) => return not_found_response("请求路径不是合法 URL 编码"),
     };
     let decoded = decoded_cow.as_ref();
-    if decoded.contains('\0') || decoded.contains('\\') {
+    if decoded.contains('\0')
+        || decoded.contains('\\')
+        || decoded.split('/').any(|seg| seg == "..")
+    {
         return not_found_response(format!("静态资源不存在：{decoded}"));
     }
 

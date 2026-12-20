@@ -284,11 +284,27 @@ mod tests {
             Some("测试血法")
         );
 
-        // 3. clipboard parse + item share + trade item-link
-        let clip_res: ToolResult<ClipboardParseTextOutput> = client
+        // 3. clipboard parse (CN client text + PoB2 item text) + item share + trade item-link
+        let cn_clip_res: ToolResult<ClipboardParseTextOutput> = client
             .post(format!("{base}/api/v1/clipboard/parse"))
             .json(&json!({
                 "rawText": "稀 有 度: 稀有\n烈焰指环\n红玉戒指\n--------\n物品等级: 80\n--------\n+25% 火焰抗性\n--------\n+60 最大生命"
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(cn_clip_res.ok);
+        let cn_clip_data = cn_clip_res.data.unwrap();
+        assert!(cn_clip_data.gear.is_none());
+        assert_eq!(cn_clip_data.item.base_type.as_deref(), Some("红玉戒指"));
+
+        let clip_res: ToolResult<ClipboardParseTextOutput> = client
+            .post(format!("{base}/api/v1/clipboard/parse"))
+            .json(&json!({
+                "rawText": "Rarity: RARE\n烈焰指环\n红玉戒指\nItem Level: 80\nImplicits: 1\n+25% 火焰抗性\n+60 最大生命"
             }))
             .send()
             .await

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
-    "build:slim": "tsc -p tsconfig.json && VITE_SLIM_PACKS=1 vite build",
+    "build:slim": "tsc -p tsconfig.json && node scripts/build-slim.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
