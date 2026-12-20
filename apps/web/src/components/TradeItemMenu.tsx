@@ -129,7 +129,12 @@ function TradeMenuActions({
             t("国服集市 · {0}", t(league)),
             ...(trade?.hints ?? []).map((hint) => t(hint)),
           ].join("\n")}
-          onClick={onClose}
+          onClick={(event) => {
+            event.preventDefault();
+            window.open(tradeUrl, "_blank", "noopener,noreferrer");
+            // 延迟关闭菜单，避免同步卸载 <a> 导致 WebView2 丢弃外部链接导航事件。
+            window.setTimeout(onClose, 80);
+          }}
         >
           {t("打开市场搜索")}
         </a>

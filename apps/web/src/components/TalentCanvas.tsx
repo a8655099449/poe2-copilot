@@ -22,6 +22,14 @@ import {
 import type { SpriteAtlas } from "../lib/tree-sprites.js";
 import { useTreeImages } from "../lib/use-tree-data.js";
 
+export interface CanvasJewelInfo {
+  title: string;
+  subtitle: string | null;
+  rarity: string;
+  socketName: string;
+  mods: readonly string[];
+}
+
 interface TalentCanvasProps {
   layout: TreeLayout | null;
   sprites: SpriteAtlas | null;
@@ -37,6 +45,7 @@ interface TalentCanvasProps {
   initialFocusHashes: readonly number[] | null;
   jewelIds: ReadonlySet<number>;
   jewelRadii: ReadonlyMap<number, { inner: number; outer: number } | null>;
+  jewelsBySocketId?: ReadonlyMap<number, CanvasJewelInfo>;
   highlightedJewel: number | null;
   focusJewel: { id: number; revision: number } | null;
   previewPath: (id: number) => readonly number[] | null;
@@ -53,6 +62,7 @@ interface Tooltip {
   subtitle: string | null;
   lines: string[];
   flavour: string | null;
+  titleClass?: string;
 }
 
 const ICON_SHEET_KEYS = [
@@ -81,6 +91,7 @@ export function TalentCanvas({
   initialFocusHashes,
   jewelIds,
   jewelRadii,
+  jewelsBySocketId,
   highlightedJewel,
   focusJewel,
   previewPath,
@@ -265,6 +276,37 @@ export function TalentCanvas({
       ctx.lineWidth = focused ? 3 : 2;
       ctx.strokeStyle = focused ? "#fff0b0" : "#55dcd2";
       ctx.stroke();
+
+      const jewelInfo = jewelsBySocketId?.get(id);
+      if (jewelInfo) {
+        const label = Array.from(jewelInfo.title).slice(0, 10).join("");
+        const socketRadius =
+          Math.max(8, 55 * transform.base * view.scale) + (focused && pulseRef.current ? 5 : 0);
+        ctx.font = focused ? "600 11px sans-serif" : "600 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const tw = ctx.measureText(label).width;
+        const pw = tw + 10;
+        const ph = 16;
+        const lx = pos.x - pw / 2;
+        const ly = pos.y + socketRadius + 4;
+        ctx.fillStyle = "rgba(8, 10, 15, 0.88)";
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, pw, ph, 4);
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = focused ? "#ffe2a0" : "rgba(85, 220, 210, 0.65)";
+        ctx.stroke();
+        ctx.fillStyle =
+          jewelInfo.rarity === "unique"
+            ? "#ff9b52"
+            : jewelInfo.rarity === "rare"
+              ? "#ffe678"
+              : jewelInfo.rarity === "magic"
+                ? "#93b4ff"
+                : "#e6edf3";
+        ctx.fillText(label, pos.x, ly + ph / 2 + 0.5);
+      }
     }
     ctx.restore();
   }, [
@@ -277,6 +319,7 @@ export function TalentCanvas({
     sprites,
     jewelIds,
     jewelRadii,
+    jewelsBySocketId,
     highlightedJewel,
     previewPath,
     allocationError,
@@ -452,6 +495,33 @@ export function TalentCanvas({
       buildOverride?.name || treeOverride?.name
         ? game.mod(stripKeywordMarkup(name ?? ""))
         : (english?.[0] ?? (name ? stripKeywordMarkup(name) : ""));
+    const inlaidJewel = jewelsBySocketId?.get(node.skill);
+    if (inlaidJewel) {
+      const rarityClass =
+        inlaidJewel.rarity === "unique"
+          ? "text-unique"
+          : inlaidJewel.rarity === "rare"
+            ? "text-rare"
+            : inlaidJewel.rarity === "magic"
+              ? "text-magic"
+              : "text-slate-200";
+      setTooltip({
+        id: node.skill,
+        x: Math.max(4, Math.min(clientX - rect.left + 16, rect.width - 270)),
+        y: Math.max(4, Math.min(clientY - rect.top + 14, rect.height - 230)),
+        title: inlaidJewel.title,
+        subtitle: [t("已镶嵌珠宝"), game.socket(inlaidJewel.socketName), inlaidJewel.subtitle]
+          .filter(Boolean)
+          .join(" · "),
+        lines: inlaidJewel.mods
+          .map((line) => game.mod(stripKeywordMarkup(line)))
+          .filter((line) => line.length > 0)
+          .slice(0, 8),
+        flavour: null,
+        titleClass: rarityClass,
+      });
+      return;
+    }
     setTooltip({
       id: node.skill,
       x: Math.max(4, Math.min(clientX - rect.left + 16, rect.width - 270)),
@@ -639,7 +709,11 @@ export function TalentCanvas({
           style={{ left: tooltip.x, top: tooltip.y }}
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="text-[11px] font-semibold leading-snug text-gold">{tooltip.title}</div>
+            <div
+              className={`text-[11px] font-semibold leading-snug ${tooltip.titleClass ?? "text-gold"}`}
+            >
+              {tooltip.title}
+            </div>
             {weaponSet1.has(tooltip.id) && (
               <span className="shrink-0 rounded border border-[#E05245]/55 bg-[#E05245]/15 px-1 py-px text-[9px] text-[#fca5a5]">
                 {t("武器组 I")}

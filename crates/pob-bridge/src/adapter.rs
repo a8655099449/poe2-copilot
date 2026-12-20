@@ -170,7 +170,26 @@ impl EngineInner {
             return Ok(());
         }
 
+        let strip_verbatim = |path: PathBuf| -> PathBuf {
+            #[cfg(windows)]
+            {
+                let raw = path.to_string_lossy();
+                if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+                    return PathBuf::from(format!(r"\\{rest}"));
+                }
+                if let Some(rest) = raw.strip_prefix(r"\\?\") {
+                    return PathBuf::from(rest);
+                }
+            }
+            path
+        };
+
         let mut cmd = Command::new(&options.command);
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
         cmd.arg(&options.bridge_script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -178,14 +197,14 @@ impl EngineInner {
             .kill_on_drop(true);
 
         if let Some(cwd) = &options.cwd {
-            cmd.current_dir(cwd);
+            cmd.current_dir(strip_verbatim(cwd.clone()));
         }
         for (key, value) in &options.env {
             cmd.env(key, value);
         }
         if let Some(pob_dir) = &options.pob_dir {
             let resolved = std::fs::canonicalize(pob_dir).unwrap_or_else(|_| pob_dir.clone());
-            cmd.env("POE2_POB_DIR", resolved);
+            cmd.env("POE2_POB_DIR", strip_verbatim(resolved));
         }
         // 严禁把个人会话凭证暴露给 LuaJIT 子进程
         cmd.env_remove("POE2_CN_POESESSID")

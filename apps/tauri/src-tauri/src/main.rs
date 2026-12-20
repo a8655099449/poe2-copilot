@@ -421,9 +421,12 @@ fn main() {
                 })
                 .on_new_window(move |target, _features| {
                     if is_allowed_external_url(&target) {
-                        let _ = handle_for_popup
+                        if let Err(err) = handle_for_popup
                             .opener()
-                            .open_url(target.as_str(), None::<&str>);
+                            .open_url(target.as_str(), None::<&str>)
+                        {
+                            eprintln!("打开外部链接失败：{err}");
+                        }
                     }
                     NewWindowResponse::Deny
                 })

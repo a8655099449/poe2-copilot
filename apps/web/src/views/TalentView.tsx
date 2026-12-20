@@ -5,7 +5,7 @@ import type { BuildSimulation } from "../api/useBuildSimulation.js";
 import { GameIcon } from "../components/GameIcon.js";
 import { ItemPopover, useItemPreview } from "../components/ItemPopover.js";
 import { QuestPointsDialog, QuestRewardsSection } from "../components/QuestRewardsPanel.js";
-import { TalentCanvas } from "../components/TalentCanvas.js";
+import { type CanvasJewelInfo, TalentCanvas } from "../components/TalentCanvas.js";
 import { useTradeItemMenu } from "../components/TradeItemMenu.js";
 import { useLanguage } from "../lib/i18n.js";
 import { estimateModTier } from "../lib/mod-tier.js";
@@ -704,6 +704,23 @@ function TalentSandbox({
       ),
     [assets, jewels],
   );
+  const jewelsBySocketId = useMemo(() => {
+    const result = new Map<number, CanvasJewelInfo>();
+    if (!assets) return result;
+    for (const jewel of jewels) {
+      const id = jewelSocketId(jewel.socketName, assets.layout);
+      if (id === null) continue;
+      const display = game.jewel(jewel);
+      result.set(id, {
+        title: display.title,
+        subtitle: display.subtitle,
+        rarity: display.rarity,
+        socketName: jewel.socketName,
+        mods: jewel.mods,
+      });
+    }
+    return result;
+  }, [assets, jewels, game]);
   const jewelRadii = useMemo(() => {
     const result = new Map<number, ReturnType<typeof jewelRadiusHint>>();
     if (!assets) return result;
@@ -1069,6 +1086,7 @@ function TalentSandbox({
                   initialFocusHashes={preview?.nodes ?? null}
                   jewelIds={jewelIds}
                   jewelRadii={jewelRadii}
+                  jewelsBySocketId={jewelsBySocketId}
                   highlightedJewel={highlightedJewel}
                   focusJewel={focusJewel}
                   previewPath={previewPath}
