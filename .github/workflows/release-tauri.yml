@@ -227,40 +227,32 @@ jobs:
             Remove-Item -Path $keyPath -Force -ErrorAction SilentlyContinue
           }
 
-      - name: 上传安装包与离线资源包为 Draft Release
+      - name: 上传安装包为 Draft Release
         if: ${{ inputs.upload_draft }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-          NSIS_PATH: ${{ steps.stats.outputs.nsis_path }}
-          NSIS_NAME: ${{ steps.stats.outputs.nsis_name }}
-          NSIS_MB: ${{ steps.stats.outputs.nsis_mb }}
           NSIS_SHA256: ${{ steps.stats.outputs.nsis_sha256 }}
           EXE_MB: ${{ steps.stats.outputs.exe_mb }}
-          BUILD_ASSETS: ${{ inputs.build_assets }}
         shell: pwsh
         run: |
           $tag = "v$env:VERSION-tauri-preview"
-          $shaFile = "$env:NSIS_PATH.sha256"
+          $canonicalName = "PoE2-Copilot-Setup-$($env:VERSION)-x64.exe"
+          $canonicalPath = Join-Path "release-deploy" $canonicalName
+          $shaFile = "$canonicalPath.sha256"
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           @(
             "## PoE2 Copilot v$env:VERSION (Tauri v2 + Rust 瘦身预览版)",
             "",
             "- **未签名安装包**（Windows SmartScreen 提示属预期行为）。",
-            "- 安装包：``$env:NSIS_NAME`` (**$env:NSIS_MB MB**)",
-            "- 主程序 EXE：``$env:EXE_MB MB``",
+            "- 安装包：``$canonicalName``（**$env:NSIS_MB MB**，主程序 EXE：$env:EXE_MB MB）",
             "- SHA-256：``$env:NSIS_SHA256``",
             "- 源码提交：``$env:GITHUB_SHA``",
             "",
-            "### 按需离线资源包",
-            "安装包仅包含轻量 UI 与 Rust 核心底座；首次使用时在「设置 → 离线资源包管理」一键下载或导入 ``pack-dict``、``pack-tree``、``pack-icons``、``pack-pob2``。"
+            "启动客户端后会自动从 ``https://poe2-assets.kkjss.top/`` 按需下载词库、天赋星图、图标与 PoB2 引擎资源包。"
           ) | Set-Content -Path $notesFile -Encoding UTF8
 
-          $files = @($env:NSIS_PATH, $shaFile)
-          if ($env:BUILD_ASSETS -eq "true" -and (Test-Path "release-packs")) {
-            $files += (Get-ChildItem "release-packs" -File | Select-Object -ExpandProperty FullName)
-          }
-
+          $files = @($canonicalPath, $shaFile)
           $existing = gh release view $tag --json id 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber

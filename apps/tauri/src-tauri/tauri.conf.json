@@ -28,7 +28,10 @@
         "displayLanguageSelector": false,
         "languages": ["SimpChinese"],
         "installMode": "currentUser",
-        "compression": "lzma"
+        "compression": "lzma",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "../../desktop/assets/installer-header.bmp",
+        "sidebarImage": "../../desktop/assets/installer-sidebar.bmp"
       }
     }
   }

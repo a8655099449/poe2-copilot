@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api/client.js";
 import { detectBuildImport, IMPORT_SOURCE_LABELS } from "../lib/build-import.js";
 import { useLanguage } from "../lib/i18n.js";
+import { saveWeGameShareSource } from "../lib/wegame-refresh.js";
 import { NinjaHarPreview } from "./NinjaHarPreview.js";
 
 interface ImportDialogProps {
@@ -72,6 +73,9 @@ export function ImportDialog({ open, onClose, onImported }: ImportDialogProps) {
         `${errorText(result)}${result.hints?.length ? `（${result.hints.join(" ")}）` : ""}`,
       );
       return;
+    }
+    if (detected.sourceType === "wegame_share") {
+      saveWeGameShareSource(result.data.build.buildId, detected.payload);
     }
     reset();
     onImported(result.data.build.buildId);

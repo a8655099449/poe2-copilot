@@ -1,5 +1,25 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { iconSources } from "../lib/icon-sources.js";
+
+let iconsPackVersion = 0;
+const iconListeners = new Set<() => void>();
+
+function subscribeIconsPack(onChange: () => void): () => void {
+  iconListeners.add(onChange);
+  return () => {
+    iconListeners.delete(onChange);
+  };
+}
+
+function getIconsPackVersion(): number {
+  return iconsPackVersion;
+}
+
+/** 离线图标包（pack-icons）安装完成后通知所有已挂载的 GameIcon 立即重试本地图标路径。 */
+export function notifyIconsPackInstalled(): void {
+  iconsPackVersion += 1;
+  for (const listener of iconListeners) listener();
+}
 
 interface GameIconProps {
   sources: readonly (string | null | undefined)[];
@@ -10,17 +30,32 @@ interface GameIconProps {
 }
 
 export function GameIcon({ sources, alt, className, loading, fallback }: GameIconProps) {
-  const [failed, setFailed] = useState<string[]>([]);
+  const version = useSyncExternalStore(subscribeIconsPack, getIconsPackVersion);
+  const [failedState, setFailedState] = useState<{ version: number; urls: string[] }>({
+    version,
+    urls: [],
+  });
+  const failed = failedState.version === version ? failedState.urls : [];
+
+  useEffect(() => {
+    setFailedState((prev) => (prev.version === version ? prev : { version, urls: [] }));
+  }, [version]);
+
   const src = iconSources(sources).find((candidate) => !failed.includes(candidate));
   if (src === undefined) return fallback ?? null;
   return (
     <img
-      key={src}
+      key={`${version}:${src}`}
       src={src}
       alt={alt}
       className={className}
       loading={loading}
-      onError={() => setFailed((previous) => [...previous, src])}
+      onError={() =>
+        setFailedState((previous) => {
+          const urls = previous.version === version ? previous.urls : [];
+          return urls.includes(src) ? previous : { version, urls: [...urls, src] };
+        })
+      }
     />
   );
 }

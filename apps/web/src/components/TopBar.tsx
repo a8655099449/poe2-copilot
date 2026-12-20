@@ -21,6 +21,8 @@ interface TopBarProps {
   inCharacterSelect: boolean;
   selected: BuildSummary | null;
   onCharacters(): void;
+  refreshingWeGame?: boolean;
+  onRefreshWeGame?(): void;
   dirty: boolean;
   saving: boolean;
   onSave(): void;
@@ -89,6 +91,8 @@ export function TopBar({
   inCharacterSelect,
   selected,
   onCharacters,
+  refreshingWeGame = false,
+  onRefreshWeGame,
   dirty,
   saving,
   onSave,
@@ -209,6 +213,33 @@ export function TopBar({
               )}
             </div>
           </button>
+          {selected?.sourceType === "wegame_share" && onRefreshWeGame && (
+            <button
+              type="button"
+              disabled={refreshingWeGame || saving}
+              aria-label={t("从 WeGame 刷新")}
+              title={t("重新从 WeGame 同步该角色的装备、技能与天赋")}
+              onClick={onRefreshWeGame}
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-gold-dim/45 bg-gradient-to-b from-panel-2/95 to-black/75 px-2.5 text-[11px] font-medium text-gold transition-colors hover:border-gold disabled:cursor-wait disabled:opacity-60"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`size-3.5${refreshingWeGame ? " animate-spin" : ""}`}
+                aria-hidden="true"
+              >
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+              <span>{refreshingWeGame ? t("同步中…") : t("刷新")}</span>
+            </button>
+          )}
         </div>
 
         {selected && (

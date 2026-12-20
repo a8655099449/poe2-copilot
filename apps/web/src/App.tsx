@@ -3,6 +3,7 @@ import {
   type BuildDeleteOutput,
   BuildDeleteOutputSchema,
   type BuildExportOutput,
+  type BuildImportOutput,
   type BuildSaveOutput,
   type BuildSelectOutput,
   BuildSelectOutputSchema,
@@ -24,6 +25,7 @@ import { CharacterShareDialog } from "./components/CharacterShareDialog.js";
 import { CustomItemModal } from "./components/CustomItemModal.js";
 import { DamageAnalysisDialog } from "./components/DamageAnalysisDialog.js";
 import { DesktopUpdateDialog } from "./components/DesktopUpdateDialog.js";
+import { notifyIconsPackInstalled } from "./components/GameIcon.js";
 import { ImportDialog } from "./components/ImportDialog.js";
 import { SurvivalAnalysisDialog } from "./components/SurvivalAnalysisDialog.js";
 import { TopBar } from "./components/TopBar.js";
@@ -38,6 +40,7 @@ import { type BuildDraft, jewelGear, type PackTarget, packItem } from "./lib/bac
 import { characterDisplayName } from "./lib/character-display.js";
 import { useLanguage } from "./lib/i18n.js";
 import { ensureCnModsDictLoaded, translateClass } from "./lib/poe2-cn-dict.js";
+import { getWeGameShareSource, saveWeGameShareSource } from "./lib/wegame-refresh.js";
 import type { ItemPreview, TreePreview, ViewKey } from "./types.js";
 import { type CharacterAction, CharacterSelectView } from "./views/CharacterSelectView.js";
 import { OverviewView } from "./views/OverviewView.js";
@@ -58,6 +61,9 @@ export function App() {
     if (installed.packId === "pack-dict") {
       void ensureCnModsDictLoaded();
     }
+    if (installed.packId === "pack-icons") {
+      notifyIconsPackInstalled();
+    }
   });
   const [view, setView] = useState<ViewKey>("overview");
   const [showCharacters, setShowCharacters] = useState(true);
@@ -76,6 +82,9 @@ export function App() {
     daemon.builds[0]?.buildId ??
     null;
   const [importOpen, setImportOpen] = useState(false);
+  const [refreshingWeGame, setRefreshingWeGame] = useState(false);
+  const [weGamePromptBuildId, setWeGamePromptBuildId] = useState<string | null>(null);
+  const [weGamePromptUrl, setWeGamePromptUrl] = useState("");
   const [analysisModal, setAnalysisModal] = useState<"damage" | "survival" | null>(null);
   const [panel, setPanel] = useState<WorkbenchPanel | null>(null);
   const [backpackTarget, setBackpackTarget] = useState<PackTarget | null>(null);
@@ -373,6 +382,66 @@ export function App() {
     void daemon.refresh();
   };
 
+  const syncWeGameBuild = async (targetBuildId: string, shareInput: string): Promise<void> => {
+    const trimmed = shareInput.trim();
+    if (!trimmed || refreshingWeGame) return;
+    const oldBuild = daemon.builds.find((item) => item.buildId === targetBuildId) ?? selectedBuild;
+    const wasPlayer = daemon.playerBuildId === targetBuildId;
+    setRefreshingWeGame(true);
+    setNotice(null);
+    try {
+      const result = await api.post<BuildImportOutput>("/api/v1/builds/import", {
+        sourceType: "wegame_share",
+        payload: trimmed,
+        ...(oldBuild?.alias ? { alias: oldBuild.alias } : {}),
+      });
+      if (!result.ok || result.data === undefined) {
+        setNotice(`${t("WeGame 刷新失败：")}${errorText(result)}`);
+        return;
+      }
+      const newId = result.data.build.buildId;
+      saveWeGameShareSource(newId, trimmed);
+      setWeGamePromptBuildId(null);
+      setWeGamePromptUrl("");
+      setDrafts((previous) => {
+        const next = { ...previous };
+        delete next[targetBuildId];
+        return next;
+      });
+      setTreePreview(null);
+      setCraft(null);
+      setPreferredId(newId);
+      if (wasPlayer) {
+        await api.post<BuildSelectOutput>("/api/v1/builds/select", {
+          selection: "player",
+          buildId: newId,
+        });
+      }
+      if (newId !== targetBuildId) {
+        await api.post<BuildDeleteOutput>("/api/v1/builds/delete", {
+          buildId: targetBuildId,
+          confirm: true,
+        });
+      }
+      await daemon.refresh();
+      setRevision((value) => value + 1);
+      setNotice("已从 WeGame 重新同步最新角色数据。");
+    } finally {
+      setRefreshingWeGame(false);
+    }
+  };
+
+  const handleRefreshWeGame = (): void => {
+    if (!selectedBuild || refreshingWeGame || selectedBuild.sourceType !== "wegame_share") return;
+    const saved = getWeGameShareSource(selectedBuild.buildId);
+    if (saved) {
+      void syncWeGameBuild(selectedBuild.buildId, saved);
+    } else {
+      setWeGamePromptUrl("");
+      setWeGamePromptBuildId(selectedBuild.buildId);
+    }
+  };
+
   const openCharacters = () => {
     setShowCharacters(true);
     setPanel(null);
@@ -540,6 +609,8 @@ export function App() {
           inCharacterSelect={showCharacters}
           selected={selectedBuild}
           onCharacters={openCharacters}
+          refreshingWeGame={refreshingWeGame}
+          onRefreshWeGame={handleRefreshWeGame}
           dirty={dirty}
           saving={saving || viewData.loading}
           onSave={() => void save("overwrite")}
@@ -749,6 +820,48 @@ export function App() {
           onClose={() => setImportOpen(false)}
           onImported={handleImported}
         />
+        {weGamePromptBuildId !== null && (
+          <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <div className="poe-card-frame w-full max-w-md space-y-3 bg-abyss/95 p-5 text-xs">
+              <h3 className="text-sm font-semibold text-gold">{t("填写 WeGame 分享链接")}</h3>
+              <p className="leading-relaxed text-slate-300">
+                {t(
+                  "该角色是升级前导入的存档，暂未记录分享链接。填写一次后将仅保存在本地，后续点击「刷新」即可一键同步。",
+                )}
+              </p>
+              <input
+                type="text"
+                value={weGamePromptUrl}
+                onChange={(event) => setWeGamePromptUrl(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && weGamePromptUrl.trim()) {
+                    void syncWeGameBuild(weGamePromptBuildId, weGamePromptUrl);
+                  }
+                }}
+                placeholder="https://www.wegame.com.cn/helper/poe2/#/share/..."
+                className="w-full rounded border border-gold-dim/50 bg-black/70 px-3 py-2 text-xs text-slate-100 outline-none focus:border-gold"
+              />
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  className="poe-btn"
+                  disabled={refreshingWeGame}
+                  onClick={() => setWeGamePromptBuildId(null)}
+                >
+                  {t("取消")}
+                </button>
+                <button
+                  type="button"
+                  className="poe-btn-gold"
+                  disabled={refreshingWeGame || !weGamePromptUrl.trim()}
+                  onClick={() => void syncWeGameBuild(weGamePromptBuildId, weGamePromptUrl)}
+                >
+                  {refreshingWeGame ? t("同步中…") : t("保存并刷新")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <DamageAnalysisDialog
           open={analysisModal === "damage" && !showCharacters && selectedBuild !== null}
           onClose={() => setAnalysisModal(null)}
