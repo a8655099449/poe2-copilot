@@ -25,13 +25,19 @@
         "type": "downloadBootstrapper"
       },
       "nsis": {
+        "template": "windows/installer.nsi",
+        "installerHooks": "windows/hooks.nsh",
         "displayLanguageSelector": false,
-        "languages": ["SimpChinese"],
+        "languages": ["SimpChinese", "English"],
         "installMode": "currentUser",
         "compression": "lzma",
         "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "headerImage": "../../desktop/assets/installer-header.bmp",
         "sidebarImage": "../../desktop/assets/installer-sidebar.bmp"
+      },
+      "wix": {
+        "language": "zh-CN"
       }
     }
   }
