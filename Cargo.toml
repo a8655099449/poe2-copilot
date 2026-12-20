@@ -1,8 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
+  "crates/cli",
   "crates/contracts",
   "crates/core",
+  "crates/daemon",
+  "crates/mcp",
   "crates/pob-bridge",
   "crates/trade",
 ]
@@ -14,8 +17,23 @@ license = "MIT"
 repository = "https://github.com/a8655099449/poe2-copilot"
 
 [workspace.dependencies]
+axum = { version = "0.8", default-features = false, features = [
+  "http1",
+  "json",
+  "query",
+  "tokio",
+  "ws",
+] }
 base64 = "0.22"
+clap = { version = "4.5", default-features = false, features = [
+  "derive",
+  "error-context",
+  "help",
+  "std",
+  "usage",
+] }
 flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+futures-core = { version = "0.3", default-features = false }
 quick-xml = "0.37"
 regex = { version = "1.11", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "gzip"] }
@@ -25,12 +43,14 @@ sha2 = "0.10"
 thiserror = "2.0"
 tokio = { version = "1.40", default-features = false, features = [
   "fs",
+  "io-std",
   "io-util",
   "macros",
   "net",
   "process",
   "rt",
   "rt-multi-thread",
+  "signal",
   "sync",
   "time",
 ] }

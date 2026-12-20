@@ -1,0 +1,20 @@
+[package]
+name = "poe2-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Thin MCP adapter (stdio + Streamable HTTP /mcp) exposing all 26 PoE2 Copilot tools"
+
+[dependencies]
+axum = { workspace = true }
+futures-core = { workspace = true }
+poe2-contracts = { path = "../contracts" }
+poe2-core = { path = "../core" }
+regex = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+urlencoding = { workspace = true }

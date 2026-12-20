@@ -20,7 +20,7 @@ fn to_runtime_path(path: Option<PathBuf>) -> RuntimePath {
 
 pub async fn run_system_doctor(
     engine_slot: &SharedPobEngineSlot,
-    now: &dyn Fn() -> u64,
+    now: &(dyn Fn() -> u64 + Send + Sync),
     detect_runtime: Option<&DetectRuntimeFn>,
     assets_dir: Option<PathBuf>,
 ) -> ToolResult<SystemDoctorOutput> {

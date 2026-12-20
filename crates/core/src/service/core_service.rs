@@ -384,6 +384,14 @@ impl Poe2CoreService {
         )
     }
 
+    pub fn data_dir(&self) -> &Path {
+        self.store.data_dir()
+    }
+
+    pub fn clipboard(&self) -> &Arc<dyn ClipboardProvider> {
+        &self.clipboard
+    }
+
     pub fn assets_root(&self) -> &Path {
         self.asset_manager.assets_root()
     }

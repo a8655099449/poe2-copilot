@@ -1,0 +1,25 @@
+[package]
+name = "poe2-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "poe2_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "poe2"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+poe2-contracts = { path = "../contracts" }
+poe2-core = { path = "../core" }
+poe2-daemon = { path = "../daemon" }
+poe2-mcp = { path = "../mcp" }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
