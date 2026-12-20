@@ -30,7 +30,11 @@ interface GameIconProps {
 }
 
 export function GameIcon({ sources, alt, className, loading, fallback }: GameIconProps) {
-  const version = useSyncExternalStore(subscribeIconsPack, getIconsPackVersion);
+  const version = useSyncExternalStore(
+    subscribeIconsPack,
+    getIconsPackVersion,
+    getIconsPackVersion,
+  );
   const [failedState, setFailedState] = useState<{ version: number; urls: string[] }>({
     version,
     urls: [],
