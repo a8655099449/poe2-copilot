@@ -18,6 +18,7 @@ use crate::store::tar_archive::extract_tar_gz_buffer;
 use crate::util::{epoch_millis_now, iso_timestamp_from_epoch_ms};
 
 const DEFAULT_RELEASE_REPO: &str = "a8655099449/poe2-copilot";
+const DEFAULT_ASSET_BASE_URL: &str = "https://poe2-assets.kkjss.top";
 
 #[derive(Debug, Clone, Default)]
 pub struct BundledPacksProbe {
@@ -157,6 +158,10 @@ fn default_manifest_url() -> String {
             return trimmed.to_owned();
         }
     }
+    format!("{DEFAULT_ASSET_BASE_URL}/asset-manifest.json")
+}
+
+fn fallback_manifest_url() -> String {
     format!("https://github.com/{DEFAULT_RELEASE_REPO}/releases/latest/download/asset-manifest.json")
 }
 
@@ -534,19 +539,50 @@ impl AssetManager {
                 )
             })?;
 
+        let mut candidate_manifests = vec![target_url.clone()];
+        let is_default_primary = manifest_url_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .is_none()
+            && target_url == format!("{DEFAULT_ASSET_BASE_URL}/asset-manifest.json");
+        if is_default_primary {
+            let fallback = fallback_manifest_url();
+            if fallback != target_url {
+                candidate_manifests.push(fallback);
+            }
+        }
+
         let mut headers = BTreeMap::new();
         headers.insert("accept".to_owned(), "application/json".to_owned());
-        let resp = self.fetcher.fetch(&target_url, &headers).await.map_err(|err| {
-            CoreError::store_io(format!(
-                "拉取资源包清单失败（{err}）。如网络受限，可下载 .tar.gz 后点击「导入离线包」。"
-            ))
-        })?;
-        if !(200..300).contains(&resp.status) {
-            return Err(CoreError::store_io(format!(
-                "资源包清单返回 HTTP {}。如尚未在 GitHub Release 发布对应资源包，可使用「导入离线包」安装。",
-                resp.status
-            )));
+        let mut last_err: Option<CoreError> = None;
+        let mut resp_opt = None;
+        for url in &candidate_manifests {
+            match self.fetcher.fetch(url, &headers).await {
+                Ok(resp) if (200..300).contains(&resp.status) => {
+                    resp_opt = Some(resp);
+                    break;
+                }
+                Ok(resp) => {
+                    last_err = Some(CoreError::store_io(format!(
+                        "资源包清单返回 HTTP {}。如尚未在资源服务器或 GitHub Release 发布对应资源包，可使用「导入离线包」安装。",
+                        resp.status
+                    )));
+                }
+                Err(err) => {
+                    last_err = Some(CoreError::store_io(format!(
+                        "拉取资源包清单失败（{err}）。如网络受限，可下载 .tar.gz 后点击「导入离线包」。"
+                    )));
+                }
+            }
         }
+        let resp = match resp_opt {
+            Some(r) => r,
+            None => {
+                return Err(last_err.unwrap_or_else(|| {
+                    CoreError::store_io("拉取资源包清单失败，请稍后重试或使用「导入离线包」。")
+                }));
+            }
+        };
 
         let manifest: AssetManifest = serde_json::from_slice(&resp.body)
             .map_err(|err| CoreError::invalid_input(format!("资源包清单校验失败：{err}")))?;

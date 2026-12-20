@@ -17,6 +17,7 @@ import { CoreError } from "../errors.js";
 import { extractTarGzBuffer } from "./tar-archive.js";
 
 const DEFAULT_RELEASE_REPO = "a8655099449/poe2-copilot";
+const DEFAULT_ASSET_BASE_URL = "https://poe2-assets.kkjss.top";
 const PROGRESS_THROTTLE_MS = 120;
 
 interface InstalledPackRecord {
@@ -65,6 +66,10 @@ export interface AssetManagerOptions {
 function defaultManifestUrl(): string {
   const override = process.env.POE2_ASSET_MANIFEST_URL?.trim();
   if (override) return override;
+  return `${DEFAULT_ASSET_BASE_URL}/asset-manifest.json`;
+}
+
+function fallbackManifestUrl(): string {
   return `https://github.com/${DEFAULT_RELEASE_REPO}/releases/latest/download/asset-manifest.json`;
 }
 
@@ -304,21 +309,39 @@ export class AssetManager {
         "未配置资源包清单地址（asset-manifest.json），也可直接使用「导入离线资源包」手动安装。",
       );
     }
-    let response: Response;
-    try {
-      response = await this.fetchImpl(targetUrl, {
-        headers: { accept: "application/json" },
-      });
-    } catch (error) {
-      throw new CoreError(
-        "STORE_IO_ERROR",
-        `拉取资源包清单失败（${error instanceof Error ? error.message : "网络不可达"}）。如网络受限，可下载 .tar.gz 后点击「导入离线包」。`,
-      );
+    const candidateManifests = [targetUrl];
+    const isDefaultPrimary =
+      !manifestUrlOverride?.trim() && targetUrl === `${DEFAULT_ASSET_BASE_URL}/asset-manifest.json`;
+    if (isDefaultPrimary) {
+      const fallback = fallbackManifestUrl();
+      if (fallback !== targetUrl) candidateManifests.push(fallback);
     }
-    if (!response.ok) {
-      throw new CoreError(
-        "STORE_IO_ERROR",
-        `资源包清单返回 HTTP ${response.status}。如尚未在 GitHub Release 发布对应资源包，可使用「导入离线包」安装。`,
+    let response: Response | undefined;
+    let lastError: CoreError | undefined;
+    for (const url of candidateManifests) {
+      try {
+        const res = await this.fetchImpl(url, {
+          headers: { accept: "application/json" },
+        });
+        if (res.ok) {
+          response = res;
+          break;
+        }
+        lastError = new CoreError(
+          "STORE_IO_ERROR",
+          `资源包清单返回 HTTP ${res.status}。如尚未在资源服务器或 GitHub Release 发布对应资源包，可使用「导入离线包」安装。`,
+        );
+      } catch (error) {
+        lastError = new CoreError(
+          "STORE_IO_ERROR",
+          `拉取资源包清单失败（${error instanceof Error ? error.message : "网络不可达"}）。如网络受限，可下载 .tar.gz 后点击「导入离线包」。`,
+        );
+      }
+    }
+    if (!response) {
+      throw (
+        lastError ??
+        new CoreError("STORE_IO_ERROR", "拉取资源包清单失败，请稍后重试或使用「导入离线包」。")
       );
     }
     let rawJson: unknown;

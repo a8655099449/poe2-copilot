@@ -20,6 +20,7 @@ function parseArgs(argv) {
     minAppVersion: "0.1.16",
     outDir: resolve(ROOT, "release-packs"),
     baseUrl: null,
+    mirrorBaseUrls: [],
     skipMissingPob2: true,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -28,10 +29,18 @@ function parseArgs(argv) {
     else if (arg === "--min-app-version" && argv[i + 1]) options.minAppVersion = argv[++i];
     else if (arg === "--out-dir" && argv[i + 1]) options.outDir = resolve(argv[++i]);
     else if (arg === "--base-url" && argv[i + 1]) options.baseUrl = argv[++i].replace(/\/+$/, "");
-    else if (arg === "--require-pob2") options.skipMissingPob2 = false;
+    else if (arg === "--mirror-base-url" && argv[i + 1]) {
+      const value = argv[++i].replace(/\/+$/, "");
+      if (value) options.mirrorBaseUrls.push(value);
+    } else if (arg === "--require-pob2") options.skipMissingPob2 = false;
   }
   if (!options.baseUrl) {
-    options.baseUrl = `https://github.com/a8655099449/poe2-copilot/releases/download/v${options.version}`;
+    options.baseUrl = "https://poe2-assets.kkjss.top";
+    if (options.mirrorBaseUrls.length === 0) {
+      options.mirrorBaseUrls.push(
+        `https://github.com/a8655099449/poe2-copilot/releases/download/v${options.version}`,
+      );
+    }
   }
   return options;
 }
@@ -221,10 +230,14 @@ async function main() {
     await writeFile(outPath, archive);
     await writeFile(`${outPath}.sha256`, `${sha256}  ${spec.fileName}\n`, "utf8");
     shaLines.push(`${sha256}  ${spec.fileName}`);
+    const mirrorUrls = opts.mirrorBaseUrls
+      .map((base) => `${base}/${spec.fileName}`)
+      .filter((u) => u !== `${opts.baseUrl}/${spec.fileName}`);
     manifestPacks.push({
       packId: spec.packId,
       version: opts.version,
       url: `${opts.baseUrl}/${spec.fileName}`,
+      ...(mirrorUrls.length > 0 ? { mirrorUrls } : {}),
       size: archive.byteLength,
       sha256,
       extractDir: spec.extractDir,

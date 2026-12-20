@@ -37,7 +37,7 @@ fn is_allowed_external_url(url: &Url) -> bool {
     let host = url.host_str().unwrap_or("");
     if matches!(
         host,
-        "poe.game.qq.com" | "www.pathofexile.com" | "pathofexile.tw"
+        "poe.game.qq.com" | "www.pathofexile.com" | "pathofexile.tw" | "poe2-assets.kkjss.top"
     ) {
         return true;
     }

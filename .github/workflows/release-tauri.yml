@@ -10,9 +10,13 @@ on:
       build_assets:
         description: 同时生成并上传 4 个按需离线资源包与 asset-manifest.json
         type: boolean
-        default: true
+        default: false
       upload_draft:
         description: 上传为 GitHub Release 草稿（默认 true）
+        type: boolean
+        default: true
+      deploy_to_server:
+        description: 自动推送产物与 latest.json 至自建资源服务器（需配置 ASSETS_SSH_KEY）
         type: boolean
         default: true
 
@@ -142,9 +146,86 @@ jobs:
           node scripts/pack-engine.mjs --bootstrap
           $ver = "${{ inputs.version }}"
           $tag = "v$ver-tauri-preview"
-          $baseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag"
-          node scripts/build-asset-packs.mjs --version $ver --min-app-version $ver --base-url $baseUrl --out-dir release-packs --require-pob2
+          $mirrorBase = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag"
+          node scripts/build-asset-packs.mjs --version $ver --min-app-version $ver --base-url "https://poe2-assets.kkjss.top" --mirror-base-url $mirrorBase --out-dir release-packs --require-pob2
           Get-ChildItem release-packs | Format-Table Name, Length -AutoSize
+
+      - name: 生成自建服务器更新清单 latest.json
+        env:
+          VERSION: ${{ inputs.version }}
+          NSIS_PATH: ${{ steps.stats.outputs.nsis_path }}
+          NSIS_SHA256: ${{ steps.stats.outputs.nsis_sha256 }}
+          EXE_MB: ${{ steps.stats.outputs.exe_mb }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release-deploy" | Out-Null
+          $canonicalName = "PoE2-Copilot-Setup-$($env:VERSION)-x64.exe"
+          $canonicalPath = Join-Path "release-deploy" $canonicalName
+          Copy-Item -Path $env:NSIS_PATH -Destination $canonicalPath -Force
+          $size = (Get-Item $canonicalPath).Length
+          "$($env:NSIS_SHA256)  $canonicalName" | Set-Content -Path "$canonicalPath.sha256" -NoNewline -Encoding UTF8
+
+          $notes = @(
+            "## PoE2 Copilot v$($env:VERSION)",
+            "",
+            "- 未签名安装包（Tauri v2 + Rust 瘦身架构）。",
+            "- 主程序 EXE：$($env:EXE_MB) MB，安装包 SHA-256：``$($env:NSIS_SHA256)``",
+            "- 源码提交：``$($env:GITHUB_SHA)``"
+          ) -join "`n"
+
+          $latest = @{
+            tag_name = "v$($env:VERSION)"
+            body = $notes
+            draft = $false
+            prerelease = $false
+            release_url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases"
+            download_url = "https://poe2-assets.kkjss.top/$canonicalName"
+            assets = @(
+              @{
+                name = $canonicalName
+                state = "uploaded"
+                size = $size
+                digest = "sha256:$($env:NSIS_SHA256)"
+              }
+            )
+          } | ConvertTo-Json -Depth 5
+          $latest | Set-Content -Path "release-deploy/latest.json" -Encoding UTF8
+          Get-ChildItem release-deploy | Format-Table Name, Length -AutoSize
+
+      - name: 推送离线资源包与更新清单至自建服务器
+        if: ${{ inputs.deploy_to_server }}
+        env:
+          ASSETS_SSH_HOST: ${{ secrets.ASSETS_SSH_HOST }}
+          ASSETS_SSH_USER: ${{ secrets.ASSETS_SSH_USER }}
+          ASSETS_SSH_KEY: ${{ secrets.ASSETS_SSH_KEY }}
+          ASSETS_REMOTE_DIR: ${{ secrets.ASSETS_REMOTE_DIR }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ASSETS_SSH_KEY) -or [string]::IsNullOrWhiteSpace($env:ASSETS_SSH_HOST)) {
+            Write-Warning "未配置 ASSETS_SSH_HOST / ASSETS_SSH_KEY Secrets，跳过自动推送自建服务器。"
+            exit 0
+          }
+          $user = if ([string]::IsNullOrWhiteSpace($env:ASSETS_SSH_USER)) { "ubuntu" } else { $env:ASSETS_SSH_USER }
+          $remoteDir = if ([string]::IsNullOrWhiteSpace($env:ASSETS_REMOTE_DIR)) { "/opt/poe2-packs" } else { $env:ASSETS_REMOTE_DIR }
+          $keyPath = Join-Path $env:RUNNER_TEMP "poe2_assets_key"
+          Set-Content -Path $keyPath -Value $env:ASSETS_SSH_KEY -NoNewline -Encoding ASCII
+          icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):R" | Out-Null
+          try {
+            $toUpload = @()
+            if (Test-Path "release-packs") {
+              $toUpload += (Get-ChildItem "release-packs" -File | Select-Object -ExpandProperty FullName)
+            }
+            if (Test-Path "release-deploy") {
+              $toUpload += (Get-ChildItem "release-deploy" -File | Select-Object -ExpandProperty FullName)
+            }
+            if ($toUpload.Count -gt 0) {
+              & scp -i $keyPath -o StrictHostKeyChecking=accept-new @toUpload "$user@$($env:ASSETS_SSH_HOST):$remoteDir/"
+              if ($LASTEXITCODE -ne 0) { throw "scp 上传失败 (exit=$LASTEXITCODE)" }
+            }
+            Write-Host "已推送 $($toUpload.Count) 个文件至 https://poe2-assets.kkjss.top/"
+          } finally {
+            Remove-Item -Path $keyPath -Force -ErrorAction SilentlyContinue
+          }
 
       - name: 上传安装包与离线资源包为 Draft Release
         if: ${{ inputs.upload_draft }}

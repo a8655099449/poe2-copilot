@@ -17,6 +17,7 @@ use crate::errors::{build_tool_error, CoreError, CoreResult};
 use crate::util::epoch_millis_now;
 
 pub const DEFAULT_RELEASE_REPOSITORY: &str = "a8655099449/poe2-copilot";
+pub const DEFAULT_UPDATE_MANIFEST_URL: &str = "https://poe2-assets.kkjss.top/latest.json";
 
 pub type UpdateFetchFuture<'a> =
     Pin<Box<dyn Future<Output = Result<UpdateHttpResponse, String>> + Send + 'a>>;
@@ -136,6 +137,10 @@ struct GithubReleasePayload {
     body: Option<String>,
     draft: bool,
     prerelease: bool,
+    #[serde(default)]
+    download_url: Option<String>,
+    #[serde(default)]
+    release_url: Option<String>,
     assets: Vec<GithubReleaseAsset>,
 }
 
@@ -213,11 +218,49 @@ impl UpdateService {
             }
         }
 
-        let url = format!(
+        let github_url = format!(
             "https://api.github.com/repos/{}/releases/latest",
             self.repository
         );
-        match self.fetch_and_parse(&url).await {
+        let primary_url = std::env::var("POE2_UPDATE_MANIFEST_URL")
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                if self.repository == DEFAULT_RELEASE_REPOSITORY {
+                    DEFAULT_UPDATE_MANIFEST_URL.to_owned()
+                } else {
+                    github_url.clone()
+                }
+            });
+        let mut candidates = vec![primary_url.clone()];
+        if primary_url != github_url {
+            candidates.push(github_url);
+        }
+
+        let mut last_result: Option<Result<(DesktopUpdate, bool), ()>> = None;
+        for url in &candidates {
+            match self.fetch_and_parse(url).await {
+                Ok((DesktopUpdate::Unpublished { .. }, _))
+                    if candidates.len() > 1 && url == &primary_url =>
+                {
+                    last_result = Some(Ok((
+                        DesktopUpdate::Unpublished {
+                            current_version: self.current_version.clone(),
+                        },
+                        false,
+                    )));
+                }
+                Ok(ok) => {
+                    last_result = Some(Ok(ok));
+                    break;
+                }
+                Err(()) => {
+                    last_result = Some(Err(()));
+                }
+            }
+        }
+        match last_result.unwrap_or(Err(())) {
             Ok((data, truncated)) => {
                 let checked_at = (self.now)();
                 *cache_guard = Some(CachedUpdate {
@@ -317,12 +360,21 @@ impl UpdateService {
             body
         };
 
+        let release_url = release
+            .release_url
+            .filter(|s| s.starts_with("https://"))
+            .unwrap_or_else(|| format!("{releases}/tag/{tag}"));
+        let download_url = release
+            .download_url
+            .filter(|s| s.starts_with("https://"))
+            .unwrap_or_else(|| format!("{releases}/download/{tag}/{installer_name}"));
+
         Ok((
             DesktopUpdate::Available {
                 current_version: self.current_version.clone(),
                 latest_version,
-                release_url: format!("{releases}/tag/{tag}"),
-                download_url: format!("{releases}/download/{tag}/{installer_name}"),
+                release_url,
+                download_url,
                 notes,
                 installer,
                 bundle,
