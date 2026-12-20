@@ -338,7 +338,7 @@ async fn handle_system_open_external(
             StatusCode::OK,
         ),
         Ok(Err(err)) => json_response(
-            &err_result(
+            &err_result::<Value>(
                 ToolError {
                     code: ErrorCode::InternalError,
                     message: format!("无法打开默认浏览器：{err}"),
@@ -351,7 +351,7 @@ async fn handle_system_open_external(
             StatusCode::INTERNAL_SERVER_ERROR,
         ),
         Err(err) => json_response(
-            &err_result(
+            &err_result::<Value>(
                 ToolError {
                     code: ErrorCode::InternalError,
                     message: format!("外链打开任务异常：{err}"),
