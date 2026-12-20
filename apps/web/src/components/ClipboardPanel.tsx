@@ -1,4 +1,4 @@
-﻿import {
+import {
   type BackpackItem,
   DEFAULT_CN_TRADE_LEAGUE,
   type ParsedItem,
@@ -13,6 +13,7 @@ import { rarityClass, severityClass } from "../format.js";
 import { gearFromParsed, gemFromParsed, packItem, slotCandidatesOf } from "../lib/backpack.js";
 import { useLanguage } from "../lib/i18n.js";
 import type { DaemonEvent } from "../types.js";
+import { SimCoverageBanner } from "./SimCoverageBanner.js";
 
 interface ClipboardPanelProps {
   lastEvent: DaemonEvent | null;
@@ -644,6 +645,14 @@ export function ClipboardPanel({
                       )
                       .join("，")}
                   </span>
+                )}
+                {diff.coverage && (
+                  <div className="col-span-2">
+                    <SimCoverageBanner
+                      coverage={diff.coverage}
+                      className="border-t border-gold-dim/25 pt-1.5 text-[11px] text-[#c7bca9]"
+                    />
+                  </div>
                 )}
               </div>
             )}

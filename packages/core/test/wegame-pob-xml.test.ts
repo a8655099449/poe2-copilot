@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MockPobEngineAdapter } from "../../pob-bridge/test/mock-adapter.js";
 import { parseWeGameSnapshot } from "../src/parsers/wegame/parse-wegame.js";
 import { overrideTreeNodes } from "../src/service/sim-shared.js";
+import { loadWegameDicts, resolveGem } from "../src/service/wegame-dict.js";
 import { wegameToPobXml } from "../src/service/wegame-pob-xml.js";
 
 const FIXTURES = new URL("../../../fixtures/", import.meta.url);
@@ -310,5 +311,179 @@ describe("wegameToPobXml（经 sim_calc_stats 触达）", () => {
     });
     expect(warnings.some((w) => w.includes("篮式陷阱"))).toBe(false);
     expect(trapXml).toContain("Trap");
+  });
+
+  it("1.0 高频宝石映射准确且「回旋之刃」主动攻击优先解析为 Whirling Blades 而非 Roll", () => {
+    const dicts = loadWegameDicts();
+    const activeCases: readonly [string, string][] = [
+      ["回旋之刃", "Whirling Blades"],
+      ["暗夜之刃", "Blade of Night"],
+      ["黑暗之蚀", "Eclipse"],
+      ["卡古兰残片", "Remnants of Kalguur"],
+      ["饕餮虫群", "Ravenous Swarm"],
+      ["诅咒光环", "Blasphemy"],
+      ["维金化形", "Verisium Manifestations"],
+    ];
+    for (const [cn, expectedEn] of activeCases) {
+      const resolved = resolveGem(dicts, cn, {
+        support: false,
+        icon: null,
+        gemSkillIcon: null,
+      });
+      expect(resolved?.name, `${cn} -> ${expectedEn}`).toBe(expectedEn);
+    }
+
+    const supportCases: readonly [string, string][] = [
+      ["剜除", "Excise"],
+      ["斥退", "Repulsion"],
+      ["穿刺", "Impale"],
+    ];
+    for (const [cn, expectedEn] of supportCases) {
+      const resolved = resolveGem(dicts, cn, {
+        support: true,
+        icon: null,
+        gemSkillIcon: null,
+      });
+      expect(resolved?.name, `${cn} -> ${expectedEn}`).toBe(expectedEn);
+    }
+  });
+
+  it("换装草稿显式提供 explicitMods 时不混入旧 mods，runeMods 兜底翻译且不与 socketedRunes 双倍叠加", () => {
+    const raw = readFileSync(fixturePath("wegame/sample_martial_artist_79.json"), "utf8");
+    const parsed = parseWeGameSnapshot(raw);
+    const baseDetail = {
+      ...parsed,
+      buildId: "wegame_1_0_draft_fixes",
+      alias: null,
+      sourceType: "wegame_file" as const,
+      importedAt: "2026-12-20T00:00:00.000Z",
+    };
+
+    const { xml, warnings } = wegameToPobXml({
+      ...baseDetail,
+      className: "Shadow",
+      ascendancy: "Assassin",
+      gear: [
+        {
+          slot: "Weapon 1",
+          name: "暗影匕首草稿",
+          baseType: "午夜短剑",
+          rarity: "rare",
+          icon: null,
+          itemLevel: 82,
+          corrupted: false,
+          requirements: [{ name: "等级", value: "78" }],
+          implicitMods: ["暴击率提高 25%"],
+          // 旧 mods 残留火焰抗性，换装草稿显式传入 explicitMods 时绝不能混入旧 mods
+          mods: ["+35% 火焰抗性", "物理伤害提高 150%"],
+          explicitMods: ["物理伤害提高 150%", "攻击速度提高 16%"],
+          // socketedRunes 为空但 runeMods 非空（如 sim calc --draft-file 草稿），应兜底翻译写入 {rune}
+          socketedRunes: [],
+          runeMods: ["物理伤害提高 20%", "羁绊：周围友军伤害提高 10%"],
+        },
+        {
+          slot: "Body Armour",
+          name: "防双倍加抗胸甲",
+          baseType: "恢弘盛装",
+          rarity: "rare",
+          icon: null,
+          itemLevel: 82,
+          corrupted: false,
+          requirements: [],
+          implicitMods: [],
+          explicitMods: ["+90 最大生命"],
+          socketedRunes: [
+            {
+              kind: "augment",
+              name: "沙漠符文",
+              icon: null,
+              mods: ["+14% 火焰抗性"],
+            },
+          ],
+          runeMods: ["+14% 火焰抗性"],
+        },
+      ],
+    });
+
+    expect(warnings.some((w) => w.includes("午夜短剑"))).toBe(false);
+    expect(xml).toContain("Midnight Dirk");
+    // 旧 mods 中的 +35% 火焰抗性不得泄漏进匕首
+    expect(xml).not.toContain("+35% to Fire Resistance");
+    // 兜底翻译的符文词缀写入 {rune}，且忽略羁绊行
+    expect(xml).toContain("{rune}20% increased Physical Damage");
+    expect(xml).not.toContain("羁绊");
+    // 沙漠符文已通过 Rune: Desert Rune 还原，不得再额外写一行 {rune}+14% to Fire Resistance 导致双倍加抗
+    expect(xml).toContain("Rune: Desert Rune");
+    expect(xml).not.toContain("{rune}+14% to Fire Resistance");
+  });
+
+  it("mainSocketGroup 自动跳过卡古兰残片、光环与增益技能，优先选中回旋之刃并支持 mainSkillOverride", () => {
+    const raw = readFileSync(fixturePath("wegame/sample_martial_artist_79.json"), "utf8");
+    const parsed = parseWeGameSnapshot(raw);
+    const detail = {
+      ...parsed,
+      buildId: "wegame_1_0_main_skill",
+      alias: null,
+      sourceType: "wegame_file" as const,
+      importedAt: "2026-12-20T00:00:00.000Z",
+      className: "暗影",
+      ascendancy: "刺客",
+      mainSkill: "卡古兰残片",
+      ...(parsed.officialPanel !== undefined
+        ? {
+            officialPanel: {
+              ...parsed.officialPanel,
+              skillsDps: [
+                { skillId: "dagger_strike", skillName: "匕首刺击", dps: 12000 },
+                { skillId: "remnants_of_kalguur", skillName: "卡古兰残片", dps: 999999 },
+                { skillId: "whirling_blades", skillName: "回旋之刃", dps: 185000 },
+              ],
+            },
+          }
+        : {}),
+      skills: [
+        {
+          label: "卡古兰残片",
+          enabled: true,
+          mainSkill: "卡古兰残片",
+          gems: [{ name: "卡古兰残片", level: 20, quality: 20, support: false, enabled: true }],
+        },
+        {
+          label: "诅咒光环",
+          enabled: true,
+          mainSkill: "诅咒光环",
+          gems: [{ name: "诅咒光环", level: 20, quality: 20, support: false, enabled: true }],
+        },
+        {
+          label: "黑暗之蚀",
+          enabled: true,
+          mainSkill: "黑暗之蚀",
+          gems: [{ name: "黑暗之蚀", level: 20, quality: 20, support: false, enabled: true }],
+        },
+        {
+          label: "回旋之刃",
+          enabled: true,
+          mainSkill: "回旋之刃",
+          gems: [
+            { name: "回旋之刃", level: 20, quality: 20, support: false, enabled: true },
+            { name: "穿刺", level: 1, quality: 0, support: true, enabled: true },
+            { name: "剜除", level: 1, quality: 0, support: true, enabled: true },
+          ],
+        },
+        {
+          label: "暗夜之刃",
+          enabled: true,
+          mainSkill: "暗夜之刃",
+          gems: [{ name: "暗夜之刃", level: 20, quality: 20, support: false, enabled: true }],
+        },
+      ],
+    };
+
+    const { xml } = wegameToPobXml(detail);
+    expect(xml).toContain('mainSocketGroup="4"');
+    expect(xml).toContain('nameSpec="Whirling Blades"');
+
+    const { xml: overriddenXml } = wegameToPobXml(detail, { mainSkillOverride: "暗夜之刃" });
+    expect(overriddenXml).toContain('mainSocketGroup="5"');
   });
 });

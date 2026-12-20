@@ -210,9 +210,76 @@ end
 
 local pob_dir = os.getenv("POE2_POB_DIR")
 local wrapper_loaded = false
+local patch_version = nil
 local missing_descriptions = {}
 local native_loadfile = loadfile
 local native_open = io.open
+
+local function current_script_dir()
+  local info = debug and debug.getinfo and debug.getinfo(1, "S")
+  local src = info and info.source or ""
+  if src:sub(1, 1) == "@" then
+    src = src:sub(2)
+  end
+  local dir = src:gsub("\\", "/"):match("^(.*)/[^/]+$")
+  if dir and dir ~= "" then return dir end
+  return "."
+end
+
+local function resolve_patch_dir()
+  local explicit = os.getenv("POE2_POB_PATCH_DIR")
+  if explicit ~= nil and explicit ~= "" then
+    local clean = explicit:gsub("[/\\]+$", "")
+    local f = native_open(clean .. "/init.lua", "rb")
+    if f then
+      f:close()
+      return clean
+    end
+    return nil
+  end
+  local sdir = current_script_dir()
+  local candidates = {
+    sdir .. "/../../../vendor/pob2-patches",
+    pob_dir and (pob_dir:gsub("[/\\]+$", "") .. "/../pob2-patches") or nil,
+    sdir .. "/../pob2-patches",
+    "vendor/pob2-patches",
+  }
+  for _, candidate in ipairs(candidates) do
+    if type(candidate) == "string" and candidate ~= "" then
+      local f = native_open(candidate .. "/init.lua", "rb")
+      if f then
+        f:close()
+        return candidate
+      end
+    end
+  end
+  return nil
+end
+
+local function load_pob_patches()
+  local patch_dir = resolve_patch_dir()
+  if not patch_dir then return end
+  local chunk, load_err = native_loadfile(patch_dir .. "/init.lua")
+  if not chunk then
+    stderr:write("[pob2-patches] 编译补丁入口失败，已跳过：", tostring(load_err), "\n")
+    return
+  end
+  local ok_mod, patch_mod = pcall(chunk)
+  if not ok_mod or type(patch_mod) ~= "table" or type(patch_mod.apply) ~= "function" then
+    stderr:write("[pob2-patches] 加载补丁模块失败，已跳过：", tostring(patch_mod), "\n")
+    return
+  end
+  local ok_apply, summary = pcall(patch_mod.apply, patch_dir)
+  if not ok_apply then
+    stderr:write("[pob2-patches] 执行补丁失败，已跳过：", tostring(summary), "\n")
+    return
+  end
+  if type(summary) == "table" and type(summary.version) == "string" and summary.version ~= "" then
+    patch_version = summary.version
+  elseif type(patch_mod.version) == "string" and patch_mod.version ~= "" then
+    patch_version = patch_mod.version
+  end
+end
 
 local function source_path(name)
   if not pob_dir or not name or name:match("^[/\\]") or name:match("^%a:") then return nil end
@@ -413,6 +480,7 @@ local function ensure_wrapper()
   if app_version ~= nil and app_version ~= "" and tostring(app_version) ~= "unknown" then
     pob_version = tostring(app_version)
   end
+  load_pob_patches()
   return true
 end
 
@@ -570,7 +638,7 @@ local function engine_warnings(build)
   end
   table.sort(warnings)
   for _, item in pairs(build.itemsTab.items or {}) do
-    for _, field in ipairs({ "implicitModLines", "explicitModLines", "enchantModLines" }) do
+    for _, field in ipairs({ "implicitModLines", "explicitModLines", "enchantModLines", "runeModLines" }) do
       for _, mod in ipairs(item[field] or {}) do
         if mod.extra and mod.line and not seen[mod.line] then
           seen[mod.line] = true
@@ -971,9 +1039,98 @@ local function combat_details(output, env)
   }
 end
 
-local function calc_panel(xml)
+local function trim_lower(value)
+  if type(value) ~= "string" then return "" end
+  return value:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+end
+
+local function match_group_active_skill(group, needle, exact)
+  local active_idx = 0
+  for _, gem in ipairs(group.gemList or {}) do
+    if gem.enabled ~= false then
+      local effects = {}
+      if gem.gemData and gem.gemData.grantedEffect then
+        effects[#effects + 1] = gem.gemData.grantedEffect
+        for _, extra in ipairs(gem.gemData.additionalGrantedEffects or {}) do
+          effects[#effects + 1] = extra
+        end
+      elseif gem.grantedEffect then
+        effects[#effects + 1] = gem.grantedEffect
+      end
+      local candidates = {
+        gem.nameSpec,
+        gem.gemData and gem.gemData.name or nil,
+        gem.gemData and gem.gemData.baseTypeName or nil,
+      }
+      if #effects == 0 then
+        for _, cand in ipairs(candidates) do
+          local norm = trim_lower(cand)
+          if norm ~= "" and ((exact and norm == needle) or (not exact and norm:find(needle, 1, true))) then
+            return 1
+          end
+        end
+      else
+        for _, effect in ipairs(effects) do
+          if not effect.support then
+            active_idx = active_idx + 1
+            local names = {
+              effect.name,
+              effect.baseTypeName,
+              gem.nameSpec,
+              gem.gemData and gem.gemData.name or nil,
+              gem.gemData and gem.gemData.baseTypeName or nil,
+            }
+            for _, cand in ipairs(names) do
+              local norm = trim_lower(cand)
+              if norm ~= "" and ((exact and norm == needle) or (not exact and norm:find(needle, 1, true))) then
+                return active_idx
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  local label_norm = trim_lower(group.label)
+  if label_norm ~= "" and ((exact and label_norm == needle) or (not exact and label_norm:find(needle, 1, true))) then
+    return math.max(active_idx, 1)
+  end
+  return nil
+end
+
+local function apply_main_skill_override(build, raw_override)
+  local needle = trim_lower(raw_override)
+  if needle == "" then return false end
+  local groups = build.skillsTab and build.skillsTab.socketGroupList
+  if type(groups) ~= "table" or #groups == 0 then return false end
+
+  for _, exact in ipairs({ true, false }) do
+    for _, require_enabled in ipairs({ true, false }) do
+      for idx, group in ipairs(groups) do
+        if not require_enabled or group.enabled ~= false then
+          local active_idx = match_group_active_skill(group, needle, exact)
+          if active_idx ~= nil then
+            build.mainSocketGroup = idx
+            if type(build.calcsTab) == "table" and type(build.calcsTab.input) == "table" then
+              build.calcsTab.input.skill_number = idx
+            end
+            group.mainActiveSkill = active_idx
+            group.mainActiveSkillCalcs = active_idx
+            return true
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function calc_panel(xml, main_skill_override)
   local build, code, message = load_build(xml)
   if build == nil then return nil, code, message end
+  if type(main_skill_override) == "string" and #main_skill_override > 0 then
+    apply_main_skill_override(build, main_skill_override)
+  end
   local output, output_code, output_message = build_output(build)
   if output == nil then return nil, output_code, output_message end
   local panel = panel_from_output(output)
@@ -981,6 +1138,7 @@ local function calc_panel(xml)
   if env then panel.weaponSetUsed = env.weaponSet end
   panel.combatDetails = combat_details(output, env)
   panel.engineWarnings = engine_warnings(build)
+  panel.patchVersion = patch_version or null
   return panel
 end
 
@@ -1030,20 +1188,20 @@ end
 
 local function method_ping()
   -- ping 不强制加载 PoB：仅当已加载时回报版本，避免阻塞进程启动。
-  return { version = pob_version or null }
+  return { version = pob_version or null, patchVersion = patch_version or null }
 end
 
 local function method_warmup()
   local ok, code, message = ensure_wrapper()
   if not ok then return nil, code, message end
-  return { ready = true, version = pob_version or null }
+  return { ready = true, version = pob_version or null, patchVersion = patch_version or null }
 end
 
 local function method_calc_stats(params)
   if type(params.xml) ~= "string" or #params.xml == 0 then
     return nil, "INVALID_INPUT", "calc_stats 缺少 xml"
   end
-  local panel, code, message = calc_panel(params.xml)
+  local panel, code, message = calc_panel(params.xml, params.mainSkillOverride)
   if panel == nil then return nil, code, message end
   return panel
 end
@@ -1104,7 +1262,9 @@ local function method_diff_item(params)
   local output, output_code, output_message = build_output(build)
   if output == nil then return nil, output_code, output_message end
   local baseline_panel = panel_from_output(output)
+  baseline_panel.combatDetails = combat_details(output, build.calcsTab.mainEnv)
   baseline_panel.engineWarnings = engine_warnings(build)
+  baseline_panel.patchVersion = patch_version or null
 
   local items_tab = build.itemsTab
   local slot = type(items_tab) == "table" and type(items_tab.slots) == "table"
@@ -1132,7 +1292,9 @@ local function method_diff_item(params)
     candidate_ok, candidate_output = pcall(function() return build_output(candidate_build) end)
     if candidate_ok and candidate_output ~= nil then
       candidate_panel = panel_from_output(candidate_output)
+      candidate_panel.combatDetails = combat_details(candidate_output, candidate_build.calcsTab.mainEnv)
       candidate_panel.engineWarnings = engine_warnings(candidate_build)
+      candidate_panel.patchVersion = patch_version or null
     end
   else
     local previous_id = slot.selItemId
@@ -1145,7 +1307,9 @@ local function method_diff_item(params)
     candidate_ok, candidate_output = pcall(function() return build_output(build) end)
     if candidate_ok and candidate_output ~= nil then
       candidate_panel = panel_from_output(candidate_output)
+      candidate_panel.combatDetails = combat_details(candidate_output, build.calcsTab.mainEnv)
       candidate_panel.engineWarnings = engine_warnings(build)
+      candidate_panel.patchVersion = patch_version or null
     end
     pcall(function() items_tab:DeleteItem(candidate) end)
     pcall(function() slot:SetSelItemId(previous_id) end)

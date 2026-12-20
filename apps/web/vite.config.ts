@@ -7,8 +7,14 @@ import { defineConfig, type Plugin } from "vite";
 
 const webRoot = fileURLToPath(new URL(".", import.meta.url));
 const modsJsonPath = resolve(webRoot, "src/data/dict/mods.json");
-const cloudMode = process.env.PORT !== undefined || process.platform !== "win32";
-const webPort = Number(process.env.PORT ?? (cloudMode ? 3000 : 5173));
+const cloudMode =
+  process.env.DEFAULT_APP_PORT !== undefined ||
+  process.env.PORT !== undefined ||
+  process.platform !== "win32";
+const rawWebPort =
+  process.env.DEFAULT_APP_PORT ??
+  (process.env.PORT && process.env.PORT !== process.env.NGINX_PORT ? process.env.PORT : undefined);
+const webPort = Number(rawWebPort ?? (cloudMode ? 3000 : 5173));
 const daemonPort = Number(process.env.POE2_DAEMON_PORT ?? 18_888);
 const slimPacks = process.env.VITE_SLIM_PACKS === "1";
 

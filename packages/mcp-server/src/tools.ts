@@ -278,7 +278,7 @@ export function createToolDefinitions(
       name: "sim_calc_stats",
       title: "精确计算 DPS/EHP/一击线",
       description:
-        "调用 Headless PoB2 计算 DPS、角色属性、EHP、一击线、抗性、精魂和回复。combatDetails 细分主技能击中、有效暴击、异常伤害、综合 DPS 贡献、魔力续航，以及 damageBreakdown（五系伤害占比、直击/持续占比与频率/暴伤/Inc/More/穿透等乘区）与 skillBreakdown（全部启用技能及触发技能的真实 DPS 分布）。nodesOverride、gearOverride、jewelsOverride、skillsOverride 可用完整列表覆盖草稿数据，weaponSetOverride 可临时切换武器组（1 或 2）。weaponSetUsed 返回主技能实际使用的武器组。mapMods 可附加换界石词缀。",
+        "调用 Headless PoB2 计算 DPS、角色属性、EHP、一击线、抗性、精魂和回复。mainSkillOverride 可临时指定本次计算的主技能（支持国服中文或 PoB2 英文名）。combatDetails 细分主技能击中、有效暴击、异常伤害、综合 DPS 贡献、魔力续航，以及 damageBreakdown（五系伤害占比、直击/持续占比与频率/暴伤/Inc/More/穿透等乘区）与 skillBreakdown（全部启用技能及触发技能的真实 DPS 分布）。coverage 返回当前计算主技能、1.0 暂未建模技能/暗金/词缀清单、patchVersion 与 dpsReliable 置信标志。nodesOverride、gearOverride、jewelsOverride、skillsOverride 可用完整列表覆盖草稿数据，weaponSetOverride 可临时切换武器组（1 或 2）。weaponSetUsed 返回主技能实际使用的武器组。mapMods 可附加换界石词缀。",
       inputSchema: SimCalcStatsInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SimCalcStatsInputSchema, args);
@@ -311,7 +311,7 @@ export function createToolDefinitions(
       name: "sim_diff_item",
       title: "替换装备收益对比",
       description:
-        "将候选物品文本套用到指定槽位做假设性模拟，返回 DPS/EHP/一击线/抗性/精神值增量，并检查属性需求是否被破坏；不污染当前基线构筑。",
+        "将候选物品文本套用到指定槽位做假设性模拟，返回 DPS/EHP/一击线/抗性/精神值增量、coverage 覆盖率报告（标注 1.0 暂未建模联动机制与置信度），并检查属性需求是否被破坏；不污染当前基线构筑。",
       inputSchema: SimDiffItemInputSchema,
       handler: async (args) => {
         const parsed = parseArgs(SimDiffItemInputSchema, args);

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const POB_REPO = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git";
+const POB_TAG = process.env.POE2_CLOUD_POB_TAG ?? "v0.25.0";
 const LUAJIT_REPO = "https://github.com/LuaJIT/LuaJIT.git";
 
 function commandExists(cmd) {
@@ -57,20 +58,26 @@ export async function ensureCloudEngine(
     if (!commandExists("git")) {
       console.warn("[cloud-engine] 未检测到 git，跳过自动拉取 PoB2 数据目录。");
     } else {
-      rmSync(pobDir, { recursive: true, force: true });
+      const tmpPobDir = join(cloudVendorDir, `pob2-tmp-${process.pid}`);
+      rmSync(tmpPobDir, { recursive: true, force: true });
       mkdirSync(cloudVendorDir, { recursive: true });
-      console.log("[cloud-engine] 正在浅克隆 PathOfBuilding-PoE2 到系统临时缓存 ...");
+      console.log(`[cloud-engine] 正在浅克隆 PathOfBuilding-PoE2 (${POB_TAG}) 到系统临时缓存 ...`);
       const ok = await runAsync(
         "git",
-        ["clone", "--depth", "1", POB_REPO, pobDir],
+        ["clone", "--depth", "1", "--branch", POB_TAG, POB_REPO, tmpPobDir],
         cloudVendorDir,
       );
-      if (ok && existsSync(wrapperPath)) {
-        rmSync(join(pobDir, ".git"), { recursive: true, force: true });
-        changed = true;
+      if (ok && existsSync(join(tmpPobDir, "src", "HeadlessWrapper.lua"))) {
+        rmSync(join(tmpPobDir, ".git"), { recursive: true, force: true });
+        if (!existsSync(wrapperPath)) {
+          rmSync(pobDir, { recursive: true, force: true });
+          cpSync(tmpPobDir, pobDir, { recursive: true });
+          changed = true;
+        }
+        rmSync(tmpPobDir, { recursive: true, force: true });
         console.log("[cloud-engine] PoB2 数据目录就绪。");
       } else {
-        rmSync(pobDir, { recursive: true, force: true });
+        rmSync(tmpPobDir, { recursive: true, force: true });
         console.warn("[cloud-engine] 拉取 PathOfBuilding-PoE2 失败，将保持无引擎模式。");
       }
     }
@@ -82,18 +89,15 @@ export async function ensureCloudEngine(
     const targetBin = join(luajitDir, "luajit");
     const hasCompiler = commandExists("make") && (commandExists("gcc") || commandExists("cc"));
     if (commandExists("git") && hasCompiler) {
-      const srcDir = join(cloudVendorDir, "luajit-source");
+      const srcDir = join(cloudVendorDir, `luajit-source-${process.pid}`);
+      const tmpBin = join(luajitDir, `luajit.tmp.${process.pid}`);
+      rmSync(srcDir, { recursive: true, force: true });
       mkdirSync(cloudVendorDir, { recursive: true });
-      if (!existsSync(join(srcDir, "src", "Makefile"))) {
-        rmSync(srcDir, { recursive: true, force: true });
-      }
-      const cloned = existsSync(join(srcDir, "src", "Makefile"))
-        ? true
-        : await runAsync(
-            "git",
-            ["clone", "--depth", "1", "--branch", "v2.1", LUAJIT_REPO, srcDir],
-            cloudVendorDir,
-          );
+      const cloned = await runAsync(
+        "git",
+        ["clone", "--depth", "1", "--branch", "v2.1", LUAJIT_REPO, srcDir],
+        cloudVendorDir,
+      );
       if (cloned) {
         console.log("[cloud-engine] 正在编译 Linux LuaJIT v2.1 ...");
         const jobs = Math.max(1, Math.min(2, cpus().length));
@@ -101,14 +105,19 @@ export async function ensureCloudEngine(
         const builtBin = join(srcDir, "src", "luajit");
         if (built && existsSync(builtBin)) {
           mkdirSync(luajitDir, { recursive: true });
-          cpSync(builtBin, targetBin);
-          chmodSync(targetBin, 0o755);
-          rmSync(srcDir, { recursive: true, force: true });
+          cpSync(builtBin, tmpBin);
+          chmodSync(tmpBin, 0o755);
+          if (!existsSync(targetBin)) {
+            cpSync(tmpBin, targetBin);
+            chmodSync(targetBin, 0o755);
+            changed = true;
+          }
+          rmSync(tmpBin, { force: true });
           luajitPath = targetBin;
-          changed = true;
           console.log("[cloud-engine] Linux LuaJIT 编译完成。");
         }
       }
+      rmSync(srcDir, { recursive: true, force: true });
     } else {
       console.warn("[cloud-engine] 未检测到预装 luajit 或 gcc/make，跳过编译。");
     }

@@ -13,10 +13,15 @@ export class PobEngineError extends Error {
   }
 }
 
+export type EngineRestartReason = "crash" | "timeout";
+
 export class EngineRestartedError extends PobEngineError {
-  constructor(message: string) {
+  readonly reason: EngineRestartReason;
+
+  constructor(message: string, reason: EngineRestartReason = "crash") {
     super("ENGINE_RESTARTED", message, true);
     this.name = "EngineRestartedError";
+    this.reason = reason;
   }
 }
 

@@ -27,6 +27,7 @@ import type { BuildStore } from "../store/build-store.js";
 import { updateBuildXml } from "./build-xml.js";
 import { looksLikeCnClipboardText, parsedItemToPobText } from "./item-text.js";
 import { buildToolError } from "./result.js";
+import { buildSimCoverage, type SimCoverageCandidateItem } from "./sim-coverage.js";
 import { analyzeDefense, parseMapModInput } from "./sim-defense.js";
 import { createSystemDoctor } from "./sim-doctor.js";
 import {
@@ -39,6 +40,7 @@ import {
   pctDelta,
   toDefensePanel,
 } from "./sim-shared.js";
+import { loadWegameDicts, resolveGem } from "./wegame-dict.js";
 import { parsedJewelToPobText } from "./wegame-pob-xml.js";
 
 export interface SimServiceDeps {
@@ -85,23 +87,37 @@ export function createSimService(deps: SimServiceDeps): SimService {
     async simCalcStats(input: SimCalcStatsInput): Promise<ToolResult<SimCalcStatsOutput>> {
       const startedAt = now();
       try {
-        const { xml, detail, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
+        const rawMainSkillOverride = input.mainSkillOverride?.trim();
+        const resolvedMainSkillOverride =
+          rawMainSkillOverride !== undefined && rawMainSkillOverride.length > 0
+            ? (resolveGem(loadWegameDicts(), rawMainSkillOverride, {
+                support: false,
+                icon: null,
+                gemSkillIcon: null,
+              })?.name ?? rawMainSkillOverride)
+            : undefined;
+        const { xml, detail, hints, engineWarnings } = await loadBuildXml(
+          store,
+          input.buildId,
+          rawMainSkillOverride !== undefined
+            ? { mainSkillOverride: rawMainSkillOverride }
+            : undefined,
+        );
         const { gearOverride, jewelsOverride, nodesOverride, skillsOverride, weaponSetOverride } =
           input;
         const warnings = [...engineWarnings];
         const gear = gearOverride?.map((item) => ({ ...item }));
+        const effectiveDetail = {
+          ...detail,
+          gear: gear ?? detail.gear,
+          skills: skillsOverride ?? detail.skills,
+          tree:
+            jewelsOverride === undefined ? detail.tree : { ...detail.tree, jewels: jewelsOverride },
+        };
         const withItems = updateBuildXml(
           xml,
           detail,
-          {
-            ...detail,
-            gear: gear ?? detail.gear,
-            skills: skillsOverride ?? detail.skills,
-            tree:
-              jewelsOverride === undefined
-                ? detail.tree
-                : { ...detail.tree, jewels: jewelsOverride },
-          },
+          effectiveDetail,
           {
             gear,
             treeJewels: jewelsOverride,
@@ -116,8 +132,17 @@ export function createSimService(deps: SimServiceDeps): SimService {
               nodesOverride === undefined ? withItems : overrideTreeNodes(withItems, nodesOverride),
             preset: input.preset,
             ...(input.mapMods !== undefined ? { mapMods: input.mapMods } : {}),
+            ...(resolvedMainSkillOverride !== undefined
+              ? { mainSkillOverride: resolvedMainSkillOverride }
+              : {}),
           }),
         );
+        const mergedWarnings = [...new Set([...warnings, ...(panel.engineWarnings ?? [])])];
+        const coverage = buildSimCoverage({
+          detail: effectiveDetail,
+          panel,
+          warnings: mergedWarnings,
+        });
         const status = await statusOf();
         return okResult(
           {
@@ -127,7 +152,8 @@ export function createSimService(deps: SimServiceDeps): SimService {
             ...(panel.weaponSetUsed !== undefined ? { weaponSetUsed: panel.weaponSetUsed } : {}),
             ...(panel.characterStats ? { characterStats: panel.characterStats } : {}),
             ...(panel.combatDetails ? { combatDetails: panel.combatDetails } : {}),
-            engineWarnings: [...new Set([...warnings, ...(panel.engineWarnings ?? [])])],
+            engineWarnings: mergedWarnings,
+            coverage,
             ...toDefensePanel(panel),
           },
           engineMeta(status, elapsed(startedAt)),
@@ -135,12 +161,19 @@ export function createSimService(deps: SimServiceDeps): SimService {
             ...(input.mapMods !== undefined && input.mapMods.length > 0
               ? [`已叠加 ${input.mapMods.length} 条假设地图词缀，未污染已保存基准 Build。`]
               : []),
+            ...(!coverage.dpsReliable &&
+            (coverage.unmodeledSkills.length > 0 || coverage.unmodeledItems.length > 0)
+              ? [
+                  `当前构筑包含 ${coverage.unmodeledSkills.length + coverage.unmodeledItems.length} 项 PoB2 暂未完整建模的 1.0 技能/暗金联动机制（详见 coverage），面板仅反映已建模基础直伤/防御。`,
+                ]
+              : []),
             ...hints,
             ...(nodesOverride !== undefined ||
             gearOverride !== undefined ||
             jewelsOverride !== undefined ||
             skillsOverride !== undefined ||
-            weaponSetOverride !== undefined
+            weaponSetOverride !== undefined ||
+            rawMainSkillOverride !== undefined
               ? ["已按临时构筑草稿重新计算，已保存构筑保持原样。"]
               : []),
           ],
@@ -243,23 +276,36 @@ export function createSimService(deps: SimServiceDeps): SimService {
     async simDiffItem(input: SimDiffItemInput): Promise<ToolResult<SimDiffItemOutput>> {
       const startedAt = now();
       try {
-        const { xml, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
+        const { xml, detail, hints, engineWarnings } = await loadBuildXml(store, input.buildId);
         const candidateWarnings: string[] = [];
+        const extraCandidateItems: SimCoverageCandidateItem[] = [];
         const jewelId = /^(?:Jewel|插槽)\s+(\d+)$/.exec(input.slot.trim())?.[1];
         const slot = jewelId === undefined ? input.slot : `Jewel ${Number(jewelId)}`;
         const convert = (item: Parameters<typeof parsedItemToPobText>[0]) =>
           jewelId === undefined ? parsedItemToPobText(item, slot) : parsedJewelToPobText(item);
         let itemText: string;
         if (input.item !== undefined) {
+          extraCandidateItems.push({
+            name: input.item.name,
+            baseType: input.item.baseType,
+            rawText: input.item.rawText,
+          });
           const built = convert(input.item);
           candidateWarnings.push(...built.warnings);
           itemText = built.text;
         } else if (input.itemText !== undefined) {
           if (looksLikeCnClipboardText(input.itemText)) {
-            const built = convert(parseCnClipboardText(input.itemText));
+            const parsedCandidate = parseCnClipboardText(input.itemText);
+            extraCandidateItems.push({
+              name: parsedCandidate.name,
+              baseType: parsedCandidate.baseType,
+              rawText: input.itemText,
+            });
+            const built = convert(parsedCandidate);
             candidateWarnings.push(...built.warnings);
             itemText = built.text;
           } else {
+            extraCandidateItems.push({ rawText: input.itemText });
             itemText = input.itemText;
           }
         } else {
@@ -281,6 +327,20 @@ export function createSimService(deps: SimServiceDeps): SimService {
         );
         const status = await statusOf();
         const { baseline, candidate } = result;
+        const mergedWarnings = [
+          ...new Set([
+            ...engineWarnings,
+            ...candidateWarnings,
+            ...(baseline.engineWarnings ?? []),
+            ...(candidate.engineWarnings ?? []),
+          ]),
+        ];
+        const coverage = buildSimCoverage({
+          detail,
+          panel: candidate,
+          warnings: mergedWarnings,
+          extraItems: extraCandidateItems,
+        });
         return okResult(
           {
             buildId: input.buildId,
@@ -304,14 +364,8 @@ export function createSimService(deps: SimServiceDeps): SimService {
             attributeShortfalls: result.attributeShortfalls,
             spiritDelta: diffOrNull(baseline.spirit.used, candidate.spirit.used),
             requirementBroken: result.requirementBroken,
-            engineWarnings: [
-              ...new Set([
-                ...engineWarnings,
-                ...candidateWarnings,
-                ...(baseline.engineWarnings ?? []),
-                ...(candidate.engineWarnings ?? []),
-              ]),
-            ],
+            engineWarnings: mergedWarnings,
+            coverage,
           },
           engineMeta(status, elapsed(startedAt)),
           [

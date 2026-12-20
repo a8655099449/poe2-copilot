@@ -14,6 +14,7 @@ import { loadWegameDicts, resolveGem } from "./wegame-dict.js";
 import {
   buildGearItem,
   buildJewelItem,
+  isNonOffensiveMainSkill,
   parsedJewelToPobText,
   parseJewelSocketIndex,
   slotNameOf,
@@ -174,15 +175,23 @@ function updateSkills(
   const mainIndex = main ? groups.indexOf(main) : -1;
   const usable = (entry: Element) =>
     attributes(entry)["@_enabled"] !== "false" && namesIn(entry).length > 0;
+  const usableOffensive = (entry: Element, idx: number) =>
+    usable(entry) &&
+    !isNonOffensiveMainSkill(detail.skills[idx]?.mainSkill ?? detail.skills[idx]?.label);
+  const firstOffensive = groups.findIndex(usableOffensive);
   const marked = detail.skills.findIndex(
     (group) => group.isMain && group.enabled && group.mainSkill,
   );
   const chosen =
     marked !== -1
       ? marked
-      : main && mainIndex !== -1 && usable(main)
+      : main && mainIndex !== -1 && usableOffensive(main, mainIndex)
         ? mainIndex
-        : groups.findIndex(usable);
+        : firstOffensive !== -1
+          ? firstOffensive
+          : main && mainIndex !== -1 && usable(main)
+            ? mainIndex
+            : groups.findIndex(usable);
   attributes(ensureElement(sections, "Build"))["@_mainSocketGroup"] = String(
     Math.max(1, chosen + 1),
   );
@@ -273,6 +282,9 @@ export function updateBuildXml(
         !isDeepStrictEqual(old.mods, gear.mods) ||
         !isDeepStrictEqual(old.explicitMods, gear.explicitMods) ||
         !isDeepStrictEqual(old.implicitMods, gear.implicitMods) ||
+        !isDeepStrictEqual(old.enchantMods, gear.enchantMods) ||
+        !isDeepStrictEqual(old.runeMods, gear.runeMods) ||
+        !isDeepStrictEqual(old.socketedRunes, gear.socketedRunes) ||
         !isDeepStrictEqual(old.properties, gear.properties));
     const raw = rawChanged ? undefined : gear.rawText;
     if (raw && !looksLikeCnClipboardText(raw)) return raw;

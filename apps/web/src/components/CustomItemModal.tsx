@@ -31,6 +31,7 @@ import { translateBaseType } from "../lib/poe2-cn-dict.js";
 import { allocatedJewelSockets, jewelSocketId, NO_ALLOCATED_SOCKET } from "../lib/tree-graph.js";
 import { loadTreeAssets, type TreeAssets } from "../lib/use-tree-data.js";
 import type { ItemPreview } from "../types.js";
+import { SimCoverageBanner } from "./SimCoverageBanner.js";
 
 interface SocketOption {
   id: number;
@@ -562,6 +563,12 @@ export function CustomItemModal({
                     {t("：需求")} {entry.required} {t("/ 当前")} {entry.actual}
                   </p>
                 ))}
+                {result.coverage && (
+                  <SimCoverageBanner
+                    coverage={result.coverage}
+                    className="border-t border-gold-dim/25 pt-1.5 text-[11px] text-[#c7bca9]"
+                  />
+                )}
                 {warnings.map((warning) => (
                   <p key={warning} title={warning} className="break-words text-orange-300">
                     {game.notice(warning)}

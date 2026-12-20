@@ -6,6 +6,7 @@ import { ERROR_CATALOG } from "@poe2-copilot/contracts";
 import {
   EngineProtocolError,
   EngineRestartedError,
+  type EngineRestartReason,
   EngineUnavailableError,
   PobEngineError,
 } from "./errors.js";
@@ -82,6 +83,7 @@ export interface PobProcessOptions {
   env?: NodeJS.ProcessEnv;
   requestTimeoutMs?: number;
   statWeightsTimeoutMs?: number;
+  maxCrashRetries?: number;
 }
 
 const KNOWN_ENGINE_CODES: Readonly<Record<string, ErrorCode>> = {
@@ -105,6 +107,7 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
   private nextId = 1;
   private readonly pending = new Map<number, PendingRequest>();
   private version: string | null = null;
+  private patchVersion: string | null = null;
   private pinged = false;
   private restarts = 0;
   private disposed = false;
@@ -115,10 +118,12 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
 
   private readonly requestTimeoutMs: number;
   private readonly statWeightsTimeoutMs: number;
+  private readonly maxCrashRetries: number;
 
   constructor(private readonly options: PobProcessOptions) {
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.statWeightsTimeoutMs = options.statWeightsTimeoutMs ?? DEFAULT_STAT_WEIGHTS_TIMEOUT_MS;
+    this.maxCrashRetries = options.maxCrashRetries ?? 1;
   }
 
   async getStatus(): Promise<PobEngineStatus> {
@@ -130,15 +135,20 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
         // 引擎不可用不向状态查询抛错，保持 running=false 的诚实结果。
       }
     }
-    return { running: this.child !== null, version: this.version, restarts: this.restarts };
+    return {
+      running: this.child !== null,
+      version: this.version,
+      restarts: this.restarts,
+      ...(this.patchVersion !== null ? { patchVersion: this.patchVersion } : {}),
+    };
   }
 
   async calcStats(request: CalcStatsRequest): Promise<CalcStatsResult> {
-    await this.ensureStarted();
     const key = JSON.stringify([
       buildHash(request.buildXml),
       request.preset,
       request.mapMods ?? [],
+      request.mainSkillOverride ?? null,
     ]);
     return await this.statsCache.get(key, () =>
       this.enqueue(() =>
@@ -148,6 +158,9 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
             xml: request.buildXml,
             preset: request.preset,
             ...(request.mapMods !== undefined ? { mapMods: [...request.mapMods] } : {}),
+            ...(request.mainSkillOverride !== undefined
+              ? { mainSkillOverride: request.mainSkillOverride }
+              : {}),
           },
           this.requestTimeoutMs,
           parsePanel,
@@ -157,7 +170,6 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
   }
 
   async diffItem(request: DiffItemRequest): Promise<DiffItemResult> {
-    await this.ensureStarted();
     const key = JSON.stringify([
       buildHash(request.buildXml),
       request.preset,
@@ -182,7 +194,6 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
   }
 
   async calcStatWeights(request: StatWeightsRequest): Promise<StatWeightsResult> {
-    await this.ensureStarted();
     return await this.enqueue(() =>
       this.requestTyped(
         "stat_weights",
@@ -225,22 +236,40 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
         PingResultSchema.parse(raw),
       );
       this.version = ping.version;
+      if (ping.patchVersion !== undefined) this.patchVersion = ping.patchVersion;
       const warmup = await this.requestTyped("warmup", {}, WARMUP_TIMEOUT_MS, (raw) =>
         WarmupResultSchema.parse(raw),
       );
       if (!warmup.ready) throw new EngineUnavailableError("PoB2 引擎预热失败");
       if (warmup.version !== null) this.version = warmup.version;
+      if (warmup.patchVersion !== undefined) this.patchVersion = warmup.patchVersion;
       this.pinged = true;
     } catch (error) {
-      if (this.child === child) this.killChild("PoB2 引擎预热失败，已清理进程");
+      if (this.child === child) this.killChild("PoB2 引擎预热失败，已清理进程", "timeout");
       throw error;
     }
   }
 
   private enqueue<T>(compute: () => Promise<T>): Promise<T> {
     const result = this.calculationQueue.then(async () => {
-      await this.ensureStarted();
-      return compute();
+      let attempt = 0;
+      while (true) {
+        try {
+          await this.ensureStarted();
+          return await compute();
+        } catch (error) {
+          if (
+            error instanceof EngineRestartedError &&
+            error.reason === "crash" &&
+            !this.disposed &&
+            attempt < this.maxCrashRetries
+          ) {
+            attempt += 1;
+            continue;
+          }
+          throw error;
+        }
+      }
     });
     this.calculationQueue = result.catch(() => {});
     return result;
@@ -285,6 +314,7 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
     this.child = null;
     this.pinged = false;
     this.version = null;
+    this.patchVersion = null;
     this.clearCaches();
     this.failAll(new EngineUnavailableError(`无法启动 PoB2 引擎进程：${error.message}`));
   }
@@ -298,28 +328,31 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
     this.child = null;
     this.pinged = false;
     this.version = null;
+    this.patchVersion = null;
     this.clearCaches();
     const hadPending = this.pending.size > 0;
     this.failAll(
       new EngineRestartedError(
         `PoB2 引擎子进程意外退出（code=${String(code)}, signal=${String(signal)}），已清理待重启`,
+        "crash",
       ),
     );
     if (hadPending) this.restarts += 1;
   }
 
-  private killChild(reason: string): void {
+  private killChild(reason: string, restartReason: EngineRestartReason = "timeout"): void {
     const child = this.child;
     this.child = null;
     this.pinged = false;
     this.clearCaches();
     this.version = null;
+    this.patchVersion = null;
     this.restarts += 1;
     if (child !== null) {
       child.removeAllListeners("exit");
       child.kill();
     }
-    this.failAll(new EngineRestartedError(reason));
+    this.failAll(new EngineRestartedError(reason, restartReason));
   }
 
   private failAll(error: unknown): void {
@@ -389,8 +422,13 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
       const timer = setTimeout(() => {
         if (!this.pending.has(id)) return;
         this.pending.delete(id);
-        this.killChild(`引擎请求 ${method} 超时（${timeoutMs}ms），已熔断清理`);
-        reject(new EngineRestartedError(`引擎请求 ${method} 超时（${timeoutMs}ms），已熔断并重启`));
+        this.killChild(`引擎请求 ${method} 超时（${timeoutMs}ms），已熔断清理`, "timeout");
+        reject(
+          new EngineRestartedError(
+            `引擎请求 ${method} 超时（${timeoutMs}ms），已熔断并重启`,
+            "timeout",
+          ),
+        );
       }, timeoutMs);
       timer.unref();
       this.pending.set(id, {
@@ -410,7 +448,7 @@ export class LuaJitPobProcessAdapter implements PobEngineAdapter {
         if (!this.pending.has(id)) return;
         this.pending.delete(id);
         clearTimeout(timer);
-        reject(new EngineRestartedError(`写入引擎 stdin 失败：${error.message}`));
+        reject(new EngineRestartedError(`写入引擎 stdin 失败：${error.message}`, "crash"));
       });
     });
   }

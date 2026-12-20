@@ -845,5 +845,13 @@
   "清除": "Clear",
   "请先粘贴 POESESSID 或完整 Cookie 字符串": "Paste a POESESSID value or Cookie string first",
   "已保存在本机，AI 可立即直连国服市集检索并按 PoB2 收益排序。": "Saved locally. AI can now query China Trade and rank items with PoB2.",
-  "已清除本地保存的 Cookie。": "Cleared locally saved Cookie."
+  "已清除本地保存的 Cookie。": "Cleared locally saved Cookie.",
+  "当前计算主技能": "Calculated Main Skill",
+  "部分 1.0 机制暂未建模（点击展开明细）": "Some 1.0 mechanics not yet modeled (click for details)",
+  "部分 1.0 机制暂未建模（点击收起明细）": "Some 1.0 mechanics not yet modeled (hide details)",
+  "以下 1.0 联动或爆发机制暂未计入 PoB2 公式，当前面板仅反映已建模基础直伤与防御。": "The 1.0 triggers or burst mechanics below are not yet modeled in PoB2; reported stats reflect modeled base hit/DoT and defences only.",
+  "暂未建模技能（{0}）": "Unmodeled Skills ({0})",
+  "暂未建模暗金 / 基底（{0}）": "Unmodeled Uniques / Bases ({0})",
+  "未识别词缀（{0}）": "Unrecognized Modifiers ({0})",
+  "1.0 增量数据层": "1.0 Data Patch Layer"
 }

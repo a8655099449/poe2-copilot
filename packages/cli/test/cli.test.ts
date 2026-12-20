@@ -339,19 +339,64 @@ describe("poe2 CLI sim / doctor --json", () => {
     expect(Array.isArray(result.data.hints)).toBe(true);
   });
 
-  it("sim calc --json 返回 pob_engine 面板", async () => {
+  it("sim calc --json 返回 pob_engine 面板与 coverage，并支持 --main-skill 覆盖主技能", async () => {
     const buildId = await importBuild();
-    const engine = new MockPobEngineAdapter();
-    expect(await run(["sim", "calc", "--build", buildId, "--json"], engine)).toBe(0);
+    const engine = new MockPobEngineAdapter({
+      panel: mockPanel({
+        patchVersion: "1.0-pob2-compat.1",
+        combatDetails: {
+          dps: 1_000_000,
+          dpsScope: "main_skill",
+          mainSkill: "Whirling Blades",
+          averageHit: 12000,
+          hitChance: 100,
+          effectiveCritChance: 35,
+          ailments: {
+            ignite: { dps: null, damagePerApplication: null },
+            bleed: { dps: null, damagePerApplication: null },
+            poison: { dps: null, damagePerApplication: null },
+          },
+          contributions: [],
+          contributionCount: 0,
+          mana: {
+            costPerUse: 15,
+            percentCostPerUse: null,
+            sustainedCost: 30,
+            percentSustainedCost: null,
+            regenPerSecond: 35,
+            leechPerSecond: null,
+            onHitPerSecond: null,
+            estimatedNetPerSecond: 5,
+          },
+        },
+      }),
+    });
+    expect(
+      await run(["sim", "calc", "--build", buildId, "--main-skill", "回旋之刃", "--json"], engine),
+    ).toBe(0);
     const result = lastJson() as {
       ok: boolean;
       meta: { source: string; engineVersion?: string };
-      data: { fullDps: number; ehp: number };
+      data: {
+        fullDps: number;
+        ehp: number;
+        coverage?: {
+          dpsReliable: boolean;
+          activeMainSkill: string | null;
+          patchVersion: string | null;
+        };
+      };
     };
     expect(result.ok).toBe(true);
     expect(result.meta.source).toBe("pob_engine");
     expect(result.meta.engineVersion).toBe("mock-pob-2.0.0");
     expect(result.data.fullDps).toBe(1_000_000);
+    expect(engine.calls[0]?.request).toMatchObject({ mainSkillOverride: "Whirling Blades" });
+    expect(result.data.coverage).toMatchObject({
+      dpsReliable: true,
+      activeMainSkill: "回旋之刃",
+      patchVersion: "1.0-pob2-compat.1",
+    });
   });
 
   it("sim diagnose-defense --map-file 解析换界石并叠加词缀", async () => {

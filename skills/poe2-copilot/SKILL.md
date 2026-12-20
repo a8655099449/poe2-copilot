@@ -45,8 +45,8 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 ### SOP A：排查“为什么 T15 老猝死”（防御诊断）
 当用户问“我为什么刷 T15 容易暴毙/猝死”时，按以下 5 步执行：
 1. 调用 `build_inspect(buildId, section="defense")` 与 `sim_calc_stats(buildId, preset="mapping")` 获取裸面板基线。
-   比较草稿时，可向 `sim_calc_stats` 传入完整的 `nodesOverride`、`gearOverride`、`jewelsOverride` 或 `skillsOverride` 列表。空数组清空对应分组，省略字段时沿用存档值。`weaponSetOverride` 可临时选用武器组 1 或 2，`weaponSetUsed` 表示 PoB2 主技能实际使用的武器组。`characterStats` 返回 PoB2 实时属性。CLI 可通过 `poe2 sim calc --build <buildId> --draft-file <JSON> --json` 读取同样的覆盖字段。
-   用 `combatDetails.dpsScope` 区分综合 DPS 和主技能 DPS。该对象另含主技能平均击中、命中率、有效暴击率、异常分项、综合 DPS 贡献和魔力续航，以及 `damageBreakdown`（五系伤害占比、直击/持续占比与频率/暴伤/Inc/More/穿透乘区）和 `skillBreakdown`（全部启用及触发技能的真实 DPS 分布，不依赖是否勾选 FullDPS）。分析 BD 伤害来源时必须优先读取 `damageBreakdown` 与 `skillBreakdown`。每秒耗蓝由 PoB2 提供，魔力净变化为估算。生存复核可同时看 `resists.overcap` 与 `recovery` 中的偷取、单次击回和护盾充能数据。
+   比较草稿时，可向 `sim_calc_stats` 传入完整的 `nodesOverride`、`gearOverride`、`jewelsOverride` 或 `skillsOverride` 列表，或通过 `mainSkillOverride`（支持中/英文主动技能名，如 `"回旋之刃"`）临时指定计算主技能组。空数组清空对应分组，省略字段时沿用存档值。`weaponSetOverride` 可临时选用武器组 1 或 2，`weaponSetUsed` 表示 PoB2 主技能实际使用的武器组。`characterStats` 返回 PoB2 实时属性。CLI 可通过 `poe2 sim calc --build <buildId> [--main-skill <技能名>] [--draft-file <JSON>] --json` 读取同样的覆盖字段。
+   用 `combatDetails.dpsScope` 区分综合 DPS 和主技能 DPS。该对象另含主技能平均击中、命中率、有效暴击率、异常分项、综合 DPS 贡献和魔力续航，以及 `damageBreakdown`（五系伤害占比、直击/持续占比与频率/暴伤/Inc/More/穿透乘区）和 `skillBreakdown`（全部启用及触发技能的真实 DPS 分布，不依赖是否勾选 FullDPS）。同时必须读取 `coverage`（`{ dpsReliable, activeMainSkill, unmodeledSkills, unmodeledItems, unmodeledMods, patchVersion }`）：若 `coverage.dpsReliable === false`，必须向玩家明确说明当前 `fullDps` 仅代表 `activeMainSkill` 的已建模直伤/基础部分，并逐项列出 `unmodeledSkills` 与 `unmodeledItems` 中尚未由 PoB2 建模的 1.0 爆发联动机制（如 `灵体穿刺` 引爆、`贝尔蒙德之厄` 5 层穿刺与 `蝙翼迷雾`、`苍白王谕` 亲和条件、`圣洁君临` 偷词缀），严禁将基础直伤当成总爆发上限或口算补系数。每秒耗蓝由 PoB2 提供，魔力净变化为估算。生存复核可同时看 `resists.overcap` 与 `recovery` 中的偷取、单次击回和护盾充能数据。
    - 若构筑来自 WeGame 快照（`buildId` 的 `sourceType` 为 `wegame_file`/`wegame_json`/`wegame_share`），`defense` 段的 `defense` 字段会走 Headless PoB2（引擎就绪时），同时保留 `officialPanel` 作为交叉证据；若 `meta.source="local_store"` 或 hints 提示回退，说明引擎未就绪，**不要**把官方 DPS 当精确模拟结果，也不要编造 EHP/一击线。
 2. 询问或通过 `clipboard_read_latest()` 获取玩家刚翻车的那张异界地图（Waystone）词缀（若有）。
 3. 调用 `sim_diagnose_defense(buildId, mapTextOrMods, targetTier=15)` 获取结构化脆弱点报告。
@@ -108,7 +108,7 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 
 ## 5. PoB2 精度与市集策略补充
 
-- 先检查 `engineWarnings[]` 与 hints；有未支持机制时应明确“当前可还原部分”的估计，不能承诺与 WeGame 单技能官方面板相同。腐化宝石不代表禁用；快照缺少启用/武器组/战斗条件时会标明假设。PoB2 EHP 与 Max Hit 可在体检上看到；双面板差值必须保留来源。
+- 先检查 `coverage`、`engineWarnings[]` 与 `hints`：`coverage.dpsReliable === false` 或有未支持机制时应明确“当前可还原部分（`coverage.activeMainSkill`）”的真实模拟值，并如实展示 `unmodeledSkills` / `unmodeledItems` / `unmodeledMods`，绝不能承诺与 WeGame 单技能官方面板相同或私自补乘系数。腐化宝石不代表禁用；快照缺少启用/武器组/战斗条件时会标明假设。PoB2 EHP 与 Max Hit 可在体检上看到；双面板差值必须保留来源。
 - stat-weights 按实际相对增益排序；balanced 是 DPS、EHP 各 50% 相对变化，而不是把两个不同量纲数值直接相加。默认 topN 裁剪。
 - 市集 L0 的 webUrl 带查询条件。realm=cn|intl|tw；认证须本机设置区服各自 Cookie，绝不把凭证复制到 Agent、引擎或输出。游客复杂度 45、认证 160，Weighted Sum 游客无法在预算内时直接给 L0 链接。强制 securable、遵守 Retry-After，不自动交易。
 - 权重的 strategyBonusPct 是抗性余量查询策略（非实测增益）；rank 按 priceDiv 统一预算和单位神圣收益，未知兑换率不猜测、不作为有效评分。可传实际 currencyRates 或本地环境。缺少台服词库映射的物品不伪造模拟。

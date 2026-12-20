@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuildSimulation } from "../api/useBuildSimulation.js";
 import { formatCombatValue, skillDisplayName } from "../format.js";
 import { useLanguage } from "../lib/i18n.js";
+import { SimCoverageBanner } from "./SimCoverageBanner.js";
 
 interface CombatStatsProps {
   weaponSet: WeaponSet;
@@ -247,6 +248,12 @@ export function CombatStats({
           pending={pending}
         />
       </div>
+      {!showOfficial && stats !== null && (
+        <SimCoverageBanner
+          coverage={stats.coverage}
+          mainSkillFallback={details?.mainSkill ?? null}
+        />
+      )}
       {error && (
         <p
           role="status"

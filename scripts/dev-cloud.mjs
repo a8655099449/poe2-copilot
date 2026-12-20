@@ -111,14 +111,6 @@ if (isProd) {
     });
     if (build.status !== 0) process.exit(build.status ?? 1);
   }
-  const cloudRes = await ensureCloudEngine(root);
-  const daemonEnv = {
-    ...env,
-    ...(cloudRes.pobDir && !env.POE2_POB_DIR ? { POE2_POB_DIR: cloudRes.pobDir } : {}),
-    ...(cloudRes.luajitPath && !env.POE2_LUAJIT_PATH
-      ? { POE2_LUAJIT_PATH: cloudRes.luajitPath }
-      : {}),
-  };
   const daemonArgs = [
     join(daemonDir, "dist", "index.js"),
     "--host",
@@ -129,7 +121,42 @@ if (isProd) {
     join(webDir, "dist"),
     ...(isCloud ? ["--cloud-web"] : []),
   ];
-  spawnManaged("Daemon", process.execPath, daemonArgs, root, daemonEnv);
+  let prodExtraEnv = {};
+  let prodChild = spawnManaged("Daemon", process.execPath, daemonArgs, root, env);
+  if (process.platform !== "win32") {
+    void ensureCloudEngine(root)
+      .then((res) => {
+        if (stopping) return;
+        const nextExtra = {
+          ...(res.pobDir && !env.POE2_POB_DIR ? { POE2_POB_DIR: res.pobDir } : {}),
+          ...(res.luajitPath && !env.POE2_LUAJIT_PATH
+            ? { POE2_LUAJIT_PATH: res.luajitPath }
+            : {}),
+        };
+        const envAdded =
+          nextExtra.POE2_POB_DIR !== prodExtraEnv.POE2_POB_DIR ||
+          nextExtra.POE2_LUAJIT_PATH !== prodExtraEnv.POE2_LUAJIT_PATH;
+        prodExtraEnv = nextExtra;
+        if ((res.changed || envAdded) && prodChild !== null) {
+          const old = prodChild;
+          prodChild = null;
+          children.delete(old);
+          old.removeAllListeners("exit");
+          old.once("exit", () => {
+            if (!stopping) {
+              prodChild = spawnManaged("Daemon", process.execPath, daemonArgs, root, {
+                ...env,
+                ...prodExtraEnv,
+              });
+            }
+          });
+          old.kill("SIGTERM");
+        }
+      })
+      .catch((err) => {
+        console.warn("[poe2-copilot] 生产模式后台准备 PoB2 引擎失败：", err);
+      });
+  }
 } else {
   // 开发模式优先立即拉起 Vite 监听 3000 端口，确保容器健康检查秒过，再并行就绪后端 Daemon
   const viteBin = resolveBin(webDir, "vite");
@@ -144,10 +171,12 @@ if (isProd) {
   spawnManaged("Vite", process.execPath, viteArgs, webDir);
 
   let tsxCli = null;
-  try {
-    tsxCli = resolveBin(daemonDir, "tsx");
-  } catch {
-    tsxCli = null;
+  if (process.env.DISABLE_HMR !== "true") {
+    try {
+      tsxCli = resolveBin(daemonDir, "tsx");
+    } catch {
+      tsxCli = null;
+    }
   }
 
   let daemonChild = null;

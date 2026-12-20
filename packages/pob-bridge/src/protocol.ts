@@ -15,6 +15,7 @@ export const EnginePanelSchema = DefensePanelSchema.extend({
   characterStats: CharacterStatsSchema.optional(),
   combatDetails: CombatDetailsSchema.optional(),
   weaponSetUsed: WeaponSetSchema.optional(),
+  patchVersion: z.string().nullable().optional(),
 });
 
 export const DiffItemResultSchema = z.object({
@@ -48,11 +49,13 @@ export const StatWeightsResultSchema = z.object({
 
 export const PingResultSchema = z.object({
   version: z.string().nullable(),
+  patchVersion: z.string().nullable().optional(),
 });
 
 export const WarmupResultSchema = z.object({
   ready: z.boolean(),
   version: z.string().nullable(),
+  patchVersion: z.string().nullable().optional(),
 });
 
 export const RpcEnvelopeSchema = z.object({

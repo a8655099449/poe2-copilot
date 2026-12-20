@@ -96,6 +96,8 @@ const CN_SLOT_PREFIXES: Readonly<Record<string, string>> = {
   魔杖: "wand",
   长矛: "spear",
   长棍: "quarterstaff",
+  匕首: "dagger",
+  短剑: "dagger",
 };
 
 const BASE_TYPE_GROUPS: Readonly<Record<string, string>> = {
@@ -109,10 +111,178 @@ const BASE_TYPE_GROUPS: Readonly<Record<string, string>> = {
   Wand: "wand",
   Spear: "spear",
   Quarterstaff: "quarterstaff",
+  Dagger: "dagger",
+  Claw: "claw",
+  "One Hand Sword": "one hand sword",
+  "Two Hand Sword": "two hand sword",
+  "One Hand Axe": "one hand axe",
+  "Two Hand Axe": "two hand axe",
   "One Hand Mace": "one hand mace",
   "Two Hand Mace": "two hand mace",
+  Flail: "flail",
   Talisman: "talisman",
 };
+
+/**
+ * 纯保留光环、纯辅助/触发器、功能性残片/姿态/防御增益：
+ * 自动推断 `<Build mainSocketGroup>` 时必须跳过，除非用户显式传入 `mainSkillOverride`、
+ * 用户在界面手动锁定了 `isMain`，或角色快照没有任何主动输出技能组。
+ */
+const NON_OFFENSIVE_MAIN_SKILLS: ReadonlySet<string> = new Set([
+  "Remnants of Kalguur",
+  "卡古兰残片",
+  "Wind Dancer",
+  "风舞者",
+  "Blasphemy",
+  "诅咒光环",
+  "Verisium Manifestations",
+  "维金化形",
+  "Ravenous Swarm",
+  "饕餮虫群",
+  "Eclipse",
+  "黑暗之蚀",
+  "Cloak of Darkness",
+  "黑暗披风",
+  "Into The Shadows",
+  "遁入暗影",
+  "Shadowstep",
+  "暗影步",
+  "Shadow Illusion",
+  "暗影幻象",
+  "Maligaro's Extraction",
+  "马雷格罗的完美",
+  "马雷格罗的汲取",
+  "Grim Feast",
+  "冷酷之宴",
+  "Ghost Dance",
+  "鬼魂之舞",
+  "Time of Need",
+  "急迫时刻",
+  "Withering Presence",
+  "凋零光环",
+  "Archmage",
+  "大法师",
+  "Berserk",
+  "狂战",
+  "Scavenged Plating",
+  "拾荒护板",
+  "Overwhelming Presence",
+  "威压光环",
+  "Attrition",
+  "消耗战",
+  "Meditation",
+  "冥想",
+  "Convalescence",
+  "休养",
+  "Blink",
+  "闪现",
+  "Lingering Illusion",
+  "残存幻象",
+  "Mana Remnants",
+  "魔力残片",
+  "Life Remnants",
+  "生命残片",
+  "Alchemist's Boon",
+  "炼金术士的恩惠",
+  "Combat Frenzy",
+  "战斗狂怒",
+  "Charge Infusion",
+  "充能灌注",
+  "Sacrifice",
+  "献祭",
+  "Trinity",
+  "三位一体",
+  "Plague Bearer",
+  "瘟疫使徒",
+  "Herald of Ash",
+  "灰烬之捷",
+  "Herald of Ice",
+  "冰霜之捷",
+  "Herald of Thunder",
+  "闪电之捷",
+  "Herald of Plague",
+  "瘟疫之捷",
+  "Herald of Blood",
+  "鲜血之捷",
+  "Purity of Fire",
+  "火焰净化",
+  "Purity of Ice",
+  "冰霜净化",
+  "Purity of Lightning",
+  "闪电净化",
+  "Arctic Armour",
+  "极地装甲",
+  "Magma Barrier",
+  "熔岩屏障",
+  "Cast on Critical",
+  "暴击时施放",
+  "Cast on Shock",
+  "感电时施放",
+  "Cast on Freeze",
+  "冰冻时施放",
+  "Cast on Ignite",
+  "点燃时施放",
+  "Cast on Dodge",
+  "躲闪时施放",
+  "Cast on Minion Death",
+  "召唤物死亡时施放",
+  "Elemental Invocation",
+  "元素祈愿",
+  "Reaper's Invocation",
+  "收割者祈愿",
+  "Barrier Invocation",
+  "屏障祈愿",
+  "普通攻击",
+]);
+
+const NON_OFFENSIVE_SKILL_IDS: ReadonlySet<string> = new Set([
+  "remnants_of_kalguur",
+  "maligaros_perfection",
+  "wind_dancer",
+  "blasphemy",
+  "ravenous_swarm",
+  "eclipse",
+  "verisium_manifestations",
+]);
+
+const OFFICIAL_SKILL_ID_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  comet: ["彗星落", "彗星", "Comet"],
+  elemental_weakness: ["元素要害", "Elemental Weakness"],
+  temporal_chains: ["时空锁链", "Temporal Chains"],
+  vulnerability: ["脆弱", "Vulnerability"],
+  soul_offering: ["灵之奉献", "Soul Offering"],
+  killing_palm: ["终结掌", "夺命掌", "Killing Palm"],
+  whirling_assault: ["旋风击", "Whirling Assault"],
+  hollow_form: ["空明形态", "虚空形态"],
+  triggered_curse_zone_hazard_explosion: [
+    "德瑞的黑暗设计",
+    "德瑞的黑暗谋略",
+    "黑暗业报",
+    "德瑞的毁灭",
+    "Doedre's Undoing",
+    "Dark Consequences",
+  ],
+  teleport_ball: ["闪电传送", "Lightning Warp"],
+  ball_lightning: ["天雷之珠", "Ball Lightning"],
+  galvanic_field: ["电流场"],
+  frost_wall: ["冰墙", "Frost Wall"],
+  arc: ["电弧", "Arc"],
+  spark: ["电球", "Spark"],
+  whirling_blades: ["回旋之刃", "Whirling Blades"],
+  blade_of_night: ["暗夜之刃", "Blade of Night"],
+  eclipse: ["黑暗之蚀", "Eclipse"],
+  wind_dancer: ["风舞者", "Wind Dancer"],
+  blasphemy: ["诅咒光环", "Blasphemy"],
+  ravenous_swarm: ["饕餮虫群", "Ravenous Swarm"],
+  repulsion: ["斥退", "Repulsion"],
+  remnants_of_kalguur: ["卡古兰残片", "Remnants of Kalguur"],
+  maligaros_perfection: ["马雷格罗的完美", "Maligaro's Extraction"],
+};
+
+export function isNonOffensiveMainSkill(name: string | null | undefined): boolean {
+  if (name === null || name === undefined || name.trim().length === 0) return true;
+  return NON_OFFENSIVE_MAIN_SKILLS.has(name.trim());
+}
 
 function xmlEscape(text: string): string {
   return text
@@ -161,7 +331,53 @@ function levelReqOf(gear: GearSlot): number | null {
 
 interface RuneSockets {
   lines: string[];
+  fallbackModLines: string[];
   warnings: string[];
+}
+
+function runeLineTemplate(line: string): string {
+  return line
+    .trim()
+    .toLowerCase()
+    .replace(/[+-]?\d+(?:\.\d+)?/g, "#");
+}
+
+function translateScopedRuneModLines(
+  rawLines: readonly string[],
+  groups: readonly string[],
+): { lines: string[]; warnings: string[] } {
+  const out: string[] = [];
+  const warnings: string[] = [];
+  let bonded = false;
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) continue;
+    if (trimmed === "羁绊" || trimmed === "羁绊：" || trimmed === "羁绊:") {
+      bonded = true;
+      continue;
+    }
+    if (trimmed.startsWith("羁绊")) continue;
+    if (bonded) continue;
+    const prefixed = trimmed.match(/^([^:：]+)[:：]\s*(.+)$/);
+    let group = "";
+    let payload = trimmed;
+    if (prefixed !== null) {
+      const mapped = CN_SLOT_PREFIXES[prefixed[1] ?? ""];
+      if (mapped !== undefined) {
+        group = mapped;
+        payload = (prefixed[2] ?? "").trim();
+      }
+    }
+    if (payload.length === 0 || payload === "羁绊") continue;
+    if (group !== "" && !groups.includes(group)) continue;
+    const translated = translateModLine(payload);
+    if (translated.en !== null) {
+      out.push(translated.en);
+    } else if (!translated.skipped && /[\u4e00-\u9fff]/.test(payload)) {
+      warnings.push(payload);
+    }
+  }
+  return { lines: out, warnings };
 }
 
 function runeGroupsForSlot(slotName: string, baseType: string | null): string[] {
@@ -191,7 +407,7 @@ function resolveRune(
   };
   const alias = aliases[rune.name];
   if (alias && dicts.runes[alias]) return alias;
-  const expectations: { group: string; line: string }[] = [];
+  const expectations: { groups: readonly string[]; line: string }[] = [];
   let bonded = false;
   for (const mod of rune.mods) {
     const trimmed = mod.trim();
@@ -215,17 +431,19 @@ function resolveRune(
     const translated = translateModLine(payload);
     if (translated.en === null) continue;
     if (group !== "" && !groups.includes(group)) continue;
-    for (const candidate of group === "" ? groups : [group]) {
-      expectations.push({ group: candidate, line: translated.en });
-    }
+    expectations.push({
+      groups: group === "" ? groups : [group],
+      line: translated.en,
+    });
   }
   if (expectations.length === 0) return null;
   let best: { name: string; score: number } | null = null;
   for (const [name, slotMap] of Object.entries(dicts.runes)) {
     let score = 0;
     for (const expectation of expectations) {
-      const slotData = slotMap[expectation.group];
-      if (slotData?.lines.includes(expectation.line)) score += 1;
+      if (expectation.groups.some((g) => slotMap[g]?.lines.includes(expectation.line) === true)) {
+        score += 1;
+      }
     }
     if (score > 0 && (best === null || score > best.score)) best = { name, score };
   }
@@ -241,22 +459,74 @@ function runeSockets(
 ): RuneSockets {
   const sockets = gear.socketedRunes ?? [];
   const runes = sockets.filter((rune) => rune.kind !== "jewel");
-  if (sockets.length === 0) return { lines: [], warnings: [] };
   const groups = runeGroupsForSlot(slotName, baseType);
   const warnings: string[] = [];
+  const fallbackModLines: string[] = [];
+
+  if (sockets.length === 0 || runes.length === 0) {
+    const headerLines =
+      sockets.length > 0
+        ? [`Sockets: ${sockets.map((socket) => (socket.kind === "jewel" ? "J" : "S")).join(" ")}`]
+        : [];
+    if ((gear.runeMods?.length ?? 0) > 0) {
+      const translated = translateScopedRuneModLines(gear.runeMods ?? [], groups);
+      for (const line of translated.lines) {
+        fallbackModLines.push(`{rune}${line}`);
+      }
+      warnings.push(...translated.warnings);
+    }
+    return { lines: headerLines, fallbackModLines, warnings };
+  }
+
   const lines: string[] = [
     `Sockets: ${sockets.map((socket) => (socket.kind === "jewel" ? "J" : "S")).join(" ")}`,
   ];
+  const coveredTemplates = new Set<string>();
+  let unresolvedCount = 0;
+  let unresolvedWithEmptyMods = 0;
+
   for (const rune of runes) {
     const resolved = resolveRune(dicts, rune, groups);
     if (resolved === null) {
+      unresolvedCount += 1;
       lines.push("Rune: None");
-      warnings.push(`${slotName} 符文/雕像「${rune.name}」未在 PoB2 数据中匹配，已按空插槽处理`);
+      const perRune = translateScopedRuneModLines(rune.mods, groups);
+      if (perRune.lines.length > 0) {
+        for (const line of perRune.lines) {
+          fallbackModLines.push(`{rune}${line}`);
+          coveredTemplates.add(runeLineTemplate(line));
+        }
+        warnings.push(`${slotName} 符文/雕像「${rune.name}」未在 PoB2 数据中匹配，已回退翻译词缀`);
+      } else {
+        unresolvedWithEmptyMods += 1;
+        warnings.push(`${slotName} 符文/雕像「${rune.name}」未在 PoB2 数据中匹配，已按空插槽处理`);
+      }
+      warnings.push(...perRune.warnings);
     } else {
       lines.push(`Rune: ${resolved}`);
+      const slotMap = dicts.runes[resolved];
+      if (slotMap !== undefined) {
+        for (const group of groups) {
+          for (const runeLine of slotMap[group]?.lines ?? []) {
+            coveredTemplates.add(runeLineTemplate(runeLine));
+          }
+        }
+      }
     }
   }
-  return { lines, warnings };
+
+  if (unresolvedCount > 0 && unresolvedWithEmptyMods > 0 && (gear.runeMods?.length ?? 0) > 0) {
+    const fallback = translateScopedRuneModLines(gear.runeMods ?? [], groups);
+    for (const line of fallback.lines) {
+      const template = runeLineTemplate(line);
+      if (!coveredTemplates.has(template)) {
+        fallbackModLines.push(`{rune}${line}`);
+      }
+    }
+    warnings.push(...fallback.warnings);
+  }
+
+  return { lines, fallbackModLines, warnings };
 }
 
 function insertBeforeImplicits(lines: string[], extra: string[]): string[] {
@@ -278,9 +548,16 @@ function buildUniqueItem(dicts: WegameDicts, gear: GearSlot, slotName: string): 
   if (entry === undefined) return null;
   const lines = entry.raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (!lines[0]?.startsWith("Rarity:")) lines.unshift("Rarity: UNIQUE");
-  const runes = runeSockets(dicts, gear, slotName, entry.base);
+  const baseData = dicts.bases[entry.base];
+  const runes = runeSockets(dicts, gear, slotName, baseData?.type ?? entry.base);
+  const withRunes = insertBeforeImplicits(lines, runes.lines);
+  if (runes.fallbackModLines.length > 0) {
+    const corruptedIdx = withRunes.findIndex((line) => line.trim() === "Corrupted");
+    if (corruptedIdx === -1) withRunes.push(...runes.fallbackModLines);
+    else withRunes.splice(corruptedIdx, 0, ...runes.fallbackModLines);
+  }
   return {
-    text: insertBeforeImplicits(lines, runes.lines).join("\n"),
+    text: withRunes.join("\n"),
     warnings: runes.warnings,
   };
 }
@@ -311,23 +588,14 @@ function buildGenericItem(dicts: WegameDicts, gear: GearSlot, slotName: string):
     baseData !== undefined && baseData.implicit.length > 0 ? expandRange(baseData.implicit) : null;
 
   const runeSet = new Set(gear.runeMods ?? []);
-  const explicitSource =
-    gear.explicitMods === undefined
-      ? (gear.mods ?? [])
-      : [
-          ...gear.explicitMods,
-          ...(gear.mods ?? []).filter(
-            (line) =>
-              !gear.explicitMods?.includes(line) &&
-              !(gear.implicitMods ?? []).includes(line) &&
-              !(gear.enchantMods ?? []).includes(line),
-          ),
-        ];
+  // 若显式提供了 explicitMods（如换装草稿 gearOverride 或已拆分词缀），仅以 explicitMods 为准，绝不混入旧 mods。
+  const explicitSource = gear.explicitMods !== undefined ? gear.explicitMods : (gear.mods ?? []);
   const explicit = translateMods(
     explicitSource.filter(
       (line) =>
         !runeSet.has(line) &&
-        !(gear.explicitMods === undefined && (gear.implicitMods ?? []).includes(line)),
+        !(gear.explicitMods === undefined && (gear.implicitMods ?? []).includes(line)) &&
+        !(gear.explicitMods === undefined && (gear.enchantMods ?? []).includes(line)),
     ),
   );
 
@@ -363,7 +631,7 @@ function buildGenericItem(dicts: WegameDicts, gear: GearSlot, slotName: string):
   const levelReq = levelReqOf(gear);
   if (levelReq !== null) lines.push(`LevelReq: ${levelReq}`);
   lines.push(`Implicits: ${rawImplicitCount}`);
-  lines.push(...implicit.lines, ...enchantLines, ...explicit.lines);
+  lines.push(...implicit.lines, ...enchantLines, ...runes.fallbackModLines, ...explicit.lines);
   if (gear.corrupted) lines.push("Corrupted");
 
   return { text: lines.join("\n"), warnings };
@@ -444,21 +712,44 @@ const MINION_IDS: Readonly<Record<string, string>> = {
   "伙伴：群奔狼人": "Metadata/Monsters/Werewolves/WerewolfPack1",
   "伙伴：泽廓尔，碾压者": "Metadata/Monsters/Quadrilla/QuadrillaBossMinion2",
 };
+
+interface ActiveGemCandidate {
+  ordinal: number;
+  cnName: string;
+  enName: string;
+  level: number;
+  isOffensive: boolean;
+}
+
 interface SkillGroupXml {
   minions: { id: string; type: "Spectre" | "BeastCompanion" }[];
-  xml: string;
+  gemXml: string[];
+  label: string;
+  source: string | undefined;
+  isUserMain: boolean;
+  supportCount: number;
+  activeCandidates: ActiveGemCandidate[];
   mainActiveSkill: number;
   mainActiveName: string | null;
   sourceMainSkill: string | null;
-  matchedDesiredMain: boolean;
   warnings: string[];
   enabled: boolean;
+}
+
+function renderSkillGroupElement(group: SkillGroupXml): string {
+  const skillAttrs = [
+    attr("enabled", group.enabled ? "true" : "false"),
+    attr("includeInFullDPS", group.enabled ? "true" : "nil"),
+    attr("label", group.label),
+    attr("mainActiveSkill", group.mainActiveSkill),
+    attr("mainActiveSkillCalcs", group.mainActiveSkill),
+  ].join(" ");
+  return `<Skill ${skillAttrs}>\n${group.gemXml.join("\n")}\n</Skill>`;
 }
 
 function buildSkillGroup(
   dicts: WegameDicts,
   group: BuildDetail["skills"][number],
-  desiredMain: string | null,
 ): SkillGroupXml | null {
   const warnings: string[] = [];
   const gems: { gem: SkillGem; name: string; tier: string; producesActive: boolean }[] = [];
@@ -482,23 +773,28 @@ function buildSkillGroup(
   if (gems.length === 0) return null;
   const hasActive = gems.some((entry) => entry.producesActive);
   if (!hasActive) return null;
-  const enabled = gems.some((entry) => entry.producesActive && entry.gem.enabled);
+  const enabled =
+    Boolean(group.enabled) && gems.some((entry) => entry.producesActive && entry.gem.enabled);
 
   const mainName = group.mainSkill;
   let activeOrdinal = 0;
-  let desiredActiveSkill = 0;
-  let desiredActiveName: string | null = null;
-  let matchedDesiredMain = false;
   let groupActiveSkill = 0;
   let groupActiveName: string | null = null;
+  let firstOffensiveSkill = 0;
+  let firstOffensiveName: string | null = null;
   let firstActiveSkill = 0;
   let firstActiveName: string | null = null;
+  let supportCount = 0;
+  const activeCandidates: ActiveGemCandidate[] = [];
   const gemXml: string[] = [];
   const minions: SkillGroupXml["minions"] = [];
   for (const entry of gems) {
     // 元技能嵌槽内的主动宝石保留实际等级，避免被 support=true 降级为 1 级。
     const level = entry.gem.level ?? (entry.gem.support ? 1 : 20);
     const quality = entry.gem.quality ?? 0;
+    if (entry.gem.support && !entry.producesActive && entry.gem.enabled) {
+      supportCount += 1;
+    }
     const attrs = [
       attr("corruptLevel", "0"),
       attr("corrupted", entry.gem.corrupted === true ? "true" : "nil"),
@@ -524,49 +820,193 @@ function buildSkillGroup(
     gemXml.push(`<Gem ${attrs}${minionAttrs}/>`);
     if (entry.producesActive && entry.gem.enabled) {
       activeOrdinal += 1;
+      const isOffensive =
+        !isNonOffensiveMainSkill(entry.name) && !isNonOffensiveMainSkill(entry.gem.name);
+      activeCandidates.push({
+        ordinal: activeOrdinal,
+        cnName: entry.gem.name,
+        enName: entry.name,
+        level,
+        isOffensive,
+      });
       if (firstActiveSkill === 0) {
         firstActiveSkill = activeOrdinal;
         firstActiveName = entry.name;
+      }
+      if (isOffensive && firstOffensiveSkill === 0) {
+        firstOffensiveSkill = activeOrdinal;
+        firstOffensiveName = entry.name;
       }
       if (!entry.gem.support && groupActiveSkill === 0 && entry.gem.name === mainName) {
         groupActiveSkill = activeOrdinal;
         groupActiveName = entry.name;
       }
-      if (
-        desiredMain !== null &&
-        desiredActiveSkill === 0 &&
-        (entry.gem.name === desiredMain || entry.name === desiredMain)
-      ) {
-        desiredActiveSkill = activeOrdinal;
-        desiredActiveName = entry.name;
-        matchedDesiredMain = true;
-      }
     }
   }
-  const mainActiveSkill =
-    desiredActiveSkill > 0
-      ? desiredActiveSkill
-      : groupActiveSkill > 0
-        ? groupActiveSkill
+  const useOffensiveOverMetaTrigger =
+    groupActiveName !== null && isNonOffensiveMainSkill(groupActiveName) && firstOffensiveSkill > 0;
+  const mainActiveSkill = useOffensiveOverMetaTrigger
+    ? firstOffensiveSkill
+    : groupActiveSkill > 0
+      ? groupActiveSkill
+      : firstOffensiveSkill > 0
+        ? firstOffensiveSkill
         : Math.max(1, firstActiveSkill);
-  const mainActiveName = desiredActiveName ?? groupActiveName ?? firstActiveName;
-  const skillAttrs = [
-    attr("enabled", enabled ? "true" : "false"),
-    attr("includeInFullDPS", enabled ? "true" : "nil"),
-    attr("label", group.label ?? ""),
-    attr("mainActiveSkill", mainActiveSkill),
-    attr("mainActiveSkillCalcs", mainActiveSkill),
-  ].join(" ");
+  const mainActiveName = useOffensiveOverMetaTrigger
+    ? firstOffensiveName
+    : (groupActiveName ?? firstOffensiveName ?? firstActiveName);
   return {
     minions,
-    xml: `<Skill ${skillAttrs}>\n${gemXml.join("\n")}\n</Skill>`,
+    gemXml,
+    label: group.label ?? "",
+    source: group.source,
+    isUserMain: group.isMain === true,
+    supportCount,
+    activeCandidates,
     mainActiveSkill,
     mainActiveName,
     sourceMainSkill: group.mainSkill ?? null,
-    matchedDesiredMain,
     warnings,
     enabled,
   };
+}
+
+function matchSkillGroupForCandidates(
+  skillGroups: readonly SkillGroupXml[],
+  candidates: readonly string[],
+  requireEnabled: boolean,
+): { groupIndex: number; activeOrdinal: number; activeEnName: string } | null {
+  const normalized = candidates
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value.length > 0);
+  if (normalized.length === 0) return null;
+
+  for (let index = 0; index < skillGroups.length; index += 1) {
+    const group = skillGroups[index];
+    if (group === undefined || (requireEnabled && !group.enabled)) continue;
+    for (const active of group.activeCandidates) {
+      const cn = active.cnName.trim().toLowerCase();
+      const en = active.enName.trim().toLowerCase();
+      if (normalized.includes(cn) || normalized.includes(en)) {
+        return { groupIndex: index, activeOrdinal: active.ordinal, activeEnName: active.enName };
+      }
+    }
+    const label = group.label.trim().toLowerCase();
+    const srcMain = (group.sourceMainSkill ?? "").trim().toLowerCase();
+    if (
+      (label.length > 0 && normalized.includes(label)) ||
+      (srcMain.length > 0 && normalized.includes(srcMain))
+    ) {
+      return {
+        groupIndex: index,
+        activeOrdinal: group.mainActiveSkill,
+        activeEnName: group.mainActiveName ?? "",
+      };
+    }
+  }
+  return null;
+}
+
+function selectMainSocketGroup(
+  dicts: WegameDicts,
+  detail: BuildDetail,
+  skillGroups: SkillGroupXml[],
+  mainSkillOverride?: string,
+): number {
+  const applyMatch = (match: {
+    groupIndex: number;
+    activeOrdinal: number;
+    activeEnName: string;
+  }): number => {
+    const group = skillGroups[match.groupIndex];
+    if (group !== undefined && match.activeOrdinal > 0) {
+      group.mainActiveSkill = match.activeOrdinal;
+      if (match.activeEnName.length > 0) group.mainActiveName = match.activeEnName;
+    }
+    return match.groupIndex;
+  };
+
+  // 1. 显式 mainSkillOverride（CLI --main-skill / API mainSkillOverride）最高优先级
+  if (mainSkillOverride !== undefined && mainSkillOverride.trim().length > 0) {
+    const raw = mainSkillOverride.trim();
+    const dictEn = dicts.gemByCn.get(raw);
+    const candidates = dictEn !== undefined ? [raw, dictEn] : [raw];
+    const matched =
+      matchSkillGroupForCandidates(skillGroups, candidates, true) ??
+      matchSkillGroupForCandidates(skillGroups, candidates, false);
+    if (matched !== null) return applyMatch(matched);
+  }
+
+  // 2. 用户手动设为主技能的技能组（若非纯功能残片，或为 userSaved 显式保存）
+  const userMainIndex = skillGroups.findIndex(
+    (group) =>
+      group.enabled &&
+      group.isUserMain &&
+      (detail.userSaved === true ||
+        group.activeCandidates.some((candidate) => candidate.isOffensive)),
+  );
+  if (userMainIndex >= 0) return userMainIndex;
+
+  // 3. WeGame officialPanel.skillsDps 中 DPS 最高的非普攻、非功能性残片/光环主动技能组
+  const rankedPanelSkills = [...(detail.officialPanel?.skillsDps ?? [])].sort(
+    (a, b) => b.dps - a.dps,
+  );
+  for (const entry of rankedPanelSkills) {
+    if (entry.dps <= 0) continue;
+    if (entry.skillId.startsWith("player_melee_")) continue;
+    if (NON_OFFENSIVE_SKILL_IDS.has(entry.skillId)) continue;
+    const names = [
+      ...(entry.skillName !== null ? [entry.skillName] : []),
+      ...(OFFICIAL_SKILL_ID_ALIASES[entry.skillId] ?? []),
+    ].filter((name) => !isNonOffensiveMainSkill(name));
+    const matched = matchSkillGroupForCandidates(skillGroups, names, true);
+    if (matched !== null) return applyMatch(matched);
+  }
+
+  // 4. detail.mainSkill（若该技能不是纯光环/触发器/功能性残片）
+  if (detail.mainSkill !== null && !isNonOffensiveMainSkill(detail.mainSkill)) {
+    const dictEn = dicts.gemByCn.get(detail.mainSkill);
+    const candidates = dictEn !== undefined ? [detail.mainSkill, dictEn] : [detail.mainSkill];
+    const matched =
+      matchSkillGroupForCandidates(skillGroups, candidates, true) ??
+      matchSkillGroupForCandidates(skillGroups, candidates, false);
+    if (matched !== null) return applyMatch(matched);
+  }
+
+  // 5. 已解析出的最高优先级主动输出技能组（排除 AscendancySkills、纯保留光环、纯辅助/触发器、功能性残片）
+  let bestOffensive: {
+    groupIndex: number;
+    activeOrdinal: number;
+    activeEnName: string;
+    score: number;
+  } | null = null;
+  for (let index = 0; index < skillGroups.length; index += 1) {
+    const group = skillGroups[index];
+    if (group === undefined || !group.enabled) continue;
+    const offensive = group.activeCandidates.find((candidate) => candidate.isOffensive);
+    if (offensive === undefined) continue;
+    const notAscendancy = group.source !== "AscendancySkills" ? 1 : 0;
+    const score = notAscendancy * 1000 + group.supportCount * 20 + offensive.level;
+    if (bestOffensive === null || score > bestOffensive.score) {
+      bestOffensive = {
+        groupIndex: index,
+        activeOrdinal: offensive.ordinal,
+        activeEnName: offensive.enName,
+        score,
+      };
+    }
+  }
+  if (bestOffensive !== null) return applyMatch(bestOffensive);
+
+  // 6. 兜底：若角色仅有光环/功能性技能，退回 detail.mainSkill 或首个已启用技能组
+  if (detail.mainSkill !== null) {
+    const matched =
+      matchSkillGroupForCandidates(skillGroups, [detail.mainSkill], true) ??
+      matchSkillGroupForCandidates(skillGroups, [detail.mainSkill], false);
+    if (matched !== null) return applyMatch(matched);
+  }
+  const firstEnabledIndex = skillGroups.findIndex((group) => group.enabled);
+  return Math.max(firstEnabledIndex, 0);
 }
 
 export function parseJewelSocketIndex(socketName: string): number | null {
@@ -576,7 +1016,14 @@ export function parseJewelSocketIndex(socketName: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-export function wegameToPobXml(detail: BuildDetail): WegameXmlResult {
+export interface WegameToPobXmlOptions {
+  readonly mainSkillOverride?: string | undefined;
+}
+
+export function wegameToPobXml(
+  detail: BuildDetail,
+  options?: WegameToPobXmlOptions,
+): WegameXmlResult {
   const dicts = loadWegameDicts();
   const warnings: string[] = [];
   if (detail.officialPanel?.skillsDps.some((s) => s.skillId.startsWith("player_melee_"))) {
@@ -660,10 +1107,9 @@ export function wegameToPobXml(detail: BuildDetail): WegameXmlResult {
     nextItemId += 1;
   }
 
-  const desiredMain = detail.mainSkill;
   const skillGroups: SkillGroupXml[] = [];
   for (const group of detail.skills) {
-    const built = buildSkillGroup(dicts, group, desiredMain);
+    const built = buildSkillGroup(dicts, group);
     if (built !== null) {
       skillGroups.push(built);
       warnings.push(...built.warnings);
@@ -678,31 +1124,12 @@ export function wegameToPobXml(detail: BuildDetail): WegameXmlResult {
   warnings.push(
     "角色快照可能未记录技能启用/敌人状态和全部战斗配置；PoB2 使用可识别技能及默认条件，不能与官方面板直接等同。",
   );
-  const exactSourceIndex = skillGroups.findIndex(
-    (group) =>
-      group.enabled &&
-      group.sourceMainSkill !== null &&
-      desiredMain !== null &&
-      group.sourceMainSkill === desiredMain,
+  const resolvedMainIndex = selectMainSocketGroup(
+    dicts,
+    detail,
+    skillGroups,
+    options?.mainSkillOverride,
   );
-  const embeddedMatchIndex = skillGroups.findIndex(
-    (group) => group.enabled && group.matchedDesiredMain,
-  );
-  const fallbackSourceIndex = skillGroups.findIndex(
-    (group) =>
-      group.sourceMainSkill !== null &&
-      desiredMain !== null &&
-      group.sourceMainSkill === desiredMain,
-  );
-  const firstEnabledIndex = skillGroups.findIndex((group) => group.enabled);
-  const resolvedMainIndex =
-    exactSourceIndex >= 0
-      ? exactSourceIndex
-      : embeddedMatchIndex >= 0
-        ? embeddedMatchIndex
-        : fallbackSourceIndex >= 0
-          ? fallbackSourceIndex
-          : Math.max(firstEnabledIndex, 0);
   const mainSocketGroup = resolvedMainIndex + 1;
 
   const chosen = skillGroups[mainSocketGroup - 1] ?? skillGroups[0];
@@ -943,7 +1370,7 @@ export function wegameToPobXml(detail: BuildDetail): WegameXmlResult {
       "0",
     )} ${attr("defaultGemQualityMaximum", "20")}>`,
     `<SkillSet ${attr("id", 1)}>`,
-    ...skillGroups.map((group) => group.xml),
+    ...skillGroups.map((group) => renderSkillGroupElement(group)),
     "</SkillSet>",
     "</Skills>",
     `<Tree ${attr("activeSpec", 1)}>`,

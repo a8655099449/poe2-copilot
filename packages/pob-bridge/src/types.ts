@@ -12,12 +12,14 @@ export interface PobEngineStatus {
   readonly running: boolean;
   readonly version: string | null;
   readonly restarts: number;
+  readonly patchVersion?: string | null | undefined;
 }
 
 export interface CalcStatsRequest {
   readonly buildXml: string;
   readonly preset: SimPreset;
   readonly mapMods?: readonly string[];
+  readonly mainSkillOverride?: string | undefined;
 }
 
 export interface CalcStatsResult extends DefensePanel {
@@ -26,6 +28,7 @@ export interface CalcStatsResult extends DefensePanel {
   readonly combatDetails?: CombatDetails | undefined;
   readonly weaponSetUsed?: WeaponSet | undefined;
   readonly engineWarnings?: string[] | undefined;
+  readonly patchVersion?: string | null | undefined;
 }
 
 export interface DiffItemRequest {

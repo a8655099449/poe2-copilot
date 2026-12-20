@@ -23,6 +23,7 @@ import {
   SwordBurstIcon,
 } from "./AnalysisIcons.js";
 import { GameIcon } from "./GameIcon.js";
+import { SimCoverageBanner } from "./SimCoverageBanner.js";
 
 interface DamageAnalysisDialogProps {
   open: boolean;
@@ -210,9 +211,15 @@ export function DamageAnalysisDialog({
               </div>
               <div>
                 <div className="text-[11px] text-[#b9aa8d]">
-                  {details?.mainSkill
-                    ? game.gem(details.mainSkill)
-                    : (officialEntries[0]?.name ?? t("当前主技能"))}
+                  {t("当前计算主技能")}
+                  {" · "}
+                  <span className="font-medium text-[#eee4d1]">
+                    {stats?.coverage?.activeMainSkill
+                      ? game.gem(stats.coverage.activeMainSkill)
+                      : details?.mainSkill
+                        ? game.gem(details.mainSkill)
+                        : (officialEntries[0]?.name ?? t("当前主技能"))}
+                  </span>
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                   <strong className="text-2xl font-semibold text-[#f0d299] tabular-nums">
@@ -262,6 +269,14 @@ export function DamageAnalysisDialog({
                 )}
               </div>
             </div>
+          )}
+
+          {!showOfficial && stats?.coverage && (
+            <SimCoverageBanner
+              coverage={stats.coverage}
+              showMainSkill={false}
+              className="border-t border-gold-dim/25 pt-2 text-[11px] text-[#c7bca9]"
+            />
           )}
         </section>
 

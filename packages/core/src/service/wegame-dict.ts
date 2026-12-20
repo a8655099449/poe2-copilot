@@ -118,6 +118,14 @@ const BASE_ALIASES: Readonly<Record<string, string>> = {
   黄金咒符: "Golden Charm",
   角斗士头盔: "Gladiatorial Helm",
   符文瓦尔护手: "Runeforged Vaal Mitts",
+  午夜短剑: "Midnight Dirk",
+  翼形匕首: "Winged Dagger",
+  巫蛊之刃: "Hexed Blade",
+  五指短剑: "Cinquedea",
+  钻石: "Diamond",
+  宝钻: "Diamond",
+  奢华王冠: "Lavish Crown",
+  奢华之冠: "Lavish Crown",
 };
 
 const UNIQUE_ALIASES: Readonly<Record<string, string>> = {
@@ -126,6 +134,11 @@ const UNIQUE_ALIASES: Readonly<Record<string, string>> = {
   血肉玄炉: "Flesh Crucible",
   信念的棱镜: "Prism of Belief",
   天神之音: "Voices",
+  贝尔蒙德之厄: "Belmund's Bane",
+  泉井之心: "Heart of the Well",
+  水井之心: "Heart of the Well",
+  苍白王谕: "Pale King's Writ",
+  圣洁君临: "The Hallowed Monarch",
 };
 
 /** 支援宝石的 WeGame 图标艺术名（去掉 SupportGem 后缀）到 PoB2 宝石名的别名。 */
@@ -210,6 +223,10 @@ const BASE_CN_TYPE_HINTS: readonly [string, readonly string[]][] = [
   ["盾", ["Shield", "Buckler"]],
   ["爪", ["Claw"]],
   ["匕首", ["Dagger"]],
+  ["短剑", ["Dagger"]],
+  ["小刀", ["Dagger"]],
+  ["波刃", ["Dagger"]],
+  ["短刃", ["Dagger"]],
   ["单手剑", ["One Hand Sword"]],
   ["双手剑", ["Two Hand Sword"]],
   ["单手斧", ["One Hand Axe"]],
@@ -282,6 +299,55 @@ function reverseSimple(values: Record<string, string>): Map<string, string> {
     if (!map.has(cn)) map.set(cn, en);
   }
   return map;
+}
+
+function buildGemReverseIndexes(
+  values: Record<string, string>,
+  aliases: Record<string, string> | undefined,
+  pobGems: readonly PobGem[],
+): {
+  gemByCn: Map<string, string>;
+  gemCandidatesByCn: Map<string, string[]>;
+} {
+  const pobByName = new Map<string, PobGem>();
+  for (const gem of pobGems) {
+    if (!pobByName.has(gem.name)) pobByName.set(gem.name, gem);
+  }
+  const candidatesByCn = new Map<string, string[]>();
+  const pushCandidate = (cn: string, en: string) => {
+    if (en.startsWith("[DNT") || cn.length === 0) return;
+    const list = candidatesByCn.get(cn);
+    if (list === undefined) {
+      candidatesByCn.set(cn, [en]);
+    } else if (!list.includes(en)) {
+      list.push(en);
+    }
+  };
+  for (const [cn, en] of Object.entries(aliases ?? {})) {
+    pushCandidate(cn, en);
+  }
+  for (const [en, cn] of Object.entries(values)) {
+    pushCandidate(cn, en);
+  }
+  const rankCandidate = (cn: string, en: string): number => {
+    let score = 0;
+    if (aliases?.[cn] === en) score += 100;
+    const pobGem = pobByName.get(en);
+    if (pobGem !== undefined) {
+      score += 50;
+      if (!isSupportPobGem(pobGem)) score += 20;
+    } else if (en !== "Roll") {
+      score += 5;
+    }
+    return score;
+  };
+  const gemByCn = new Map<string, string>();
+  for (const [cn, list] of candidatesByCn.entries()) {
+    list.sort((a, b) => rankCandidate(cn, b) - rankCandidate(cn, a));
+    const preferred = list[0];
+    if (preferred !== undefined) gemByCn.set(cn, preferred);
+  }
+  return { gemByCn, gemCandidatesByCn: candidatesByCn };
 }
 
 function readDictJson<T>(name: string): T {
@@ -376,6 +442,7 @@ export interface WegameDicts {
   readonly uniqueByCn: Map<string, string>;
   readonly baseByCn: Map<string, string>;
   readonly gemByCn: Map<string, string>;
+  readonly gemCandidatesByCn: ReadonlyMap<string, readonly string[]>;
   readonly bases: Record<string, PobBase>;
   readonly uniques: Record<string, PobUnique>;
   readonly gems: readonly PobGem[];
@@ -422,6 +489,12 @@ export function loadWegameDicts(): WegameDicts {
     else list.push(gem);
   }
 
+  const { gemByCn, gemCandidatesByCn } = buildGemReverseIndexes(
+    gemsDict.gems,
+    gemsDict.aliases,
+    gems,
+  );
+
   cached = {
     classes,
     classByCn: new Map([
@@ -440,7 +513,8 @@ export function loadWegameDicts(): WegameDicts {
       ...reverseSimple(elements.bases),
       ...Object.entries(elements.baseAliases ?? {}),
     ]),
-    gemByCn: new Map([...reverseSimple(gemsDict.gems), ...Object.entries(gemsDict.aliases ?? {})]),
+    gemByCn,
+    gemCandidatesByCn,
     bases,
     uniques,
     gems,
@@ -605,11 +679,22 @@ export function resolveGem(
     卡莉莎的强音: "Kalisa's Crescendo",
     阿曼娜姆的奉纳: "Amanamu's Tithe",
     布鲁特斯之脑: "Brutus' Brain",
+    回旋之刃: "Whirling Blades",
   };
-  const dictName = aliases[name] ?? dicts.gemByCn.get(name);
-  if (dictName !== undefined) {
-    const match = dicts.gems.find((gem) => gem.name === dictName);
-    if (match !== undefined) return toResolvedGem(match, tier);
+  const candidateNames = [
+    ...(aliases[name] !== undefined ? [aliases[name]] : []),
+    ...(dicts.gemCandidatesByCn.get(name) ?? []),
+    ...(dicts.gemByCn.get(name) !== undefined ? [dicts.gemByCn.get(name) ?? ""] : []),
+  ].filter((candidate, index, all) => candidate.length > 0 && all.indexOf(candidate) === index);
+
+  if (candidateNames.length > 0) {
+    const matchedGems = candidateNames
+      .map((candidate) => dicts.gems.find((gem) => gem.name === candidate))
+      .filter((gem): gem is PobGem => gem !== undefined);
+    const preferred = context.support
+      ? (matchedGems.find((gem) => isSupportPobGem(gem)) ?? matchedGems[0])
+      : (matchedGems.find((gem) => !isSupportPobGem(gem)) ?? matchedGems[0]);
+    if (preferred !== undefined) return toResolvedGem(preferred, tier);
   }
 
   const iconArt = context.support ? context.icon : context.gemSkillIcon;

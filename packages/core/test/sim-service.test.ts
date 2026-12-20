@@ -11,7 +11,11 @@ import {
   parsePobXml,
   StaticClipboardProvider,
 } from "@poe2-copilot/core";
-import type { PobRuntimeDetection } from "@poe2-copilot/pob-bridge";
+import {
+  createPobEngineFromRuntime,
+  detectPobRuntime,
+  type PobRuntimeDetection,
+} from "@poe2-copilot/pob-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MockPobEngineAdapter, mockPanel } from "../../pob-bridge/test/mock-adapter.js";
 import { overrideTreeNodes } from "../src/service/sim-shared.js";
@@ -305,6 +309,213 @@ describe("sim_calc_stats", () => {
     const result = await service.simCalcStats({ buildId: "build_999", preset: "mapping" });
     expect(result.error?.code).toBe("BUILD_NOT_FOUND");
   });
+
+  it("1.0 构筑返回 coverage 覆盖率报告，如实标记未建模爆发机制并支持 mainSkillOverride", async () => {
+    const engine = new MockPobEngineAdapter({
+      panel: mockPanel({
+        patchVersion: "1.0-pob2-compat.1",
+        combatDetails: {
+          dps: 1_000_000,
+          dpsScope: "main_skill",
+          mainSkill: "Whirling Blades",
+          averageHit: 24500,
+          hitChance: 100,
+          effectiveCritChance: 48.5,
+          ailments: {
+            ignite: { dps: null, damagePerApplication: null },
+            bleed: { dps: null, damagePerApplication: null },
+            poison: { dps: null, damagePerApplication: null },
+          },
+          contributions: [],
+          contributionCount: 0,
+          mana: {
+            costPerUse: 18,
+            percentCostPerUse: null,
+            sustainedCost: 42,
+            percentSustainedCost: null,
+            regenPerSecond: 35,
+            leechPerSecond: null,
+            onHitPerSecond: null,
+            estimatedNetPerSecond: -7,
+          },
+        },
+      }),
+    });
+    const service = makeService(engine);
+    const raw = readFileSync(fixturePath("wegame/sample_martial_artist_79.json"), "utf8");
+    const imported = await service.buildImport({
+      sourceType: "wegame_json",
+      payload: raw,
+    });
+    if (!imported.ok || imported.data === undefined) throw new Error("导入失败");
+    const buildId = imported.data.build.buildId;
+
+    const result = await service.simCalcStats({
+      buildId,
+      preset: "pinnacle_boss",
+      mainSkillOverride: "回旋之刃",
+      gearOverride: [
+        {
+          slot: "Weapon 1",
+          name: "贝尔蒙德之厄",
+          baseType: "翼形匕首",
+          rarity: "unique",
+          itemLevel: 82,
+          corrupted: false,
+          explicitMods: ["物理伤害提高 175%", "赋予技能：等级 20 蝙翼迷雾"],
+        },
+        {
+          slot: "Helmet",
+          name: "圣洁君临",
+          baseType: "奢华之冠",
+          rarity: "unique",
+          itemLevel: 82,
+          corrupted: false,
+          explicitMods: ["+95 最大生命"],
+        },
+      ],
+      jewelsOverride: [
+        {
+          socketName: "珠宝插槽 0",
+          jewelName: "苍白王谕",
+          rarity: 3,
+          mods: ["暴击率提高 18%"],
+        },
+        {
+          socketName: "珠宝插槽 1",
+          jewelName: "泉井之心",
+          rarity: 3,
+          mods: ["获得等同于 11% 伤害的额外混沌伤害"],
+        },
+      ],
+      skillsOverride: [
+        {
+          label: "卡古兰残片",
+          enabled: true,
+          mainSkill: "卡古兰残片",
+          gems: [{ name: "卡古兰残片", level: 20, quality: 20, support: false, enabled: true }],
+        },
+        {
+          label: "回旋之刃",
+          enabled: true,
+          mainSkill: "回旋之刃",
+          gems: [
+            { name: "回旋之刃", level: 20, quality: 20, support: false, enabled: true },
+            { name: "灵体穿刺", level: 1, quality: 0, support: true, enabled: true },
+          ],
+        },
+      ],
+    });
+
+    expect(result.ok, JSON.stringify(result.error)).toBe(true);
+    if (!result.ok || result.data === undefined) throw new Error("unexpected");
+    expect(engine.calls[0]?.request).toMatchObject({ mainSkillOverride: "Whirling Blades" });
+    const coverage = result.data.coverage;
+    expect(coverage).toBeDefined();
+    expect(coverage?.dpsReliable).toBe(false);
+    expect(coverage?.activeMainSkill).toBe("回旋之刃");
+    expect(coverage?.patchVersion).toBe("1.0-pob2-compat.1");
+    expect(coverage?.unmodeledSkills).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("灵体穿刺"),
+        expect.stringContaining("蝙翼迷雾"),
+      ]),
+    );
+    expect(coverage?.unmodeledItems).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("贝尔蒙德之厄"),
+        expect.stringContaining("苍白王谕"),
+        expect.stringContaining("圣洁君临"),
+      ]),
+    );
+    expect(result.hints?.some((hint) => hint.includes("暂未完整建模"))).toBe(true);
+  });
+
+  it.skipIf(!detectPobRuntime().engineReady)(
+    "真实引擎对 WeGame 1.0 刺客草稿算出回旋之刃非零 DPS 与准确 coverage",
+    async () => {
+      const realEngine = createPobEngineFromRuntime();
+      if (!realEngine) throw new Error("缺少真实引擎");
+      try {
+        const service = makeService(null);
+        const raw = readFileSync(fixturePath("wegame/sample_martial_artist_79.json"), "utf8");
+        const imported = await service.buildImport({
+          sourceType: "wegame_json",
+          payload: raw,
+        });
+        if (!imported.ok || imported.data === undefined) throw new Error("导入失败");
+        const buildId = imported.data.build.buildId;
+        const realService = createPoe2CoreService({
+          dataDir: tempDir,
+          clipboard: new StaticClipboardProvider(null),
+          pobEngine: realEngine,
+        });
+        const calc = await realService.simCalcStats({
+          buildId,
+          preset: "pinnacle_boss",
+          nodesOverride: [],
+          gearOverride: [
+            {
+              slot: "Weapon 1",
+              name: "贝尔蒙德之厄",
+              baseType: "翼形匕首",
+              rarity: "unique",
+              itemLevel: 82,
+              corrupted: false,
+              implicitMods: ["暴击率提高 25%"],
+              explicitMods: [
+                "物理伤害提高 175%",
+                "攻击速度提高 15%",
+                "+4% 暴击率",
+                "投射物连锁 +2 次",
+              ],
+            },
+            {
+              slot: "Weapon 2",
+              name: "暗影短刃",
+              baseType: "午夜短剑",
+              rarity: "rare",
+              itemLevel: 82,
+              corrupted: false,
+              implicitMods: ["暴击率提高 25%"],
+              explicitMods: ["物理伤害提高 150%", "攻击速度提高 16%"],
+              runeMods: ["物理伤害提高 20%"],
+            },
+          ],
+          jewelsOverride: [],
+          skillsOverride: [
+            {
+              label: "卡古兰残片",
+              enabled: true,
+              mainSkill: "卡古兰残片",
+              gems: [{ name: "卡古兰残片", level: 20, quality: 20, support: false, enabled: true }],
+            },
+            {
+              label: "回旋之刃",
+              enabled: true,
+              mainSkill: "回旋之刃",
+              gems: [
+                { name: "回旋之刃", level: 20, quality: 20, support: false, enabled: true },
+                { name: "穿刺", level: 1, quality: 0, support: true, enabled: true },
+              ],
+            },
+          ],
+        });
+        expect(calc.ok, JSON.stringify(calc.error)).toBe(true);
+        if (!calc.ok || calc.data === undefined) throw new Error("unexpected");
+        expect(calc.data.fullDps ?? 0).toBeGreaterThan(0);
+        expect(calc.data.coverage?.activeMainSkill).toBe("回旋之刃");
+        expect(calc.data.coverage?.dpsReliable).toBe(false);
+        expect(calc.data.coverage?.patchVersion).toBe("1.0-pob2-compat.1");
+        expect(calc.data.coverage?.unmodeledItems).toEqual(
+          expect.arrayContaining([expect.stringContaining("贝尔蒙德之厄")]),
+        );
+      } finally {
+        await realEngine.dispose();
+      }
+    },
+    40000,
+  );
 });
 
 describe("sim_diagnose_defense", () => {

@@ -64,7 +64,11 @@ export function overrideTreeNodes(xml: string, nodes: readonly number[]): string
   return xml.slice(0, offset) + replacement + xml.slice(offset + tagText.length);
 }
 
-export async function loadBuildXml(store: BuildStore, buildId: string): Promise<LoadedBuildXml> {
+export async function loadBuildXml(
+  store: BuildStore,
+  buildId: string,
+  options?: { readonly mainSkillOverride?: string | undefined },
+): Promise<LoadedBuildXml> {
   const files = await store.readBuildFiles(buildId);
   if (files === null) {
     throw new CoreError("BUILD_NOT_FOUND", `buildId ${buildId} 不存在`);
@@ -72,7 +76,7 @@ export async function loadBuildXml(store: BuildStore, buildId: string): Promise<
   const { detail, raw } = files;
   if (detail.sourceType.startsWith("wegame_") && !detail.userSaved) {
     const current = raw === null ? detail : { ...detail, ...parseWeGameSnapshot(raw) };
-    const { xml, warnings, activeWeaponSet } = wegameToPobXml(current);
+    const { xml, warnings, activeWeaponSet } = wegameToPobXml(current, options);
     const preview = warnings.slice(0, 5);
     const rest = warnings.length - preview.length;
     return {

@@ -186,12 +186,33 @@ export const CombatDetailsSchema = z.object({
 export type CombatDetails = z.infer<typeof CombatDetailsSchema>;
 
 // ---------------------------------------------------------------------------
+// 覆盖率报告（诚实标注 1.0 新职业/新技能/新暗金在当前 PoB2 内核中的建模边界）
+// ---------------------------------------------------------------------------
+export const SimCoverageSchema = z.object({
+  /** 当前 DPS 是否可作为完整真实输出直接采信（核心主动技能与爆发联动均已建模时为 true）。 */
+  dpsReliable: z.boolean(),
+  /** PoB2 本次实际选中计算的主技能名称。 */
+  activeMainSkill: z.string().min(1).nullable(),
+  /** 存在暂未建模机制或被跳过的技能说明列表。 */
+  unmodeledSkills: z.array(z.string()),
+  /** 存在暂未建模联动机制或被跳过的暗金/基底说明列表。 */
+  unmodeledItems: z.array(z.string()),
+  /** 未能翻译或 PoB2 未识别的词缀列表（已去重裁剪）。 */
+  unmodeledMods: z.array(z.string()),
+  /** 已加载的可插拔 1.0 Lua 补丁包版本（未加载时为 null）。 */
+  patchVersion: z.string().min(1).nullable(),
+});
+export type SimCoverage = z.infer<typeof SimCoverageSchema>;
+
+// ---------------------------------------------------------------------------
 // sim_calc_stats
 // ---------------------------------------------------------------------------
 export const SimCalcStatsInputSchema = z.object({
   buildId: z.string().min(1),
   preset: SimPresetSchema.default("mapping"),
   mapMods: z.array(z.string().min(1)).max(50).optional(),
+  /** 临时覆盖本次计算的主技能名称（支持国服中文技能名或 PoB2 英文名）。 */
+  mainSkillOverride: z.string().trim().min(1).optional(),
   /** 完整的临时天赋节点集合；空数组表示清空已分配节点。 */
   nodesOverride: z.array(z.number().int().positive().safe()).optional(),
   /** 完整的临时装备与珠宝列表；空数组表示清空对应插槽。 */
@@ -212,6 +233,7 @@ export const SimCalcStatsOutputSchema = z
     /** PoB2 主技能实际采用的武器组，可能受技能的武器限制影响。 */
     weaponSetUsed: WeaponSetSchema.optional(),
     engineWarnings: z.array(z.string()).optional(),
+    coverage: SimCoverageSchema.optional(),
   })
   .merge(DefensePanelSchema);
 export type SimCalcStatsOutput = z.infer<typeof SimCalcStatsOutputSchema>;
@@ -316,6 +338,7 @@ export const ResistDeltaSchema = z.object({
 
 export const SimDiffItemOutputSchema = z.object({
   engineWarnings: z.array(z.string()).optional(),
+  coverage: SimCoverageSchema.optional(),
   buildId: z.string().min(1),
   slot: z.string().min(1),
   preset: SimPresetSchema,

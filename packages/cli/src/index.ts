@@ -55,7 +55,7 @@ const USAGE = `poe2 - PoE2 Copilot Agent-First CLI (realm: cn)
   poe2 build inspect --build <buildId> [--section summary|gear|skills|defense|spirit|tree] [--slot <槽位|*>] [--json]
   poe2 clipboard parse (--text <文本> | --file <文本路径>) [--json]
   poe2 clipboard read [--raw] [--json]
-  poe2 sim calc --build <buildId> [--preset mapping|pinnacle_boss] [--draft-file <JSON>] [--json]
+  poe2 sim calc --build <buildId> [--preset mapping|pinnacle_boss] [--main-skill <技能名>] [--draft-file <JSON>] [--json]
   poe2 sim diagnose-defense --build <buildId> [--map-file <路径>] [--tier 15] [--json]
   poe2 sim stat-weights --build <buildId> [--metric dps|ehp|balanced] [--top 10] [--json]
   poe2 sim diff-item --build <buildId> --slot <槽位> (--text <物品文本> | --file <路径>) [--json]
@@ -302,6 +302,7 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
     const buildId = flagString(args, "build");
     if (buildId === undefined) throw new UsageError("缺少 --build <buildId>");
     const preset = flagString(args, "preset");
+    const mainSkill = flagString(args, "main-skill");
     const draftFile = flagString(args, "draft-file");
     if (flagBool(args, "draft-file") && draftFile === undefined)
       throw new UsageError("缺少 --draft-file <JSON>");
@@ -316,6 +317,7 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
       }
       const parsed = validate(
         SimCalcStatsInputSchema.pick({
+          mainSkillOverride: true,
           nodesOverride: true,
           gearOverride: true,
           jewelsOverride: true,
@@ -331,6 +333,7 @@ async function dispatch(args: ParsedArgs, service: Poe2CoreService): Promise<Com
       ...draft,
       buildId,
       ...(preset !== undefined ? { preset } : {}),
+      ...(mainSkill !== undefined ? { mainSkillOverride: mainSkill } : {}),
     });
     if (!validated.ok) return validated.result;
     return service.simCalcStats(validated.data);

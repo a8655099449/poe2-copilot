@@ -23,6 +23,7 @@ function panel(offset = 0) {
     },
     spirit: { used: 60, max: 100 },
     recovery: { lifePerSecond: 150, esPerSecond: null },
+    patchVersion: "1.0-pob2-compat.1",
   };
 }
 
@@ -38,14 +39,22 @@ function dispatch(id, method, params) {
   }
   switch (method) {
     case "ping":
-      respond(id, true, { version: "fake-pob-0.9.0" });
+      respond(id, true, { version: "fake-pob-0.9.0", patchVersion: "1.0-pob2-compat.1" });
       return;
     case "warmup":
-      respond(id, true, { ready: true, version: "fake-pob-0.9.0" });
+      respond(id, true, {
+        ready: true,
+        version: "fake-pob-0.9.0",
+        patchVersion: "1.0-pob2-compat.1",
+      });
       return;
     case "calc_stats": {
       const withMods = Array.isArray(params?.mapMods) && params.mapMods.length > 0;
-      respond(id, true, panel(withMods ? 42 : 0));
+      const overrideOffset =
+        typeof params?.mainSkillOverride === "string" && params.mainSkillOverride.length > 0
+          ? 500
+          : 0;
+      respond(id, true, panel((withMods ? 42 : 0) + overrideOffset));
       return;
     }
     case "diff_item":
@@ -54,6 +63,7 @@ function dispatch(id, method, params) {
         candidate: panel(100),
         requirementBroken: true,
         attributeShortfalls: [{ attribute: "strength", required: 100, actual: 80 }],
+        patchVersion: "1.0-pob2-compat.1",
       });
       return;
     case "stat_weights":

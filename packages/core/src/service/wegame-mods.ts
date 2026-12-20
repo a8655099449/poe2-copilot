@@ -17,9 +17,15 @@ interface CuratedRule {
 const CN_NORMALIZERS: readonly [RegExp, string][] = [
   [/^羁绊：\s*/g, ""],
   [/增加/g, "提高"],
+  [/等同于/g, "相当于"],
+  [/^该武器的/g, ""],
   [/^(提高|降低) (\d+(?:\.\d+)?)% (.+)$/g, "$3$1 $2%"],
   [/^(火焰|冰霜|闪电|混沌|所有元素)抗性提高 (\d+(?:\.\d+)?)%$/g, "$2% $1抗性"],
   [/^(火焰|冰霜|闪电|混沌|所有元素)抗性降低 (\d+(?:\.\d+)?)%$/g, "-$2% $1抗性"],
+  [
+    /^获得相当于\s*(\d+(?:\.\d+)?)%\s*(.+?)的额外(火焰|冰霜|闪电|混沌|物理)伤害$/g,
+    "获得相当于$2 $1% 的额外$3伤害",
+  ],
   [/生命上限/g, "最大生命"],
   [/魔力上限/g, "最大魔力"],
   [/能量护盾上限/g, "最大能量护盾"],
@@ -142,6 +148,48 @@ const CURATED_RULES: readonly CuratedRule[] = [
   { cn: "配置 $1 个恶劣之珠宝插槽", enSample: "Allocates 2 Sinister Jewel sockets" },
   { cn: "伤害总降 $1%", enSample: "15% less Damage" },
   { cn: "心灵升华", enSample: "Mind Over Matter" },
+  { cn: "暴击率 +$1%", enSample: "+6.5% to Critical Hit Chance" },
+  { cn: "暴击几率 +$1%", enSample: "+6.5% to Critical Hit Chance" },
+  { cn: "暴击几率加成 +$1%", enSample: "+6.5% to Critical Hit Chance" },
+  { cn: "+$1% 暴击几率加成", enSample: "+6.5% to Critical Hit Chance" },
+  { cn: "暴击伤害加成 +$1%", enSample: "+25% to Critical Damage Bonus" },
+  { cn: "+$1% 暴击伤害加成", enSample: "+25% to Critical Damage Bonus" },
+  {
+    cn: "投射物攻击额外连锁一次",
+    enSample: "Projectile Attacks Chain an additional time",
+  },
+  {
+    cn: "投射物攻击额外连锁 1 次",
+    enSample: "Projectile Attacks Chain an additional time",
+  },
+  {
+    cn: "投射物攻击可额外连锁一次",
+    enSample: "Projectile Attacks Chain an additional time",
+  },
+  {
+    cn: "投射物攻击可额外连锁 1 次",
+    enSample: "Projectile Attacks Chain an additional time",
+  },
+  {
+    cn: "获得相当于伤害 $1% 的额外火焰伤害",
+    enSample: "Gain 10% of Damage as Extra Fire Damage",
+  },
+  {
+    cn: "获得相当于伤害 $1% 的额外冰霜伤害",
+    enSample: "Gain 10% of Damage as Extra Cold Damage",
+  },
+  {
+    cn: "获得相当于伤害 $1% 的额外闪电伤害",
+    enSample: "Gain 10% of Damage as Extra Lightning Damage",
+  },
+  {
+    cn: "获得相当于伤害 $1% 的额外混沌伤害",
+    enSample: "Gain 10% of Damage as Extra Chaos Damage",
+  },
+  {
+    cn: "获得相当于伤害 $1% 的额外物理伤害",
+    enSample: "Gain 10% of Damage as Extra Physical Damage",
+  },
 ];
 
 function escapeRegex(text: string): string {

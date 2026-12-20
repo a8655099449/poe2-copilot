@@ -7,6 +7,7 @@ import type {
   TreeSummary,
 } from "@poe2-copilot/contracts";
 import { CoreError } from "../../errors.js";
+import { isNonOffensiveMainSkill } from "../../service/wegame-pob-xml.js";
 import { parseGear } from "./parse-gear.js";
 import { parsePanel } from "./parse-panel.js";
 import { parseSkills, parseSkillsDps } from "./parse-skills.js";
@@ -56,16 +57,41 @@ function pickMainSkill(
   skillsDps: readonly OfficialSkillDps[],
   groups: readonly SkillGroup[],
 ): string | null {
-  const isBasicOrItemSkill = (id: string) =>
-    id.startsWith("player_melee_") || id === "maligaros_perfection" || id === "remnants_of_kalguur";
+  const isBasicOrNonOffensiveId = (id: string) =>
+    id.startsWith("player_melee_") ||
+    id === "maligaros_perfection" ||
+    id === "remnants_of_kalguur" ||
+    id === "wind_dancer" ||
+    id === "blasphemy" ||
+    id === "ravenous_swarm" ||
+    id === "eclipse" ||
+    id === "verisium_manifestations";
   const ranked = [...skillsDps].sort((a, b) => b.dps - a.dps);
   const preferred = ranked.find(
-    (entry) => entry.skillName !== null && entry.dps > 0 && !isBasicOrItemSkill(entry.skillId),
+    (entry) =>
+      entry.skillName !== null &&
+      entry.dps > 0 &&
+      !isBasicOrNonOffensiveId(entry.skillId) &&
+      !isNonOffensiveMainSkill(entry.skillName),
   );
   if (preferred?.skillName) return preferred.skillName;
-  const matched = ranked.find((entry) => entry.skillName !== null && entry.dps > 0);
-  if (matched?.skillName) return matched.skillName;
   const enabled = groups.filter((group) => group.enabled && group.mainSkill !== null);
+  const bestOffensive = enabled
+    .filter(
+      (group) => group.source !== "AscendancySkills" && !isNonOffensiveMainSkill(group.mainSkill),
+    )
+    .reduce<SkillGroup | null>((acc, group) => {
+      if (!acc) return group;
+      const gScore = group.gems.length;
+      const aScore = acc.gems.length;
+      return gScore > aScore ? group : acc;
+    }, null);
+  if (bestOffensive?.mainSkill) return bestOffensive.mainSkill;
+  const matched = ranked.find(
+    (entry) =>
+      entry.skillName !== null && entry.dps > 0 && !entry.skillId.startsWith("player_melee_"),
+  );
+  if (matched?.skillName) return matched.skillName;
   const best = enabled.reduce<SkillGroup | null>((acc, group) => {
     if (!acc) return group;
     const gScore = (group.source === "AscendancySkills" ? 0 : 1) * 100 + group.gems.length;
