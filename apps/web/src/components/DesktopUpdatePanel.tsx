@@ -1,3 +1,4 @@
+import { openExternalUrl } from "../api/openExternal.js";
 import type { useDesktopUpdate } from "../api/useDesktopUpdate.js";
 import { useLanguage } from "../lib/i18n.js";
 import { DesktopUpdateControls } from "./DesktopUpdateControls.js";
@@ -47,7 +48,16 @@ export function DesktopUpdatePanel({
         <>
           <div className="flex flex-wrap gap-2">
             <DesktopUpdateControls update={update} state={state} />
-            <a href={update.releaseUrl} target="_blank" rel="noreferrer" className="poe-btn">
+            <a
+              href={update.releaseUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="poe-btn"
+              onClick={(event) => {
+                event.preventDefault();
+                void openExternalUrl(update.releaseUrl);
+              }}
+            >
               {t("查看发行页")}
             </a>
           </div>

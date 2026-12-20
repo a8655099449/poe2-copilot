@@ -101,6 +101,7 @@ mod tests {
                 version: "0.1.15".to_owned(),
                 repository: "a8655099449/poe2-copilot".to_owned(),
             }),
+            open_external: Some(Arc::new(|_| Ok(()))),
             ..DaemonOptions::default()
         })
         .await
@@ -468,6 +469,34 @@ mod tests {
             .await
             .expect("discover running daemon");
         assert_eq!(discovered.base_url(), base);
+
+        // 7. open-external Origin guard & allowlist enforcement
+        let ext_evil_origin = client
+            .post(format!("{base}/api/v1/system/open-external"))
+            .header("origin", "https://evil.example")
+            .json(&json!({ "url": "https://poe2-assets.kkjss.top/PoE2-Copilot-Setup-0.1.19-x64.exe" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ext_evil_origin.status(), 403);
+
+        let ext_bad_host = client
+            .post(format!("{base}/api/v1/system/open-external"))
+            .header("origin", &base)
+            .json(&json!({ "url": "https://evil.example/payload.exe" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ext_bad_host.status(), 400);
+
+        let ext_ok = client
+            .post(format!("{base}/api/v1/system/open-external"))
+            .header("origin", &base)
+            .json(&json!({ "url": "https://poe2-assets.kkjss.top/PoE2-Copilot-Setup-0.1.19-x64.exe" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ext_ok.status(), 200);
 
         daemon.close().await;
     }

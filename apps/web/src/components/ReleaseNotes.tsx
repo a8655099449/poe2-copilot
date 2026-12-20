@@ -1,10 +1,19 @@
 import Markdown, { type Components } from "react-markdown";
+import { openExternalUrl } from "../api/openExternal.js";
 import { useLanguage } from "../lib/i18n.js";
 
 const components: Components = {
   a: ({ children, href }) =>
     href ? (
-      <a href={href} target="_blank" rel="noopener noreferrer">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(event) => {
+          event.preventDefault();
+          void openExternalUrl(href);
+        }}
+      >
         {children}
       </a>
     ) : (

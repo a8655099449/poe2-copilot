@@ -30,6 +30,8 @@ pub struct DesktopUpdateConfig {
     pub repository: String,
 }
 
+pub type OpenExternalFn = Arc<dyn Fn(String) -> Result<(), String> + Send + Sync>;
+
 #[derive(Default)]
 pub struct DaemonOptions {
     pub service: Option<Arc<Poe2CoreService>>,
@@ -49,6 +51,8 @@ pub struct DaemonOptions {
     pub enable_mcp_http: Option<bool>,
     /// 是否将运行位置写入 `<dataDir>/daemon.json`（默认在 loopback 监听时开启）。
     pub publish_daemon_location: Option<bool>,
+    /// 可选：桌面端原生外链打开回调（绕开 WebView2 `<a target="_blank">` / 下载拦截）。
+    pub open_external: Option<OpenExternalFn>,
 }
 
 pub struct DaemonHandle {
@@ -259,6 +263,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<DaemonHandle, String
         watcher: watcher.clone(),
         update_service,
         desktop_version,
+        open_external: options.open_external,
         mcp_command: mcp_command.clone(),
         mcp_http: enable_mcp_http.then(|| RwLock::new(None)),
         allow_proxied_origin: options.allow_proxied_origin,

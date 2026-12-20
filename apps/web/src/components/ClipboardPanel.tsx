@@ -8,6 +8,7 @@
 } from "@poe2-copilot/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api/client.js";
+import { openExternalUrl } from "../api/openExternal.js";
 import { rarityClass, severityClass } from "../format.js";
 import { gearFromParsed, gemFromParsed, packItem, slotCandidatesOf } from "../lib/backpack.js";
 import { useLanguage } from "../lib/i18n.js";
@@ -151,6 +152,10 @@ function MarketBargainPanel({ buildId, slot, pobEngineReady }: MarketBargainPane
               href={result.webUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={(event) => {
+                event.preventDefault();
+                void openExternalUrl(result.webUrl);
+              }}
             >
               {t("打开市集 ↗")}
             </a>
@@ -243,6 +248,10 @@ function MarketBargainPanel({ buildId, slot, pobEngineReady }: MarketBargainPane
                 href={candidate.webUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(event) => {
+                  event.preventDefault();
+                  void openExternalUrl(candidate.webUrl);
+                }}
               >
                 {t("市集直达 ↗")}
               </a>

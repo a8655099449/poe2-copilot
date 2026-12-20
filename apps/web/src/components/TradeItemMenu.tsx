@@ -17,6 +17,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { api, errorText } from "../api/client.js";
+import { openExternalUrl } from "../api/openExternal.js";
 import { useLanguage } from "../lib/i18n.js";
 
 type TradeItem = GearSlot & { kind?: ItemShareSnapshot["kind"] };
@@ -131,8 +132,7 @@ function TradeMenuActions({
           ].join("\n")}
           onClick={(event) => {
             event.preventDefault();
-            window.open(tradeUrl, "_blank", "noopener,noreferrer");
-            // 延迟关闭菜单，避免同步卸载 <a> 导致 WebView2 丢弃外部链接导航事件。
+            void openExternalUrl(tradeUrl);
             window.setTimeout(onClose, 80);
           }}
         >

@@ -1,6 +1,7 @@
 import { CN_TRADE_LOGIN_URL, type TradeAuthStatusOutput } from "@poe2-copilot/contracts";
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api/client.js";
+import { openExternalUrl } from "../api/openExternal.js";
 import { useLanguage } from "../lib/i18n.js";
 
 /**
@@ -90,6 +91,10 @@ export function TradeAuthCard() {
           target="_blank"
           rel="noreferrer"
           className="poe-btn-gold text-xs no-underline"
+          onClick={(event) => {
+            event.preventDefault();
+            void openExternalUrl(auth?.loginUrl ?? CN_TRADE_LOGIN_URL);
+          }}
         >
           {t("打开国服市集授权页面 ↗")}
         </a>

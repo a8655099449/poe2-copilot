@@ -1,4 +1,5 @@
 import type { DesktopUpdate } from "@poe2-copilot/contracts";
+import { openExternalUrl } from "../api/openExternal.js";
 import type { useDesktopUpdate } from "../api/useDesktopUpdate.js";
 import { useLanguage } from "../lib/i18n.js";
 
@@ -82,7 +83,16 @@ export function DesktopUpdateControls({
   }
   if (!native || (!update.installer && !update.bundle))
     return (
-      <a href={update.downloadUrl} target="_blank" rel="noreferrer" className="poe-btn-gold">
+      <a
+        href={update.downloadUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="poe-btn-gold"
+        onClick={(event) => {
+          event.preventDefault();
+          void openExternalUrl(update.downloadUrl);
+        }}
+      >
         {t("下载安装包")}
       </a>
     );
@@ -97,7 +107,16 @@ export function DesktopUpdateControls({
         {installer.status === "error" ? t("重试下载") : t("更新")}
       </button>
       {installer.status === "error" && (
-        <a href={update.downloadUrl} target="_blank" rel="noreferrer" className="poe-btn">
+        <a
+          href={update.downloadUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="poe-btn"
+          onClick={(event) => {
+            event.preventDefault();
+            void openExternalUrl(update.downloadUrl);
+          }}
+        >
           {t("手动下载安装包")}
         </a>
       )}

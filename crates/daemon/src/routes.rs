@@ -47,6 +47,8 @@ pub struct RuntimeEndpointSlot {
     pub mcp_http_url: Option<String>,
 }
 
+use crate::server::OpenExternalFn;
+
 pub struct DaemonState {
     pub service: Arc<Poe2CoreService>,
     pub hub: EventHub,
@@ -55,6 +57,7 @@ pub struct DaemonState {
     pub watcher: ClipboardWatcher,
     pub update_service: Option<Arc<UpdateService>>,
     pub desktop_version: Option<String>,
+    pub open_external: Option<OpenExternalFn>,
     pub mcp_command: McpCommand,
     pub mcp_http: Option<RWMcpHttpSlot>,
     pub allow_proxied_origin: bool,
@@ -212,6 +215,13 @@ pub fn build_daemon_router(state: Arc<DaemonState>) -> Router {
         router = router.route("/api/v1/system/update", get(handle_system_update));
     }
 
+    if state.open_external.is_some() {
+        router = router.route(
+            "/api/v1/system/open-external",
+            post(handle_system_open_external),
+        );
+    }
+
     if state.mcp_http.is_some() {
         router = router.route(MCP_HTTP_PATH, any(handle_mcp_http));
     }
@@ -254,6 +264,105 @@ async fn handle_system_update(
     let refresh = query.get("refresh").map(String::as_str) == Some("1");
     let result = updater.check(refresh).await;
     json_response(&result, StatusCode::OK)
+}
+
+fn is_allowed_external_href(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let Some(rest) = trimmed.strip_prefix("https://") else {
+        return false;
+    };
+    if rest.contains(['\\', '\0', '\r', '\n', ' ']) {
+        return false;
+    }
+    let (host_and_port, path) = match rest.find(['/', '?', '#']) {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, "/"),
+    };
+    let host = host_and_port
+        .split('@')
+        .next_back()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if matches!(
+        host.as_str(),
+        "poe.game.qq.com" | "www.pathofexile.com" | "pathofexile.tw" | "poe2-assets.kkjss.top"
+    ) {
+        return true;
+    }
+    host == "github.com" && path.starts_with("/a8655099449/poe2-copilot/releases/")
+}
+
+async fn handle_system_open_external(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("打开外部链接仅接受本机来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let Some(ref opener) = state.open_external else {
+        return json_response(
+            &invalid_input_result::<Value>("当前运行模式未接入原生外链打开能力"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let val = match read_json_body(body, 4096, "请求体超过大小限制").await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let Some(url) = val.get("url").and_then(Value::as_str).map(str::trim) else {
+        return json_response(
+            &invalid_input_result::<Value>("缺少 url 字段"),
+            StatusCode::BAD_REQUEST,
+        );
+    };
+    if !is_allowed_external_href(url) {
+        return json_response(
+            &invalid_input_result::<Value>("目标链接不在允许打开的白名单域名内"),
+            StatusCode::BAD_REQUEST,
+        );
+    }
+    let url_owned = url.to_owned();
+    let opener = Arc::clone(opener);
+    match tokio::task::spawn_blocking(move || opener(url_owned)).await {
+        Ok(Ok(())) => json_response(
+            &ok_result(
+                json!({ "opened": true }),
+                ToolMetaInput::new(ToolMetaSource::LocalStore, 0.0),
+                None,
+            ),
+            StatusCode::OK,
+        ),
+        Ok(Err(err)) => json_response(
+            &err_result(
+                ToolError {
+                    code: ErrorCode::InternalError,
+                    message: format!("无法打开默认浏览器：{err}"),
+                    retryable: false,
+                    retry_after_ms: None,
+                    suggested_next_action: None,
+                },
+                ToolMetaInput::new(ToolMetaSource::LocalStore, 0.0),
+            ),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        Err(err) => json_response(
+            &err_result(
+                ToolError {
+                    code: ErrorCode::InternalError,
+                    message: format!("外链打开任务异常：{err}"),
+                    retryable: false,
+                    retry_after_ms: None,
+                    suggested_next_action: None,
+                },
+                ToolMetaInput::new(ToolMetaSource::LocalStore, 0.0),
+            ),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+    }
 }
 
 async fn handle_system_mcp_config(State(state): State<Arc<DaemonState>>) -> Response {

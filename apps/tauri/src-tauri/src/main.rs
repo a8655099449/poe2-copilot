@@ -366,6 +366,18 @@ fn main() {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "poe2-copilot-desktop".to_owned());
 
+            let handle_for_open = app.handle().clone();
+            let open_external = Arc::new(move |url: String| -> Result<(), String> {
+                let parsed = Url::parse(&url).map_err(|e| e.to_string())?;
+                if !is_allowed_external_url(&parsed) {
+                    return Err("目标链接不在白名单内".to_owned());
+                }
+                handle_for_open
+                    .opener()
+                    .open_url(parsed.as_str(), None::<&str>)
+                    .map_err(|e| e.to_string())
+            });
+
             let daemon = tauri::async_runtime::block_on(start_daemon(DaemonOptions {
                 port: Some(DEFAULT_DESKTOP_PORT),
                 fallback_to_random_port: true,
@@ -384,6 +396,7 @@ fn main() {
                 }),
                 enable_mcp_http: Some(true),
                 publish_daemon_location: Some(true),
+                open_external: Some(open_external),
                 ..DaemonOptions::default()
             }))
             .map_err(|err| std::io::Error::other(format!("本地服务启动失败：{err}")))?;
