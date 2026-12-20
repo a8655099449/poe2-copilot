@@ -9,7 +9,7 @@ import { cnItemSearchUrl } from "@poe2-copilot/trade";
 import { CoreError } from "../errors.js";
 import { failureResult } from "./result.js";
 import { matchTradeItemAffixes } from "./trade-item-affixes.js";
-import { resolveCnTradeItem } from "./trade-item-catalog.js";
+import { resolveCnTradeItem, resolveCnTradeItemScope } from "./trade-item-catalog.js";
 
 export function buildTradeItemLink(
   input: TradeItemLinkInput,
@@ -33,7 +33,8 @@ export function buildTradeItemLink(
       (rarity === "normal" || rarity === "magic" || rarity === "rare" || rarity === "unique")
         ? rarity
         : null;
-    const affixes = input.affixes ? matchTradeItemAffixes(input.affixes) : null;
+    const scope = resolveCnTradeItemScope(type ?? baseName);
+    const affixes = input.affixes ? matchTradeItemAffixes(input.affixes, scope) : null;
     const baseQuery: TradeItemLinkQuery = {
       status: { option: "securable" },
       stats: [],
@@ -57,7 +58,19 @@ export function buildTradeItemLink(
         affixMinPercent === 0 || value.min === undefined
           ? undefined
           : Math.floor((value.min * affixMinPercent) / 100);
-      return { ...filter, value: min !== undefined && Number.isFinite(min) ? { min } : {} };
+      const max =
+        affixMinPercent === 0 || value.max === undefined
+          ? undefined
+          : value.max < 0
+            ? -Math.floor((Math.abs(value.max) * affixMinPercent) / 100)
+            : Math.floor((value.max * affixMinPercent) / 100);
+      return {
+        ...filter,
+        value: {
+          ...(min !== undefined && Number.isFinite(min) ? { min } : {}),
+          ...(max !== undefined && Number.isFinite(max) ? { max } : {}),
+        },
+      };
     });
     const query: TradeItemLinkQuery =
       filters.length > 0 ? { ...baseQuery, stats: [{ type: "and", filters }] } : baseQuery;

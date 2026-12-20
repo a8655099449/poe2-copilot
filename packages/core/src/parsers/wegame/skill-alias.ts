@@ -24,6 +24,16 @@ const SKILL_ALIASES: Readonly<Record<string, readonly string[]>> = {
   frost_wall: ["冰墙"],
   arc: ["电弧"],
   spark: ["电球"],
+  whirling_blades: ["回旋之刃"],
+  blade_of_night: ["暗夜之刃"],
+  eclipse: ["黑暗之蚀"],
+  wind_dancer: ["风舞者"],
+  blasphemy: ["诅咒光环"],
+  ravenous_swarm: ["饕餮虫群"],
+  repulsion: ["斥退"],
+  remnants_of_kalguur: ["卡古兰残片"],
+  maligaros_perfection: ["马雷格罗的完美"],
+  player_melee_dagger: ["普通攻击"],
 };
 
 export function aliasCandidates(skillId: string): readonly string[] {

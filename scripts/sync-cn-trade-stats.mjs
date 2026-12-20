@@ -26,7 +26,7 @@ for (const { id, text, option } of readEntries(cnPath)) {
   rows.push([id, text, english && !english.includes("\n") ? english : null]);
 }
 if (rows.length === 0) throw new Error("词缀目录没有可用的国服 stat ID");
-rows.sort(([a], [b]) => a.localeCompare(b, "en"));
+// 保留官方 trade2 词缀接口的原始使用频次顺序，避免按 ID 字母排序丢失同名碰撞优先级。
 const output = new URL("../packages/core/data/dict/cn-trade-stats.json", import.meta.url);
 writeFileSync(output, `[\n${rows.map((row) => JSON.stringify(row)).join(",\n")}\n]\n`);
 console.log(`已生成 ${rows.length} 条国服词缀模板`);

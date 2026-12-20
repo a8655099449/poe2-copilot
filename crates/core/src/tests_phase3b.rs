@@ -1612,6 +1612,70 @@ async fn core_service_sim_and_trade_orchestration_with_mock_engine_and_trade_ser
     assert!(link_data.similar_web_url.is_some());
     assert!(link_data.base_web_url.is_some());
 
+    // 6. trade_item_link resolves (区域) local vs global, flat damage ranges, duplicates, and negated reduced mods
+    let dagger_link = service
+        .trade_item_link(&TradeItemLinkInput {
+            league: "瓦尔克拉斯征服者".to_owned(),
+            kind: TradeItemLinkKind::Equipment,
+            name: None,
+            base_type: Some("五指短剑".to_owned()),
+            rarity: ItemRarity::Rare,
+            affixes: Some(TradeItemAffixes {
+                implicit_mods: None,
+                explicit_mods: Some(vec![
+                    "攻击速度提高 15%".to_owned(),
+                    "+112 命中值".to_owned(),
+                    "附加 19 - 41 物理伤害".to_owned(),
+                    "暴击率提高 20%".to_owned(),
+                ]),
+                enchant_mods: None,
+                rune_mods: None,
+                mods: None,
+            }),
+            affix_min_percent: 80,
+        })
+        .await;
+    assert!(dagger_link.ok);
+    let dagger_json = serde_json::to_value(&dagger_link.data.unwrap().query.stats).unwrap();
+    assert_eq!(dagger_json[0]["filters"][0]["id"], "explicit.stat_210067635");
+    assert_eq!(dagger_json[0]["filters"][0]["value"]["min"], 12.0);
+    assert_eq!(dagger_json[0]["filters"][1]["id"], "explicit.stat_691932474");
+    assert_eq!(dagger_json[0]["filters"][1]["value"]["min"], 89.0);
+    assert_eq!(dagger_json[0]["filters"][2]["id"], "explicit.stat_1940865751");
+    assert_eq!(dagger_json[0]["filters"][2]["value"]["min"], 24.0);
+    assert_eq!(dagger_json[0]["filters"][3]["id"], "explicit.stat_587431675");
+    assert_eq!(dagger_json[0]["filters"][3]["value"]["min"], 16.0);
+
+    let armour_link = service
+        .trade_item_link(&TradeItemLinkInput {
+            league: "瓦尔克拉斯征服者".to_owned(),
+            kind: TradeItemLinkKind::Equipment,
+            name: None,
+            base_type: Some("疾行者背心".to_owned()),
+            rarity: ItemRarity::Rare,
+            affixes: Some(TradeItemAffixes {
+                implicit_mods: None,
+                explicit_mods: Some(vec![
+                    "+137 点闪避值".to_owned(),
+                    "闪避值提高 32%".to_owned(),
+                    "+52 精魂".to_owned(),
+                    "属性需求降低 20%".to_owned(),
+                ]),
+                enchant_mods: None,
+                rune_mods: None,
+                mods: None,
+            }),
+            affix_min_percent: 80,
+        })
+        .await;
+    assert!(armour_link.ok);
+    let armour_json = serde_json::to_value(&armour_link.data.unwrap().query.stats).unwrap();
+    assert_eq!(armour_json[0]["filters"][0]["id"], "explicit.stat_53045048");
+    assert_eq!(armour_json[0]["filters"][1]["id"], "explicit.stat_124859000");
+    assert_eq!(armour_json[0]["filters"][2]["id"], "explicit.stat_3981240776");
+    assert_eq!(armour_json[0]["filters"][3]["id"], "explicit.stat_3639275092");
+    assert_eq!(armour_json[0]["filters"][3]["value"]["max"], -16.0);
+
     let _ = BTreeMap::<String, String>::new();
     let _ = HashMap::<String, String>::new();
     service.dispose().await;

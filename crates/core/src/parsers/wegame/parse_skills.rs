@@ -165,6 +165,8 @@ pub fn parse_skills(skills_root: Option<&Value>) -> ParsedSkillsResult {
         gems.push(active);
         gems.extend(supports);
 
+        let source = read_string(Some(node), "inventoryId")
+            .filter(|inv| inv == "AscendancySkills");
         groups.push(SkillGroup {
             label: Some(label.clone()),
             enabled,
@@ -172,7 +174,7 @@ pub fn parse_skills(skills_root: Option<&Value>) -> ParsedSkillsResult {
             gems,
             is_main: None,
             pob_index: None,
-            source: None,
+            source,
             slot: None,
         });
     }

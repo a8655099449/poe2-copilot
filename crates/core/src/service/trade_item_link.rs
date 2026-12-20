@@ -11,8 +11,8 @@ use poe2_trade::cn_item_search_url;
 
 use crate::errors::{failure_result, CoreError};
 
-use super::trade_item_affixes::match_trade_item_affixes_with;
-use super::trade_item_catalog::resolve_cn_trade_item_with;
+use super::trade_item_affixes::match_trade_item_affixes_with_scope;
+use super::trade_item_catalog::{resolve_cn_trade_item_scope_with, resolve_cn_trade_item_with};
 
 fn rarity_filter_str(rarity: ItemRarity) -> Option<&'static str> {
     match rarity {
@@ -78,8 +78,10 @@ pub fn build_trade_item_link_with(
             None
         };
 
+        let scope_base = resolved.item_type.as_deref().or((!base_name.is_empty()).then_some(base_name));
+        let scope = resolve_cn_trade_item_scope_with(scope_base, assets_dir)?;
         let affixes = match &input.affixes {
-            Some(aff) => Some(match_trade_item_affixes_with(aff, assets_dir)?),
+            Some(aff) => Some(match_trade_item_affixes_with_scope(aff, scope, assets_dir)?),
             None => None,
         };
 
@@ -114,17 +116,31 @@ pub fn build_trade_item_link_with(
                 m.filters
                     .iter()
                     .map(|f| {
-                        let min = if input.affix_min_percent == 0 {
-                            None
+                        let (min, max) = if input.affix_min_percent == 0 {
+                            (None, None)
                         } else {
-                            f.value
+                            let pct = f64::from(input.affix_min_percent);
+                            let min = f
+                                .value
                                 .min
-                                .map(|v| ((v * f64::from(input.affix_min_percent)) / 100.0).floor())
-                                .filter(|v| v.is_finite())
+                                .map(|v| ((v * pct) / 100.0).floor())
+                                .filter(|v| v.is_finite());
+                            let max = f
+                                .value
+                                .max
+                                .map(|v| {
+                                    if v < 0.0 {
+                                        -((v.abs() * pct) / 100.0).floor()
+                                    } else {
+                                        ((v * pct) / 100.0).floor()
+                                    }
+                                })
+                                .filter(|v| v.is_finite());
+                            (min, max)
                         };
                         TradeItemStatFilter {
                             id: f.id.clone(),
-                            value: TradeStatFilterMinValue { min },
+                            value: TradeStatFilterMinValue { min, max },
                             disabled: f.disabled,
                         }
                     })
@@ -147,7 +163,7 @@ pub fn build_trade_item_link_with(
             .filter(|f| f.id.starts_with("explicit."))
             .map(|f| TradeItemStatFilter {
                 id: f.id.clone(),
-                value: TradeStatFilterMinValue { min: None },
+                value: TradeStatFilterMinValue::default(),
                 disabled: f.disabled,
             })
             .collect();

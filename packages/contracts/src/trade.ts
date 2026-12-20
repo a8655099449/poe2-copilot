@@ -44,7 +44,10 @@ export type TradeItemLinkInput = z.infer<typeof TradeItemLinkInputSchema>;
 const TradeItemStatFiltersSchema = z.array(
   z.object({
     id: z.string().regex(/^(?:(implicit|explicit|enchant|rune)\.stat_\d+|skill\.[a-z0-9_]+)$/),
-    value: z.object({ min: z.number().finite().optional() }),
+    value: z.object({
+      min: z.number().finite().optional(),
+      max: z.number().finite().optional(),
+    }),
     disabled: z.boolean(),
   }),
 );

@@ -50,10 +50,12 @@ pub use trade_item::{
     sanitize_trade_mod_text, trade_listing_to_pob_text, trade_listing_to_pob_text_with,
 };
 pub use trade_item_affixes::{
-    match_trade_item_affixes, match_trade_item_affixes_with, MatchedTradeAffixes,
+    match_trade_item_affixes, match_trade_item_affixes_with, match_trade_item_affixes_with_scope,
+    MatchedTradeAffixes,
 };
 pub use trade_item_catalog::{
-    resolve_cn_trade_item, resolve_cn_trade_item_with, ResolvedCnTradeItem,
+    resolve_cn_trade_item, resolve_cn_trade_item_scope, resolve_cn_trade_item_scope_with,
+    resolve_cn_trade_item_with, ResolvedCnTradeItem, TradeItemScope,
 };
 pub use trade_item_link::{build_trade_item_link, build_trade_item_link_with};
 pub use trade_service::{ResolveTradeClientFn, ResolveTradeClientFuture, TradeService};

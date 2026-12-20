@@ -3,7 +3,13 @@ import type { BuildSimulation } from "../api/useBuildSimulation.js";
 import { Paperdoll } from "../components/Paperdoll.js";
 import { SkillsListPanel } from "../components/SkillsListPanel.js";
 import { StatsPanel } from "../components/StatsPanel.js";
-import { type BuildDraft, type PackTarget, removeGear, removeGem } from "../lib/backpack.js";
+import {
+  type BuildDraft,
+  type PackTarget,
+  removeGear,
+  removeGem,
+  setMainSkill,
+} from "../lib/backpack.js";
 import { useLanguage } from "../lib/i18n.js";
 import type { BuildViewData } from "../types.js";
 
@@ -72,6 +78,7 @@ export function OverviewView({
           mainSkill={data.summary?.mainSkill ?? build.mainSkill}
           onSelect={onSelect}
           onRemove={(group, gem) => onChange(removeGem(draft, group, gem))}
+          onSetMain={(group) => onChange(setMainSkill(draft, group))}
         />
       </div>
     </div>

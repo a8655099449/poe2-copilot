@@ -8,10 +8,22 @@ use crate::errors::CoreResult;
 
 use super::wegame_dict::{dict_cache_key, read_dict_json};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TradeItemScope {
+    Weapon,
+    Armour,
+    Shield,
+    #[default]
+    Global,
+}
+
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CnTradeItemsSnapshot {
     pub bases: Vec<(String, Vec<String>)>,
     pub uniques: Vec<(String, String, Vec<String>, Vec<String>)>,
+    #[serde(default)]
+    pub base_scopes: HashMap<String, String>,
 }
 
 type UniqueRow = (String, String, Vec<String>, Vec<String>);
@@ -27,6 +39,7 @@ struct TradeItemCatalog {
     base_aliases: HashMap<String, HashSet<String>>,
     unique_names: HashMap<String, Vec<UniqueRow>>,
     unique_aliases: HashMap<String, Vec<UniqueRow>>,
+    base_scopes: HashMap<String, TradeItemScope>,
 }
 
 /// 轻量全角 ASCII / 空白 NFKC 兼容折叠，保持与 JS `name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase()` 一致。
@@ -115,11 +128,23 @@ fn load_catalog(assets_dir: Option<&Path>) -> CoreResult<Arc<TradeItemCatalog>> 
         }
     }
 
+    let mut base_scopes = HashMap::with_capacity(snapshot.base_scopes.len());
+    for (base, scope_str) in snapshot.base_scopes {
+        let scope = match scope_str.as_str() {
+            "weapon" => TradeItemScope::Weapon,
+            "armour" => TradeItemScope::Armour,
+            "shield" => TradeItemScope::Shield,
+            _ => continue,
+        };
+        base_scopes.insert(normalize_trade_name(&base), scope);
+    }
+
     let built = Arc::new(TradeItemCatalog {
         canonical_bases,
         base_aliases,
         unique_names,
         unique_aliases,
+        base_scopes,
     });
     if let Ok(mut guard) = cache.write() {
         guard.insert(key, Arc::clone(&built));
@@ -201,4 +226,29 @@ pub fn resolve_cn_trade_item_with(
             .then(|| types.into_iter().next().map(str::to_owned))
             .flatten(),
     })
+}
+
+pub fn resolve_cn_trade_item_scope(base_type: Option<&str>) -> CoreResult<TradeItemScope> {
+    resolve_cn_trade_item_scope_with(base_type, None)
+}
+
+pub fn resolve_cn_trade_item_scope_with(
+    base_type: Option<&str>,
+    assets_dir: Option<&Path>,
+) -> CoreResult<TradeItemScope> {
+    let Some(raw) = base_type.filter(|s| !s.trim().is_empty()) else {
+        return Ok(TradeItemScope::Global);
+    };
+    let catalog = load_catalog(assets_dir)?;
+    let key = normalize_trade_name(raw);
+    if let Some(&scope) = catalog.base_scopes.get(&key) {
+        return Ok(scope);
+    }
+    let resolved = resolve_cn_trade_item_with("", raw, assets_dir)?;
+    if let Some(ref item_type) = resolved.item_type {
+        if let Some(&scope) = catalog.base_scopes.get(&normalize_trade_name(item_type)) {
+            return Ok(scope);
+        }
+    }
+    Ok(TradeItemScope::Global)
 }

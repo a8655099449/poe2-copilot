@@ -37,6 +37,7 @@ export function skillGroupRows(skills: readonly SkillGroup[], mainSkill: string 
     eligible.find(({ group }) =>
       group.gems.some((gem) => gem.enabled && matchesSkillName(gem.name, mainSkill)),
     ) ??
+    eligible.find(({ group }) => group.source !== "AscendancySkills") ??
     eligible[0];
   const embeddedIndex =
     primary &&

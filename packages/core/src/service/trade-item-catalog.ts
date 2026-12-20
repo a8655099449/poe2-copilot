@@ -2,9 +2,13 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 const NamesSchema = z.array(z.string().min(1));
+const BaseScopeSchema = z.enum(["weapon", "armour", "shield"]);
+export type TradeItemScope = "weapon" | "armour" | "shield" | "global";
+
 export const CnTradeItemsSchema = z.object({
   bases: z.array(z.tuple([z.string().min(1), NamesSchema])),
   uniques: z.array(z.tuple([z.string().min(1), z.string().min(1), NamesSchema, NamesSchema])),
+  baseScopes: z.record(BaseScopeSchema).optional(),
 });
 
 export const OfficialTradeItemsSchema = z.object({
@@ -58,7 +62,25 @@ function loadCatalog() {
       uniqueAliases.set(alias, [...(uniqueAliases.get(alias) ?? []), row]);
     }
   }
-  return { canonicalBases, baseAliases, uniqueNames, uniqueAliases };
+  const baseScopes = new Map<string, TradeItemScope>();
+  for (const [base, scope] of Object.entries(snapshot.baseScopes ?? {})) {
+    baseScopes.set(normalizeTradeName(base), scope);
+  }
+  return { canonicalBases, baseAliases, uniqueNames, uniqueAliases, baseScopes };
+}
+
+export function resolveCnTradeItemScope(baseType: string | null | undefined): TradeItemScope {
+  if (!baseType) return "global";
+  catalog ??= loadCatalog();
+  const key = normalizeTradeName(baseType);
+  const direct = catalog.baseScopes.get(key);
+  if (direct) return direct;
+  const resolved = resolveCnTradeItem("", baseType);
+  if (resolved.type) {
+    const mapped = catalog.baseScopes.get(normalizeTradeName(resolved.type));
+    if (mapped) return mapped;
+  }
+  return "global";
 }
 
 export function resolveCnTradeItem(uniqueName: string, baseName: string) {

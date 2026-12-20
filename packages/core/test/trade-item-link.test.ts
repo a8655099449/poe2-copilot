@@ -254,4 +254,155 @@ describe("国服集市物品直达", () => {
     expect(result.error?.code).toBe("INVALID_INPUT");
     expect(result.data).toBeUndefined();
   });
+
+  it("按装备类别自动区分 (区域) 与全局词缀，修复武器攻速/命中与防具闪避/护盾", () => {
+    // 武器：五指短剑 → 攻速、命中必须走 (区域) ID；附加物理范围计算均值
+    const dagger = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "五指短剑",
+        rarity: "rare",
+        affixMinPercent: 80,
+        affixes: {
+          explicitMods: [
+            "攻击速度提高 15%",
+            "+112 命中值",
+            "附加 19 - 41 物理伤害",
+            "暴击率提高 20%",
+          ],
+        },
+      }),
+      () => 0,
+    );
+    expect(dagger.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_210067635", value: { min: 12 }, disabled: false },
+      { id: "explicit.stat_691932474", value: { min: 89 }, disabled: false },
+      { id: "explicit.stat_1940865751", value: { min: 24 }, disabled: false },
+      { id: "explicit.stat_587431675", value: { min: 16 }, disabled: false },
+    ]);
+
+    // 胸甲：疾行者背心 → 闪避走 (区域)，精魂不再撞车丢失，属性需求降低转为负向 max
+    const armour = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "疾行者背心",
+        rarity: "rare",
+        affixMinPercent: 80,
+        affixes: {
+          explicitMods: ["+137 点闪避值", "闪避值提高 32%", "+52 精魂", "属性需求降低 20%"],
+        },
+      }),
+      () => 0,
+    );
+    expect(armour.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_53045048", value: { min: 109 }, disabled: false },
+      { id: "explicit.stat_124859000", value: { min: 25 }, disabled: false },
+      { id: "explicit.stat_3981240776", value: { min: 41 }, disabled: false },
+      { id: "explicit.stat_3639275092", value: { max: -16 }, disabled: false },
+    ]);
+
+    // 头盔：贵族头冠 → ES 走 (区域)，命中保持全局
+    const helm = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "贵族头冠",
+        rarity: "rare",
+        affixMinPercent: 100,
+        affixes: {
+          explicitMods: ["+16 能量护盾上限", "+18 命中值"],
+        },
+      }),
+      () => 0,
+    );
+    expect(helm.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_4052037485", value: { min: 16 }, disabled: false },
+      { id: "explicit.stat_803737631", value: { min: 18 }, disabled: false },
+    ]);
+
+    // 饰品：腰带/项链/戒指 → 护甲/ES/闪避全部保持全局；手套攻击附加伤害保留范围均值
+    const belt = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "双重腰带",
+        rarity: "rare",
+        affixMinPercent: 100,
+        affixes: { explicitMods: ["+96 护甲"] },
+      }),
+      () => 0,
+    );
+    expect(belt.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_809229260", value: { min: 96 }, disabled: false },
+    ]);
+
+    const amulet = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "月影项链",
+        rarity: "rare",
+        affixMinPercent: 100,
+        affixes: { explicitMods: ["+15 能量护盾上限", "+43 精魂"] },
+      }),
+      () => 0,
+    );
+    expect(amulet.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3489782002", value: { min: 15 }, disabled: false },
+      { id: "explicit.stat_3981240776", value: { min: 43 }, disabled: false },
+    ]);
+
+    const ring = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "锻铁戒指",
+        rarity: "rare",
+        affixMinPercent: 100,
+        affixes: {
+          implicitMods: ["攻击附加 1 - 4 物理伤害"],
+          explicitMods: ["+55 点闪避值"],
+        },
+      }),
+      () => 0,
+    );
+    expect(ring.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_2144192055", value: { min: 55 }, disabled: false },
+      { id: "implicit.stat_3032590688", value: { min: 2 }, disabled: true },
+    ]);
+
+    const gloves = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "冷芒手甲",
+        rarity: "rare",
+        affixMinPercent: 100,
+        affixes: {
+          explicitMods: ["攻击附加 9 - 16 物理伤害", "攻击附加 1 - 25 基础闪电伤害"],
+        },
+      }),
+      () => 0,
+    );
+    expect(gloves.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3032590688", value: { min: 12 }, disabled: false },
+      { id: "explicit.stat_1754445556", value: { min: 13 }, disabled: false },
+    ]);
+
+    // 盾牌：格挡走 (区域) ID
+    const shield = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "皮制轻盾",
+        rarity: "rare",
+        affixMinPercent: 100,
+        affixes: { explicitMods: ["格挡几率提高 20%"] },
+      }),
+      () => 0,
+    );
+    expect(shield.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_2481353198", value: { min: 20 }, disabled: false },
+    ]);
+
+    // 1.0 新增词缀（原本地词库缺失）
+    const charm = buildTradeItemLink(
+      TradeItemLinkInputSchema.parse({
+        baseType: "浸润咒符",
+        rarity: "magic",
+        affixMinPercent: 100,
+        affixes: { explicitMods: ["击败敌人时有 28% 的几率获得一点充能"] },
+      }),
+      () => 0,
+    );
+    expect(charm.data?.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_828533480", value: { min: 28 }, disabled: false },
+    ]);
+  });
 });

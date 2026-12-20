@@ -99,12 +99,14 @@ function parseSkillGroup(raw: unknown): { group: SkillGroup; names: string[] } |
   }
   const rawLabel = readString(node, "baseType");
   const label = rawLabel === null ? null : stripRichText(rawLabel);
+  const inventoryId = readString(node, "inventoryId");
   return {
     group: {
       label: label !== null && label.length > 0 ? label : null,
       enabled: node.enabled !== false && node.disabled !== true && node.isEnabled !== false,
       mainSkill: main.name,
       gems,
+      ...(inventoryId === "AscendancySkills" ? { source: inventoryId } : {}),
     },
     names: [...names],
   };

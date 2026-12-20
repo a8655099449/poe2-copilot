@@ -53,3 +53,11 @@ it("matches embedded support-granted or meta-socketed main skills instead of fal
   expect(rows.embeddedMainGemIndex).toBe(1);
   expect(rows.sections[0]?.visible.index).toBe(2);
 });
+
+it("skips AscendancySkills when mainSkill is null", () => {
+  const rows = skillGroupRows(
+    [group("卡古兰残片", { source: "AscendancySkills" }), group("回旋之刃")],
+    null,
+  );
+  expect(rows.primary?.index).toBe(1);
+});

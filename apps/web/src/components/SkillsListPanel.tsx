@@ -14,6 +14,7 @@ interface SkillsListPanelProps {
   mainSkill: string | null;
   onSelect(target: PackTarget): void;
   onRemove(group: number, gem: number): void;
+  onSetMain?(group: number): void;
 }
 
 const SUPPORT_CENTERS = ["49.05%", "58.90%", "68.75%", "78.60%", "88.49%"] as const;
@@ -66,7 +67,13 @@ function GemSlot({
   );
 }
 
-export function SkillsListPanel({ skills, mainSkill, onSelect, onRemove }: SkillsListPanelProps) {
+export function SkillsListPanel({
+  skills,
+  mainSkill,
+  onSelect,
+  onRemove,
+  onSetMain,
+}: SkillsListPanelProps) {
   const { t, game } = useLanguage();
   const preview = useItemPreview<SkillGem>();
   const openMenu = useTradeItemMenu();
@@ -95,13 +102,24 @@ export function SkillsListPanel({ skills, mainSkill, onSelect, onRemove }: Skill
         data-main-skill={isMainGroup || undefined}
         className={`poe-skill-row relative aspect-[1360/148] w-full overflow-hidden rounded border ${isMainGroup ? "border-gold/80 ring-1 ring-gold/25" : "border-gold-dim/35"} ${group.enabled ? "" : "opacity-55"}`}
       >
-        <div className="pointer-events-none absolute left-[2.8%] top-1/2 w-[30%] -translate-y-1/2">
+        <div className="absolute left-[2.8%] top-1/2 w-[30%] -translate-y-1/2">
           <div className="flex items-center gap-1">
             <span className="truncate text-[11px] font-medium text-[#e8d9b5]">{mainName}</span>
-            {isMainGroup && (
+            {isMainGroup ? (
               <span className="shrink-0 rounded-sm bg-black/45 px-1 text-[9px] text-gold">
                 {t("主技能")}
               </span>
+            ) : (
+              main &&
+              onSetMain && (
+                <button
+                  type="button"
+                  onClick={() => onSetMain(groupIndex)}
+                  className="shrink-0 cursor-pointer rounded-sm border border-gold-dim/40 bg-black/45 px-1 text-[9px] text-slate-300 hover:border-gold hover:text-gold"
+                >
+                  {t("设为主技能")}
+                </button>
+              )
             )}
           </div>
           {main && (

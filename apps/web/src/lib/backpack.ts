@@ -169,6 +169,16 @@ export function removeGem(draft: BuildDraft, groupIndex: number, gemIndex: numbe
   return { ...draft, skills, backpack: [...draft.backpack, packGem(gem, "unequipped")] };
 }
 
+export function setMainSkill(draft: BuildDraft, groupIndex: number): BuildDraft {
+  const target = draft.skills[groupIndex];
+  if (!target) return draft;
+  const skills = draft.skills.map((group, index) => ({
+    ...group,
+    isMain: index === groupIndex,
+  }));
+  return { ...draft, skills };
+}
+
 export function gearFromParsed(item: ParsedItem, slot: string, rawText: string): GearSlot {
   return {
     slot,

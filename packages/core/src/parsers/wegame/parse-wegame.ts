@@ -56,11 +56,23 @@ function pickMainSkill(
   skillsDps: readonly OfficialSkillDps[],
   groups: readonly SkillGroup[],
 ): string | null {
+  const isBasicOrItemSkill = (id: string) =>
+    id.startsWith("player_melee_") || id === "maligaros_perfection" || id === "remnants_of_kalguur";
   const ranked = [...skillsDps].sort((a, b) => b.dps - a.dps);
+  const preferred = ranked.find(
+    (entry) => entry.skillName !== null && entry.dps > 0 && !isBasicOrItemSkill(entry.skillId),
+  );
+  if (preferred?.skillName) return preferred.skillName;
   const matched = ranked.find((entry) => entry.skillName !== null && entry.dps > 0);
-  if (matched !== undefined && matched.skillName !== null) return matched.skillName;
-  const firstGroup = groups.find((group) => group.enabled && group.mainSkill !== null);
-  return firstGroup?.mainSkill ?? groups[0]?.mainSkill ?? null;
+  if (matched?.skillName) return matched.skillName;
+  const enabled = groups.filter((group) => group.enabled && group.mainSkill !== null);
+  const best = enabled.reduce<SkillGroup | null>((acc, group) => {
+    if (!acc) return group;
+    const gScore = (group.source === "AscendancySkills" ? 0 : 1) * 100 + group.gems.length;
+    const aScore = (acc.source === "AscendancySkills" ? 0 : 1) * 100 + acc.gems.length;
+    return gScore > aScore ? group : acc;
+  }, null);
+  return best?.mainSkill ?? groups[0]?.mainSkill ?? null;
 }
 
 export function parseWeGameSnapshot(json: string): ParsedWeGameBuild {

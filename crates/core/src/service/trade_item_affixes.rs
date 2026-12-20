@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::errors::CoreResult;
 
-use super::trade_item_catalog::normalize_nfkc_compat;
+use super::trade_item_catalog::{normalize_nfkc_compat, TradeItemScope};
 use super::wegame_dict::{dict_cache_key, read_dict_json};
 use super::wegame_mods::translate_mod_line_with;
 
@@ -48,7 +48,12 @@ impl AffixGroup {
 
 struct StatTemplate {
     id: String,
+    stat_key: String,
     pattern: Regex,
+    is_local: bool,
+    is_range: bool,
+    is_cn: bool,
+    order: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -99,7 +104,36 @@ fn normalize_affix_text(text: &str) -> String {
     out
 }
 
-fn stat_key(group: &str, normalized: &str) -> String {
+fn strip_local_suffix(normalized: &str) -> (&str, bool) {
+    if let Some(rest) = normalized.strip_suffix("(区域)") {
+        (rest, true)
+    } else if let Some(rest) = normalized.strip_suffix("(local)") {
+        (rest, true)
+    } else {
+        (normalized, false)
+    }
+}
+
+fn prefers_local(stat_suffix: &str, scope: TradeItemScope) -> bool {
+    match stat_suffix {
+        "stat_210067635" | "stat_691932474" => scope == TradeItemScope::Weapon,
+        "stat_2481353198" => scope == TradeItemScope::Shield,
+        "stat_1062208444" | "stat_124859000" | "stat_3484657501" | "stat_53045048"
+        | "stat_4052037485" => matches!(scope, TradeItemScope::Armour | TradeItemScope::Shield),
+        _ => false,
+    }
+}
+
+fn flip_polarity(normalized: &str) -> Option<String> {
+    let flipped = normalized
+        .replace("降低", "提高")
+        .replace("总降", "总增")
+        .replace("reduced", "increased")
+        .replace("less", "more");
+    (flipped != normalized).then_some(flipped)
+}
+
+fn stat_bucket_key(group: &str, normalized: &str) -> String {
     let sig = number_re().replace_all(normalized, "#").replace("-#", "#");
     format!("{group}:{sig}")
 }
@@ -125,22 +159,26 @@ fn load_templates(assets_dir: Option<&Path>) -> CoreResult<Arc<TemplateIndex>> {
         read_dict_json("cn-trade-stats.json", assets_dir)?;
     let mut index: TemplateIndex = HashMap::new();
 
-    for (id, cn, en) in rows {
+    for (order, (id, cn, en)) in rows.into_iter().enumerate() {
         let Some(dot_pos) = id.find('.') else {
             continue;
         };
         let group = &id[..dot_pos];
-        let mut unique_names = Vec::with_capacity(2);
-        unique_names.push(cn);
+        let stat_suffix = id[dot_pos + 1..].to_owned();
+        let mut variants: Vec<(String, bool)> = Vec::with_capacity(2);
+        let cn_clone = cn.clone();
+        variants.push((cn, true));
         if let Some(en_str) = en {
-            if !unique_names.iter().any(|existing| existing == &en_str) {
-                unique_names.push(en_str);
+            if en_str != cn_clone {
+                variants.push((en_str, false));
             }
         }
-        for name in unique_names {
+        for (name, is_cn) in variants {
             let normalized = normalize_affix_text(&name);
-            let key_str = stat_key(group, &normalized);
-            let pattern_body = normalized
+            let (base_text, is_local) = strip_local_suffix(&normalized);
+            let is_range = base_text.contains("#-#") || base_text.contains("#to#");
+            let key_str = stat_bucket_key(group, base_text);
+            let pattern_body = base_text
                 .split('#')
                 .map(regex::escape)
                 .collect::<Vec<_>>()
@@ -148,13 +186,15 @@ fn load_templates(assets_dir: Option<&Path>) -> CoreResult<Arc<TemplateIndex>> {
             let Ok(pattern) = Regex::new(&format!("^{pattern_body}$")) else {
                 continue;
             };
-            index
-                .entry(key_str)
-                .or_default()
-                .push(StatTemplate {
-                    id: id.clone(),
-                    pattern,
-                });
+            index.entry(key_str).or_default().push(StatTemplate {
+                id: id.clone(),
+                stat_key: stat_suffix.clone(),
+                pattern,
+                is_local,
+                is_range,
+                is_cn,
+                order,
+            });
         }
     }
 
@@ -165,51 +205,132 @@ fn load_templates(assets_dir: Option<&Path>) -> CoreResult<Arc<TemplateIndex>> {
     Ok(built)
 }
 
-fn match_affix(
+fn resolve_candidate(
     group: AffixGroup,
-    line: &str,
+    normalized: &str,
     index: &TemplateIndex,
+    scope: TradeItemScope,
+    negate: bool,
+    explicit_local: bool,
+    input_is_cn: bool,
 ) -> Option<TradeItemStatFilter> {
-    let normalized = normalize_affix_text(line);
     let category = if normalized.starts_with("grantsskill:") || normalized.starts_with("获得技能:")
     {
         "skill"
     } else {
         group.as_str()
     };
-    let candidates = index.get(&stat_key(category, &normalized))?;
-    let mut result: Option<TradeItemStatFilter> = None;
+    let candidates = index.get(&stat_bucket_key(category, normalized))?;
+    let mut matched: Vec<(&StatTemplate, regex::Captures<'_>)> = Vec::new();
     for template in candidates {
-        let Some(caps) = template.pattern.captures(&normalized) else {
-            continue;
-        };
-        if let Some(ref prev) = result {
-            if prev.id != template.id {
-                return None;
+        if let Some(caps) = template.pattern.captures(normalized) {
+            matched.push((template, caps));
+        }
+    }
+    if matched.is_empty() {
+        return None;
+    }
+
+    let has_local = matched.iter().any(|(t, _)| t.is_local);
+    let has_global = matched.iter().any(|(t, _)| !t.is_local);
+    if has_local && has_global {
+        let want_local = explicit_local
+            || matched
+                .iter()
+                .any(|(t, _)| t.is_local && prefers_local(&t.stat_key, scope));
+        matched.retain(|(t, _)| t.is_local == want_local);
+    }
+
+    let has_exact_script = matched.iter().any(|(t, _)| t.is_cn == input_is_cn);
+    if has_exact_script {
+        matched.retain(|(t, _)| t.is_cn == input_is_cn);
+    }
+
+    matched.sort_by_key(|(t, _)| t.order);
+    let (template, caps) = matched.into_iter().next()?;
+
+    let mut value = TradeStatFilterMinValue::default();
+    if caps.len() == 2 {
+        if let Some(num) = caps
+            .get(1)
+            .and_then(|m| m.as_str().parse::<f64>().ok())
+            .filter(|&v| v.is_finite() && v >= 0.0)
+        {
+            if negate {
+                value.max = Some(if num > 0.0 { -num } else { 0.0 });
+            } else {
+                value.min = Some(num);
             }
         }
-        let min = if caps.len() == 2 {
-            caps.get(1)
-                .and_then(|m| m.as_str().parse::<f64>().ok())
-                .filter(|&v| v.is_finite() && v >= 0.0)
-        } else {
-            None
-        };
-        result = Some(TradeItemStatFilter {
-            id: template.id.clone(),
-            value: TradeStatFilterMinValue { min },
-            disabled: matches!(group, AffixGroup::Implicit | AffixGroup::Rune),
-        });
+    } else if caps.len() == 3 && template.is_range && !negate {
+        let low = caps
+            .get(1)
+            .and_then(|m| m.as_str().parse::<f64>().ok())
+            .filter(|&v| v.is_finite() && v >= 0.0);
+        let high = caps
+            .get(2)
+            .and_then(|m| m.as_str().parse::<f64>().ok())
+            .filter(|&v| v.is_finite() && v >= 0.0);
+        if let (Some(l), Some(h)) = (low, high) {
+            value.min = Some((l + h) / 2.0);
+        }
     }
-    result
+
+    Some(TradeItemStatFilter {
+        id: template.id.clone(),
+        value,
+        disabled: matches!(group, AffixGroup::Implicit | AffixGroup::Rune),
+    })
+}
+
+fn match_affix(
+    group: AffixGroup,
+    line: &str,
+    index: &TemplateIndex,
+    scope: TradeItemScope,
+) -> Option<TradeItemStatFilter> {
+    let input_is_cn = contains_han(line);
+    let normalized = normalize_affix_text(line);
+    let (base_text, explicit_local) = strip_local_suffix(&normalized);
+    if let Some(direct) = resolve_candidate(
+        group,
+        base_text,
+        index,
+        scope,
+        false,
+        explicit_local,
+        input_is_cn,
+    ) {
+        return Some(direct);
+    }
+    if let Some(flipped) = flip_polarity(base_text) {
+        return resolve_candidate(
+            group,
+            &flipped,
+            index,
+            scope,
+            true,
+            explicit_local,
+            input_is_cn,
+        );
+    }
+    None
 }
 
 pub fn match_trade_item_affixes(affixes: &TradeItemAffixes) -> CoreResult<MatchedTradeAffixes> {
-    match_trade_item_affixes_with(affixes, None)
+    match_trade_item_affixes_with_scope(affixes, TradeItemScope::Global, None)
 }
 
 pub fn match_trade_item_affixes_with(
     affixes: &TradeItemAffixes,
+    assets_dir: Option<&Path>,
+) -> CoreResult<MatchedTradeAffixes> {
+    match_trade_item_affixes_with_scope(affixes, TradeItemScope::Global, assets_dir)
+}
+
+pub fn match_trade_item_affixes_with_scope(
+    affixes: &TradeItemAffixes,
+    scope: TradeItemScope,
     assets_dir: Option<&Path>,
 ) -> CoreResult<MatchedTradeAffixes> {
     let index = load_templates(assets_dir)?;
@@ -235,10 +356,10 @@ pub fn match_trade_item_affixes_with(
             if !seen_lines.insert(line.as_str()) {
                 continue;
             }
-            let mut filter = match_affix(group, line, &index);
+            let mut filter = match_affix(group, line, &index, scope);
             if filter.is_none() && contains_han(line) {
                 if let Some(en) = translate_mod_line_with(line, assets_dir).en {
-                    filter = match_affix(group, &en, &index);
+                    filter = match_affix(group, &en, &index, scope);
                 }
             }
             let Some(filter) = filter else {
@@ -252,7 +373,10 @@ pub fn match_trade_item_affixes_with(
                 }
                 let next_min = filter.value.min.unwrap_or(f64::NEG_INFINITY);
                 let prev_min = previous.value.min.unwrap_or(f64::NEG_INFINITY);
-                if previous.disabled != filter.disabled || next_min > prev_min {
+                let next_max = filter.value.max.unwrap_or(f64::INFINITY);
+                let prev_max = previous.value.max.unwrap_or(f64::INFINITY);
+                if previous.disabled != filter.disabled || next_min > prev_min || next_max < prev_max
+                {
                     stats_map.insert(filter.id.clone(), filter);
                 }
             } else {

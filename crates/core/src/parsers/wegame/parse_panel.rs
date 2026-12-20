@@ -62,11 +62,29 @@ pub fn parse_official_panel(
 }
 
 pub fn pick_main_skill(panel: &OfficialPanel, groups: &[SkillGroup]) -> Option<String> {
-    if let Some(top) = panel.skills_dps.iter().find(|entry| entry.skill_name.is_some()) {
+    let is_basic_or_item_skill = |id: &str| {
+        id.starts_with("player_melee_") || id == "maligaros_perfection" || id == "remnants_of_kalguur"
+    };
+    if let Some(top) = panel
+        .skills_dps
+        .iter()
+        .find(|entry| entry.skill_name.is_some() && entry.dps > 0.0 && !is_basic_or_item_skill(&entry.skill_id))
+    {
+        return top.skill_name.clone();
+    }
+    if let Some(top) = panel
+        .skills_dps
+        .iter()
+        .find(|entry| entry.skill_name.is_some() && entry.dps > 0.0)
+    {
         return top.skill_name.clone();
     }
     groups
         .iter()
-        .find(|g| g.enabled && g.main_skill.is_some())
+        .filter(|g| g.enabled && g.main_skill.is_some())
+        .max_by_key(|g| {
+            let not_asc = u8::from(g.source.as_deref() != Some("AscendancySkills"));
+            (not_asc, g.gems.len())
+        })
         .and_then(|g| g.main_skill.clone())
 }
