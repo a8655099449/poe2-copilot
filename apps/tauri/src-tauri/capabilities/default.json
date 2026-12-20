@@ -3,7 +3,5 @@
   "identifier": "default",
   "description": "PoE2 Copilot 桌面壳默认权限（仅本地窗口、快捷键与外链白名单由 Rust 主进程管控）",
   "windows": ["main"],
-  "permissions": [
-    "core:default"
-  ]
+  "permissions": ["core:default"]
 }
