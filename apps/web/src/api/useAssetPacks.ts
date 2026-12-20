@@ -21,6 +21,13 @@ export interface AssetPacksController {
   importArchive(packId: AssetPackId, file: File): Promise<boolean>;
 }
 
+const AUTO_INSTALL_PRIORITY: readonly AssetPackId[] = [
+  "pack-dict",
+  "pack-tree",
+  "pack-icons",
+  "pack-pob2",
+];
+
 function parseProgressPayload(payload: unknown): AssetPackStatus | null {
   if (!payload || typeof payload !== "object" || !("pack" in payload)) return null;
   const parsed = AssetPackStatusSchema.safeParse((payload as { pack: unknown }).pack);
@@ -37,6 +44,8 @@ export function useAssetPacks(
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const onInstalledRef = useRef(onPackInstalled);
   onInstalledRef.current = onPackInstalled;
+  const autoInstallStartedRef = useRef(false);
+  const autoInstallCancelledRef = useRef(false);
 
   const upsertPack = useCallback((updated: AssetPackStatus) => {
     setPacks((previous) => {
@@ -94,6 +103,7 @@ export function useAssetPacks(
 
   const cancel = useCallback(
     async (packId: AssetPackId): Promise<void> => {
+      autoInstallCancelledRef.current = true;
       const res = await api.post<AssetPackStatus>(
         `/api/v1/assets/cancel/${encodeURIComponent(packId)}`,
       );
@@ -104,6 +114,26 @@ export function useAssetPacks(
     },
     [upsertPack],
   );
+
+  // 启动后自动按优先级静默补齐缺失的离线资源包（每次启动仅触发一轮；用户手动暂停后不再继续自动拉取）。
+  useEffect(() => {
+    if (loading || autoInstallStartedRef.current || packs.length === 0) return;
+    const missing = AUTO_INSTALL_PRIORITY.filter((packId) => {
+      const pack = packs.find((entry) => entry.packId === packId);
+      return pack?.state === "not_installed";
+    });
+    if (missing.length === 0) {
+      autoInstallStartedRef.current = true;
+      return;
+    }
+    autoInstallStartedRef.current = true;
+    void (async () => {
+      for (const packId of missing) {
+        if (autoInstallCancelledRef.current) break;
+        await install(packId);
+      }
+    })();
+  }, [loading, packs, install]);
 
   const importArchive = useCallback(
     async (packId: AssetPackId, file: File): Promise<boolean> => {

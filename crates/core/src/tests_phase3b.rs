@@ -848,6 +848,22 @@ async fn wegame_share_fetch_two_stage_sanitizes_pii_and_records_partial_failures
     assert_eq!(snap.share_code, "AbCdEf_12345");
     assert_eq!(snap.failures.len(), 1);
     assert!(snap.failures[0].contains("GetSkillsDps"));
+    {
+        let recorded = calls.lock().expect("lock calls");
+        let detail_calls: Vec<_> = recorded
+            .iter()
+            .filter(|(ep, _)| ep != "GetRoleInfo")
+            .collect();
+        assert_eq!(detail_calls.len(), 6);
+        for (ep, body) in detail_calls {
+            let parsed_body: Value = serde_json::from_str(body).expect("valid detail request body");
+            assert_eq!(
+                parsed_body.get("share_code").and_then(Value::as_str),
+                Some("AbCdEf_12345"),
+                "{ep} must forward share_code"
+            );
+        }
+    }
     assert!(!snap.text.contains("SECRET_OPENID_12345"));
     assert!(!snap.text.contains("SECRET_ROLE_67890"));
     assert!(!snap.text.contains("SECRET_NICK"));

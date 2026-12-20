@@ -128,7 +128,7 @@ fn default_reqwest_post(
             .map_err(|e| e.to_string())?;
         let resp = client
             .post(&url_owned)
-            .header("content-type", "application/json")
+            .header("content-type", "application/json;charset=UTF-8")
             .header("accept", "application/json")
             .header("referer", "https://www.wegame.com.cn/helper/poe2/")
             .body(body_owned)
@@ -210,26 +210,39 @@ pub async fn fetch_wegame_share_snapshot(
 
     let role = as_record(role_info.get("role"));
     let area = read_int_i64(role, "area").unwrap_or(0);
-    let openid = read_string(role, "openid");
-    let role_id = read_string(role, "role_id");
-    let (Some(openid), Some(role_id)) = (openid, role_id) else {
-        return Err(CoreError::new(
-            ErrorCode::PobParseFailed,
-            "WeGame GetRoleInfo 未返回角色标识，请确认分享链接在浏览器中可正常打开",
-        ));
-    };
+    let openid = read_string(role, "openid").unwrap_or_default();
+    let role_id = read_string(role, "role_id").unwrap_or_default();
 
     let detail_body = json!({
         "area": area,
+        "from_src": "poe2_helper",
         "openid": openid,
         "role_id": role_id,
-        "from_src": "poe2_helper",
+        "share_code": share_code,
     });
+
+    let fetch_detail = |endpoint: &'static str, key: &'static str| {
+        let post_fn = Arc::clone(&post_fn);
+        let body = detail_body.clone();
+        async move {
+            let outcome = post_wegame(&post_fn, endpoint, &body, timeout_ms).await;
+            (endpoint, key, outcome)
+        }
+    };
+
+    let (r0, r1, r2, r3, r4, r5) = tokio::join!(
+        fetch_detail(DETAIL_ENDPOINTS[0].0, DETAIL_ENDPOINTS[0].1),
+        fetch_detail(DETAIL_ENDPOINTS[1].0, DETAIL_ENDPOINTS[1].1),
+        fetch_detail(DETAIL_ENDPOINTS[2].0, DETAIL_ENDPOINTS[2].1),
+        fetch_detail(DETAIL_ENDPOINTS[3].0, DETAIL_ENDPOINTS[3].1),
+        fetch_detail(DETAIL_ENDPOINTS[4].0, DETAIL_ENDPOINTS[4].1),
+        fetch_detail(DETAIL_ENDPOINTS[5].0, DETAIL_ENDPOINTS[5].1),
+    );
 
     let mut sections: Map<String, Value> = Map::new();
     let mut failures: Vec<String> = Vec::new();
-    for &(endpoint, key) in DETAIL_ENDPOINTS {
-        match post_wegame(&post_fn, endpoint, &detail_body, timeout_ms).await {
+    for (endpoint, key, result) in [r0, r1, r2, r3, r4, r5] {
+        match result {
             Ok(payload) => {
                 let (detail_code, detail_msg) = read_error_info(&payload);
                 if let Some(dc) = detail_code.filter(|&c| c != 0) {
