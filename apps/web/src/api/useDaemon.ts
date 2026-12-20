@@ -1,4 +1,9 @@
-import type { AgentActivityEntry, AgentActivitySnapshot } from "@poe2-copilot/contracts";
+import {
+  type AgentActivityEntry,
+  type AgentActivitySnapshot,
+  type DesktopInstallerState,
+  DesktopInstallerStateSchema,
+} from "@poe2-copilot/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BuildListOutput,
@@ -20,6 +25,7 @@ export interface DaemonState {
   lastEvent: DaemonEvent | null;
   mcpClients: McpClientSession[];
   agentActivity: AgentActivitySnapshot | null;
+  desktopInstallerState: DesktopInstallerState | null;
   uiAction: SequencedUiAction | null;
   error: string | null;
   refresh: () => Promise<void>;
@@ -103,6 +109,9 @@ export function useDaemon(): DaemonState {
   const [lastEvent, setLastEvent] = useState<DaemonEvent | null>(null);
   const [mcpClients, setMcpClients] = useState<McpClientSession[]>([]);
   const [agentActivity, setAgentActivity] = useState<AgentActivitySnapshot | null>(null);
+  const [desktopInstallerState, setDesktopInstallerState] = useState<DesktopInstallerState | null>(
+    null,
+  );
   const [uiAction, setUiAction] = useState<SequencedUiAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const clientsRevision = useRef(0);
@@ -201,6 +210,12 @@ export function useDaemon(): DaemonState {
               truncated: (previous?.truncated ?? false) || evictedId !== undefined,
             }));
           }
+          if (type === "desktop_update_state" && isRecord(payload)) {
+            const parsedInstaller = DesktopInstallerStateSchema.safeParse(payload.installer);
+            if (parsedInstaller.success) {
+              setDesktopInstallerState(parsedInstaller.data);
+            }
+          }
         } catch {
           // 非 JSON 心跳/调试消息直接忽略。
         }
@@ -234,6 +249,7 @@ export function useDaemon(): DaemonState {
     lastEvent,
     mcpClients,
     agentActivity,
+    desktopInstallerState,
     uiAction,
     error,
     refresh,

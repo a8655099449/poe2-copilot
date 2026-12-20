@@ -2,6 +2,7 @@ pub mod agent_activity_service;
 pub mod build_service;
 pub mod clipboard_service;
 pub mod core_service;
+pub mod desktop_updater;
 pub mod item_share;
 pub mod item_text;
 pub mod official_panel_check;
@@ -22,6 +23,12 @@ pub mod wegame_pob_xml;
 
 pub use agent_activity_service::{
     ActivityClockFn, ActivityIdFn, ActivityReportCallback, AgentActivityService,
+};
+pub use desktop_updater::{
+    is_allowed_update_download_url, is_allowed_update_host, DefaultWindowsUpdateRelauncher,
+    DesktopInstallerStateCallback, DesktopQuitCallback, DesktopUpdateManager,
+    DesktopUpdaterOptions, DownloadedBinaryStats, PreparedUpdatePlan, ReqwestBinaryDownloader,
+    UpdateBinaryDownloader, UpdateDownloadFuture, UpdateDownloadProgressCallback, UpdateRelauncher,
 };
 pub use build_service::{
     BoxCoreFuture, BuildService, BuildServiceDeps, FetchNinjaFn, FetchShareFn, LoadDefensePanelFn,

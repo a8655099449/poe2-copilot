@@ -11,8 +11,8 @@ pub use http_util::{is_allowed_origin, is_loopback_origin, OriginCheckOptions};
 pub use mcp_sessions::{McpSessions, SESSION_TTL_MS};
 pub use routes::{build_daemon_router, DaemonState};
 pub use server::{
-    start_daemon, DaemonHandle, DaemonOptions, DesktopUpdateConfig, DEFAULT_DAEMON_PORT,
-    LOOPBACK_HOST,
+    start_daemon, DaemonHandle, DaemonOptions, DesktopSelfUpdateConfig, DesktopUpdateConfig,
+    DEFAULT_DAEMON_PORT, LOOPBACK_HOST,
 };
 pub use static_files::{resolve_web_dist_dir, serve_web_asset};
 pub use watcher::ClipboardWatcher;
@@ -26,9 +26,9 @@ mod tests {
     use base64::Engine as _;
     use poe2_contracts::{
         AgentActivityReceipt, AssetPackState, AssetStatusOutput, BuildImportOutput,
-        BuildInspectOutput, BuildListOutput, ClipboardParseTextOutput, ErrorCode, ItemShareOutput,
-        SystemStatusOutput, ToolResult, TradeAuthSource, TradeAuthStatusOutput,
-        TradeItemLinkOutput,
+        BuildInspectOutput, BuildListOutput, ClipboardParseTextOutput, DesktopInstallerState,
+        DesktopUpdateRuntimeState, ErrorCode, ItemShareOutput, SystemStatusOutput, ToolResult,
+        TradeAuthSource, TradeAuthStatusOutput, TradeItemLinkOutput,
     };
     use poe2_core::{
         create_poe2_core_service, create_tar_gz_buffer, sha256_hex, CoreServiceOptions,
@@ -497,6 +497,43 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ext_ok.status(), 200);
+
+        // 8. Desktop update runtime state, skip persistence & Origin guard
+        let upd_state: ToolResult<DesktopUpdateRuntimeState> = client
+            .get(format!("{base}/api/v1/system/update/state"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(upd_state.ok);
+        let upd_state_data = upd_state.data.unwrap();
+        assert!(!upd_state_data.can_self_update);
+        assert_eq!(upd_state_data.installer, DesktopInstallerState::Idle);
+        assert!(upd_state_data.skipped_versions.is_empty());
+
+        let skip_evil = client
+            .post(format!("{base}/api/v1/system/update/skip"))
+            .header("origin", "https://evil.example")
+            .json(&json!({ "version": "0.1.21" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(skip_evil.status(), 403);
+
+        let skip_ok: ToolResult<DesktopUpdateRuntimeState> = client
+            .post(format!("{base}/api/v1/system/update/skip"))
+            .header("origin", &base)
+            .json(&json!({ "version": "0.1.21" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(skip_ok.ok);
+        assert_eq!(skip_ok.data.unwrap().skipped_versions, vec!["0.1.21"]);
 
         daemon.close().await;
     }

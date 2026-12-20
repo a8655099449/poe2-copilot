@@ -7,8 +7,9 @@ use poe2_contracts::{McpCommand, RuntimeInfo, MCP_HTTP_PATH};
 use poe2_core::util::{epoch_millis_now, iso_timestamp_from_epoch_ms};
 use poe2_core::{
     clear_daemon_location, create_poe2_core_service, write_daemon_location, AgentActivityService,
-    BundledPacksProbe, ClipboardProvider, CoreServiceOptions, Poe2CoreService, UpdateService,
-    UpdateServiceOptions,
+    BundledPacksProbe, ClipboardProvider, CoreServiceOptions, DesktopQuitCallback,
+    DesktopUpdateManager, DesktopUpdaterOptions, Poe2CoreService, UpdateService,
+    UpdateServiceOptions, DEFAULT_RELEASE_REPOSITORY,
 };
 use poe2_mcp::{generate_uuid_v4, DaemonHostBridge, EmbeddedDaemonBackend, McpHttpHub};
 use tokio::net::TcpListener;
@@ -30,6 +31,14 @@ pub struct DesktopUpdateConfig {
     pub repository: String,
 }
 
+#[derive(Clone)]
+pub struct DesktopSelfUpdateConfig {
+    pub current_exe: PathBuf,
+    pub install_dir: PathBuf,
+    pub user_data_dir: Option<PathBuf>,
+    pub on_quit: DesktopQuitCallback,
+}
+
 pub type OpenExternalFn = Arc<dyn Fn(String) -> Result<(), String> + Send + Sync>;
 
 #[derive(Default)]
@@ -46,7 +55,9 @@ pub struct DaemonOptions {
     pub heartbeat_ms: Option<u64>,
     pub mcp_command: Option<McpCommand>,
     pub desktop_update: Option<DesktopUpdateConfig>,
+    pub desktop_self_update: Option<DesktopSelfUpdateConfig>,
     pub update_service: Option<Arc<UpdateService>>,
+    pub desktop_updater: Option<Arc<DesktopUpdateManager>>,
     /// 默认启用内嵌 Streamable HTTP `/mcp`。
     pub enable_mcp_http: Option<bool>,
     /// 是否将运行位置写入 `<dataDir>/daemon.json`（默认在 loopback 监听时开启）。
@@ -203,17 +214,63 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<DaemonHandle, String
         }),
     );
 
-    let (desktop_version, update_service) = match (options.desktop_update, options.update_service) {
-        (Some(cfg), Some(custom_svc)) => (Some(cfg.version), Some(custom_svc)),
-        (Some(cfg), None) => {
-            let mut upd_opts = UpdateServiceOptions::new(cfg.version.clone(), cfg.repository);
-            upd_opts.now = Some(Arc::clone(&now));
-            let svc = UpdateService::new(upd_opts)
-                .map_err(|e| format!("初始化桌面更新服务失败：{e}"))?;
-            (Some(cfg.version), Some(Arc::new(svc)))
+    let (desktop_version, release_repo, update_service) =
+        match (options.desktop_update, options.update_service) {
+            (Some(cfg), Some(custom_svc)) => {
+                (Some(cfg.version), cfg.repository, Some(custom_svc))
+            }
+            (Some(cfg), None) => {
+                let mut upd_opts =
+                    UpdateServiceOptions::new(cfg.version.clone(), cfg.repository.clone());
+                upd_opts.now = Some(Arc::clone(&now));
+                let svc = UpdateService::new(upd_opts)
+                    .map_err(|e| format!("初始化桌面更新服务失败：{e}"))?;
+                (Some(cfg.version), cfg.repository, Some(Arc::new(svc)))
+            }
+            (None, Some(custom_svc)) => (
+                None,
+                DEFAULT_RELEASE_REPOSITORY.to_owned(),
+                Some(custom_svc),
+            ),
+            (None, None) => (None, DEFAULT_RELEASE_REPOSITORY.to_owned(), None),
+        };
+
+    let desktop_updater = match (options.desktop_updater, update_service.as_ref()) {
+        (Some(custom_mgr), _) => Some(custom_mgr),
+        (None, Some(upd_svc)) => {
+            let default_user_data = {
+                let raw_data_dir = service.data_dir();
+                if raw_data_dir.file_name().and_then(|s| s.to_str()) == Some("builds") {
+                    raw_data_dir
+                        .parent()
+                        .unwrap_or(raw_data_dir)
+                        .to_path_buf()
+                } else {
+                    raw_data_dir.to_path_buf()
+                }
+            };
+            let hub_for_update = hub.clone();
+            let now_for_update = Arc::clone(&now);
+            let mut mgr_opts = DesktopUpdaterOptions::new(default_user_data, Arc::clone(upd_svc));
+            mgr_opts.repository = release_repo;
+            mgr_opts.now = Some(Arc::clone(&now));
+            mgr_opts.on_state_change = Some(Arc::new(move |st| {
+                let ev = DaemonEvent::desktop_update_state(&st, (now_for_update)());
+                hub_for_update.broadcast(&ev);
+            }));
+            if let Some(self_cfg) = options.desktop_self_update {
+                if let Some(explicit_user_data) = self_cfg.user_data_dir {
+                    mgr_opts.user_data_dir = explicit_user_data;
+                }
+                mgr_opts.current_exe = Some(self_cfg.current_exe);
+                mgr_opts.target_install_dir = Some(self_cfg.install_dir);
+                mgr_opts.on_quit_requested = Some(self_cfg.on_quit);
+            }
+            let mgr = DesktopUpdateManager::new(mgr_opts)
+                .map_err(|e| format!("初始化桌面后台安装器失败：{e}"))?;
+            Some(mgr)
         }
-        (None, Some(custom_svc)) => (None, Some(custom_svc)),
-        (None, None) => (None, None),
+        (None, None) => None,
     };
 
     let enable_mcp_http = options.enable_mcp_http.unwrap_or(true);
@@ -262,6 +319,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<DaemonHandle, String
         activity,
         watcher: watcher.clone(),
         update_service,
+        desktop_updater,
         desktop_version,
         open_external: options.open_external,
         mcp_command: mcp_command.clone(),

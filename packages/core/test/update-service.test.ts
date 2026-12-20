@@ -109,3 +109,60 @@ it("直接从 v0.1.3 选择 GitHub 最新正式版 v0.1.5", async () => {
       "https://github.com/example/windows-releases/releases/download/v0.1.5/PoE2-Copilot-Setup-0.1.5-x64.exe",
   });
 });
+
+it("优先匹配 Tauri .tar.gz 原位更新包并解析自建加速站下载地址", async () => {
+  const installerSha = "b".repeat(64);
+  const tarBundleSha = "c".repeat(64);
+  const zipBundleSha = "d".repeat(64);
+  const check = createUpdateCheck({
+    version: "0.1.20",
+    repository: "a8655099449/poe2-copilot",
+    fetch: async () =>
+      Response.json({
+        tag_name: "v0.1.21",
+        body: "支持应用内后台自动安装与一键重启。",
+        draft: false,
+        prerelease: false,
+        release_url: "https://github.com/a8655099449/poe2-copilot/releases/tag/v0.1.21",
+        download_url: "https://poe2-assets.kkjss.top/PoE2-Copilot-Setup-0.1.21-x64.exe",
+        assets: [
+          {
+            name: "PoE2-Copilot-Setup-0.1.21-x64.exe",
+            state: "uploaded",
+            size: 5_100_000,
+            digest: `sha256:${installerSha}`,
+          },
+          {
+            name: "PoE2-Copilot-Update-0.1.21-x64.zip",
+            state: "uploaded",
+            size: 9_900_000,
+            digest: `sha256:${zipBundleSha}`,
+          },
+          {
+            name: "PoE2-Copilot-Update-0.1.21-x64.tar.gz",
+            state: "uploaded",
+            size: 3_800_000,
+            digest: `sha256:${tarBundleSha}`,
+          },
+        ],
+      }),
+  });
+
+  expect((await check()).data).toEqual({
+    status: "available",
+    currentVersion: "0.1.20",
+    latestVersion: "0.1.21",
+    notes: "支持应用内后台自动安装与一键重启。",
+    releaseUrl: "https://github.com/a8655099449/poe2-copilot/releases/tag/v0.1.21",
+    downloadUrl: "https://poe2-assets.kkjss.top/PoE2-Copilot-Setup-0.1.21-x64.exe",
+    installer: {
+      size: 5_100_000,
+      sha256: installerSha,
+    },
+    bundle: {
+      url: "https://poe2-assets.kkjss.top/PoE2-Copilot-Update-0.1.21-x64.tar.gz",
+      size: 3_800_000,
+      sha256: tarBundleSha,
+    },
+  });
+});

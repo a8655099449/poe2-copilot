@@ -52,7 +52,10 @@ const AFFIX_MIN_PERCENT_STORAGE_KEY = "poe2-copilot.trade-affix-min-percent";
 export function App() {
   const { t, game, language } = useLanguage();
   const daemon = useDaemon();
-  const desktopUpdate = useDesktopUpdate(daemon.status?.desktopVersion);
+  const desktopUpdate = useDesktopUpdate(
+    daemon.status?.desktopVersion,
+    daemon.desktopInstallerState,
+  );
   const assetPacks = useAssetPacks(daemon.lastEvent, (installed) => {
     if (installed.packId === "pack-pob2") {
       void daemon.refresh();
@@ -971,6 +974,42 @@ export function App() {
             {t(notice)}
           </div>
         )}
+        {desktopUpdate.backgroundReadyVersion !== null &&
+          desktopUpdate.prompt === null &&
+          panel === null && (
+            <div
+              role="status"
+              className="poe-card-frame fixed bottom-5 right-5 z-40 flex max-w-[min(420px,calc(100vw-5rem))] flex-wrap items-center gap-3 bg-abyss/95 px-4 py-3 text-xs text-slate-200 shadow-2xl"
+            >
+              <div className="min-w-44 flex-1">
+                <p className="font-semibold text-gold">
+                  {t("v{0} 已在后台安装完成", desktopUpdate.backgroundReadyVersion)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t("点击「更新并重启」即可打开新版本客户端。")}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="poe-btn"
+                  onClick={desktopUpdate.dismissBackgroundReady}
+                >
+                  {t("稍后")}
+                </button>
+                <button
+                  type="button"
+                  className="poe-btn-gold"
+                  onClick={() => {
+                    const readyVer = desktopUpdate.backgroundReadyVersion;
+                    if (readyVer) desktopUpdate.install(readyVer);
+                  }}
+                >
+                  {t("更新并重启")}
+                </button>
+              </div>
+            </div>
+          )}
         <DesktopUpdateDialog
           update={desktopUpdate.prompt}
           state={desktopUpdate}

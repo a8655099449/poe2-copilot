@@ -5,6 +5,7 @@ import type {
   BuildDeleteOutput,
   BuildSelectOutput,
   BuildSummary,
+  DesktopInstallerState,
   McpClientSession,
   ParsedItem,
   UiAction,
@@ -21,6 +22,7 @@ export interface DaemonEventPayloads {
   agent_activity_snapshot: AgentActivitySnapshot;
   agent_activity_reported: AgentActivityUpdate;
   asset_pack_progress: { pack: AssetPackStatus };
+  desktop_update_state: { installer: DesktopInstallerState };
   daemon_heartbeat: { uptimeMs: number };
 }
 

@@ -167,7 +167,8 @@ jobs:
           node scripts/build-asset-packs.mjs --version $ver --min-app-version $ver --base-url "https://poe2-assets.kkjss.top" --mirror-base-url $mirrorBase --out-dir release-packs --require-pob2
           Get-ChildItem release-packs | Format-Table Name, Length -AutoSize
 
-      - name: 生成自建服务器更新清单 latest.json
+      - name: 生成自建服务器更新清单 latest.json 与后台原位更新包
+        id: bundle
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           NSIS_PATH: ${{ steps.stats.outputs.nsis_path }}
@@ -182,11 +183,23 @@ jobs:
           $size = (Get-Item $canonicalPath).Length
           "$($env:NSIS_SHA256)  $canonicalName" | Set-Content -Path "$canonicalPath.sha256" -NoNewline -Encoding UTF8
 
+          node scripts/build-tauri-update-bundle.mjs --version $env:VERSION --exe "target/release/poe2-copilot-desktop.exe" --web-dir "apps/web/dist" --out-dir "release-deploy"
+          $bundleName = "PoE2-Copilot-Update-$($env:VERSION)-x64.tar.gz"
+          $bundlePath = Join-Path "release-deploy" $bundleName
+          if (!(Test-Path $bundlePath)) { throw "未找到后台更新包产物: $bundlePath" }
+          $bundleSize = (Get-Item $bundlePath).Length
+          $bundleSha = (Get-FileHash -Algorithm SHA256 $bundlePath).Hash.ToLowerInvariant()
+          $bundleMb = [math]::Round($bundleSize / 1MB, 2)
+          "bundle_name=$bundleName" >> $env:GITHUB_OUTPUT
+          "bundle_mb=$bundleMb" >> $env:GITHUB_OUTPUT
+          "bundle_sha256=$bundleSha" >> $env:GITHUB_OUTPUT
+
           $notes = @(
             "## PoE2 Copilot v$($env:VERSION)",
             "",
-            "- 未签名安装包（Tauri v2 + Rust 瘦身架构）。",
+            "- 未签名安装包（Tauri v2 + Rust 瘦身架构，支持应用内后台自动安装与一键重启更新）。",
             "- 主程序 EXE：$($env:EXE_MB) MB，安装包 SHA-256：``$($env:NSIS_SHA256)``",
+            "- 后台原位更新包：``$bundleName``（$bundleMb MB，SHA-256：``$bundleSha``）",
             "- 源码提交：``$($env:GITHUB_SHA)``"
           ) -join "`n"
 
@@ -203,6 +216,14 @@ jobs:
                 state = "uploaded"
                 size = $size
                 digest = "sha256:$($env:NSIS_SHA256)"
+                browser_download_url = "https://poe2-assets.kkjss.top/$canonicalName"
+              },
+              @{
+                name = $bundleName
+                state = "uploaded"
+                size = $bundleSize
+                digest = "sha256:$bundleSha"
+                browser_download_url = "https://poe2-assets.kkjss.top/$bundleName"
               }
             )
           } | ConvertTo-Json -Depth 5
@@ -234,6 +255,8 @@ jobs:
           $ver = $env:VERSION
           $canonicalName = "PoE2-Copilot-Setup-$ver-x64.exe"
           $shaName = "$canonicalName.sha256"
+          $bundleName = "PoE2-Copilot-Update-$ver-x64.tar.gz"
+          $bundleShaName = "$bundleName.sha256"
           $existingVersions = @()
           try {
             $resp = Invoke-RestMethod -Uri "https://poe2-assets.kkjss.top/versions.json" -TimeoutSec 8
@@ -247,7 +270,7 @@ jobs:
             version = $ver
             tag_name = "v$ver"
             published_at = (Get-Date).ToUniversalTime().ToString("o")
-            files = @($canonicalName, $shaName)
+            files = @($canonicalName, $shaName, $bundleName, $bundleShaName)
           }
           $merged = @($newEntry) + $existingVersions
           $kept = @($merged | Select-Object -First $maxKeep)
@@ -260,7 +283,12 @@ jobs:
           foreach ($pv in $pruned) {
             foreach ($f in $pv.files) {
               $name = [string]$f
-              if ($name -and $name -like "PoE2-Copilot-Setup-*" -and -not $name.Contains("/") -and -not $keptFiles.Contains($name)) {
+              if (
+                $name -and
+                ($name -like "PoE2-Copilot-Setup-*" -or $name -like "PoE2-Copilot-Update-*") -and
+                -not $name.Contains("/") -and
+                -not $keptFiles.Contains($name)
+              ) {
                 $staleFiles += $name
               }
             }
@@ -293,12 +321,12 @@ jobs:
               $batchPath = Join-Path $env:RUNNER_TEMP "poe2_prune.sftp"
               $lines = ($staleFiles | Select-Object -Unique | ForEach-Object { "-rm $remoteDir/$_" }) -join "`n"
               [System.IO.File]::WriteAllText($batchPath, "$lines`n", [System.Text.UTF8Encoding]::new($false))
-              Write-Host "清理超过最近 $maxKeep 版的旧安装包: $($staleFiles -join ', ')"
+              Write-Host "清理超过最近 $maxKeep 版的旧安装包与更新包: $($staleFiles -join ', ')"
               & sftp -i $keyPath -o StrictHostKeyChecking=accept-new -b $batchPath "$user@$($env:ASSETS_SSH_HOST)"
               Remove-Item -Path $batchPath -Force -ErrorAction SilentlyContinue
             }
 
-            Write-Host "已推送至 https://poe2-assets.kkjss.top/（保留最近 $($kept.Count)/$maxKeep 版安装包）"
+            Write-Host "已推送至 https://poe2-assets.kkjss.top/（保留最近 $($kept.Count)/$maxKeep 版安装包与更新包）"
           } finally {
             Remove-Item -Path $keyPath -Force -ErrorAction SilentlyContinue
           }
@@ -310,6 +338,9 @@ jobs:
           NSIS_MB: ${{ steps.stats.outputs.nsis_mb }}
           NSIS_SHA256: ${{ steps.stats.outputs.nsis_sha256 }}
           EXE_MB: ${{ steps.stats.outputs.exe_mb }}
+          BUNDLE_NAME: ${{ steps.bundle.outputs.bundle_name }}
+          BUNDLE_MB: ${{ steps.bundle.outputs.bundle_mb }}
+          BUNDLE_SHA256: ${{ steps.bundle.outputs.bundle_sha256 }}
           UPLOAD_DRAFT: ${{ inputs.upload_draft }}
         shell: pwsh
         run: |
@@ -317,24 +348,29 @@ jobs:
           $canonicalName = "PoE2-Copilot-Setup-$($env:VERSION)-x64.exe"
           $canonicalPath = Join-Path "release-deploy" $canonicalName
           $shaFile = "$canonicalPath.sha256"
+          $bundleName = $env:BUNDLE_NAME
+          $bundlePath = Join-Path "release-deploy" $bundleName
+          $bundleShaFile = "$bundlePath.sha256"
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           @(
             "## PoE2 Copilot v$env:VERSION",
             "",
             "- **未签名安装包**（Windows SmartScreen 提示属预期行为）。",
             "- 安装包：``$canonicalName``（**$env:NSIS_MB MB**，主程序 EXE：$env:EXE_MB MB）",
-            "- SHA-256：``$env:NSIS_SHA256``",
+            "- 安装包 SHA-256：``$env:NSIS_SHA256``",
+            "- 后台原位更新包：``$bundleName``（**$env:BUNDLE_MB MB**，SHA-256：``$env:BUNDLE_SHA256``）",
             "- 源码提交：``$env:GITHUB_SHA``",
             "",
-            "启动客户端后会自动从 ``https://poe2-assets.kkjss.top/`` 下载词库、天赋星图、图标与 PoB2 引擎资源包（如网络受限，可在设置页手动导入离线包）。"
+            "已安装客户端可在发现新版本后直接点击「立即下载」在后台自动完成原位更新，就绪后点击「更新并重启」切换至新版本；首次安装请下载 ``$canonicalName``。启动客户端后会自动从 ``https://poe2-assets.kkjss.top/`` 下载词库、天赋星图、图标与 PoB2 引擎资源包（如网络受限，可在设置页手动导入离线包）。"
           ) | Set-Content -Path $notesFile -Encoding UTF8
 
-          $files = @($canonicalPath, $shaFile)
+          $files = @($canonicalPath, $shaFile, $bundlePath, $bundleShaFile)
+          $allowedNames = @($canonicalName, "$canonicalName.sha256", $bundleName, "$bundleName.sha256")
           $existingJson = gh release view $tag --json assets 2>$null
           if ($LASTEXITCODE -eq 0) {
             $existingAssets = ($existingJson | ConvertFrom-Json).assets
             foreach ($asset in $existingAssets) {
-              if ($asset.name -notin @($canonicalName, "$canonicalName.sha256")) {
+              if ($asset.name -notin $allowedNames) {
                 gh release delete-asset $tag $asset.name --yes
               }
             }

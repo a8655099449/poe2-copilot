@@ -227,7 +227,12 @@
 | GET | `/api/v1/system/status` | 无 |
 | GET | `/api/v1/system/doctor` | 无 |
 | GET | `/api/v1/system/mcp-config` | 无（返回可复制的 `mcpServers` JSON 片段，指向本机 `mcp-server/dist/index.js`） |
-| GET | `/api/v1/system/update` | 无（安装版 UI 专用，返回 `DesktopUpdate`） |
+| GET | `/api/v1/system/update` | 无（安装版 UI 专用，返回 `DesktopUpdate`；`?refresh=1` 强制刷新） |
+| GET | `/api/v1/system/update/state` | 无（安装版 UI 专用，返回 `DesktopUpdateRuntimeState`：`{ canSelfUpdate, installer, skippedVersions }`） |
+| POST | `/api/v1/system/update/skip` | `DesktopUpdateVersionInput`：`{ version }`（本机回环 Origin 保护，跳过该版本的自动弹窗） |
+| POST | `/api/v1/system/update/download` | `DesktopUpdateVersionInput`：`{ version }`（本机回环 Origin 保护，后台下载、校验 SHA-256 并自动完成后台原位安装） |
+| POST | `/api/v1/system/update/cancel` | `{}`（本机回环 Origin 保护，取消进行中的后台下载并重置为 `idle`） |
+| POST | `/api/v1/system/update/install` | `DesktopUpdateVersionInput`：`{ version }`（本机回环 Origin 保护，就绪后退出旧进程并拉起新版本客户端） |
 | GET | `/api/v1/builds` | 无 |
 | POST | `/api/v1/builds/import` | `BuildImportInput`（含角色文件 `character_bundle`，完整来源见第 3 节） |
 | POST | `/api/v1/builds/export` | `BuildExportInput`，`full` 返回角色文件，`share` 返回角色分享码 |
@@ -260,6 +265,7 @@
 | `daemon_heartbeat` | 建立连接立即发送一次，之后默认每 30 秒 | `{ uptimeMs: number }` |
 | `agent_activity_snapshot` | 建立连接时补录最近的 AI 活动，按接收顺序排列 | `{ entries: AgentActivityEntry[], truncated: boolean }` |
 | `agent_activity_reported` | 守护服务接收一条新的 AI 活动时实时推送 | `{ entry: AgentActivityEntry, evictedId?: string }` |
+| `desktop_update_state` | 桌面端后台下载、校验、原位安装与就绪状态变更时实时推送 | `{ installer: DesktopInstallerState }` |
 
 前端仅通过 HTTP/WS 消费 daemon（`apps/web` 禁止直接访问文件系统或写解析逻辑）。
 
@@ -314,4 +320,4 @@
 - [MCP 使用指南](../apps/web/public/docs/mcp-guide.md)随客户端打包，以纯文本从本机 `/docs/mcp-guide.md` 提供。接入说明和 MCP 握手指令会提供指南地址。
 - 安装版启动后，`/mcp` 按 MCP Streamable HTTP 处理 `POST`、`GET` 和 `DELETE`，工具和返回信封与 stdio 共用。默认 `http://127.0.0.1:18889/mcp`，实际地址在 `system_status.data.mcpHttpUrl` 和本机 `runtime.json` 中。会话从 MCP 握手识别客户端名称，退出桌面端时关闭连接。
 - `/api/v1/system/mcp-config` 保留桌面 exe 的 `--mcp` stdio 入口。Web 开发守护服务继续使用现有开发地址。
-- 安装版启动时通过 `/api/v1/system/update` 查询公开发行仓库的正式最新版，状态为 `unpublished`、`current` 或 `available`。手动检查可传 `?refresh=1` 刷新本地缓存。运行期间主进程每 5 分钟刷新一次，并通过受限 IPC 推送结果。跳过版本的记录保存在桌面应用用户数据中，仅影响自动提示。可更新时返回安装包链接、更新说明和可选的 `installer`（GitHub 附件的字节数与 SHA-256）。发行版包含后台更新 ZIP 时，同时返回 `bundle`（链接、字节数及 SHA-256）。主进程校验选中的附件；ZIP 在 `preparing` 阶段后台解包和校验，校验成功后进入 `ready`。新版窗口加载后才记录生效版本；启动失败则重新打开更新前的客户端。未签名客户端允许更新到校验通过的未签名正式版。已签名客户端要求后续安装包具备受信任的同发布者签名与时间戳。客户端窗口通过受限的 Electron IPC 发起安装并接收下载版本、已接收字节数、总字节数和 `bytesPerSecond`。进行中的下载继续使用发起时选中的版本。
+- 安装版启动时通过 `/api/v1/system/update` 查询自建资源站（`https://poe2-assets.kkjss.top/latest.json`，失败自动回退 GitHub Releases）的正式最新版，状态为 `unpublished`、`current` 或 `available`。手动检查可传 `?refresh=1` 刷新本地缓存；运行期间每 5 分钟后台刷新一次。发现新版本且未在 `skippedVersions` 中时自动弹出更新提示，玩家可选择「立即下载」或「跳过此版本」/「稍后」（跳过记录持久化在 `<userData>/skipped-updates/<version>`，仅抑制自动弹窗，仍可在「设置 → 应用更新」手动下载）。可更新时返回安装包链接、更新说明、可选 `installer`（NSIS 安装包字节数与 SHA-256）以及优先匹配的 Tauri 后台更新包 `bundle`（`PoE2-Copilot-Update-<ver>-x64.tar.gz`，兼容历史 `.zip`，含下载链接、字节数与 SHA-256）。Tauri v2 与内嵌守护服务通过本机回环 Origin 保护的 `/api/v1/system/update/{state,skip,download,cancel,install}` 与 WebSocket `desktop_update_state` 事件驱动全流程（同时兼容历史 Electron `window.poe2Updates`）：点击「立即下载」后流式下载、校验字节数与 SHA-256、校验 Windows Authenticode 签名策略（未签名客户端允许更新到校验通过的未签名正式版；已签名客户端要求受信任的同发布者签名与可信时间戳），并在 `preparing` 阶段直接在后台把新版 `web/` 与 `poe2-copilot-desktop.exe` 原子替换到位（运行中旧 `.exe` 重命名为 `.exe.old`，下次启动自动清理；若目标发行版不含 `.tar.gz` 或目录受权限限制则自动回退为暂存 `Setup.exe`），完成后进入 `ready`；玩家点击「更新并重启」即关闭旧进程并无缝启动已安装好的新版客户端。

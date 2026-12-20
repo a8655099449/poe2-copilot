@@ -12,12 +12,16 @@ export function DesktopUpdatePanel({
   state: ReturnType<typeof useDesktopUpdate>;
 }) {
   const { t } = useLanguage();
-  const { update, checking, error, check } = state;
+  const { update, checking, error, check, skippedVersions } = state;
+  const isSkipped =
+    update?.status === "available" && skippedVersions.includes(update.latestVersion);
   const message = !version
     ? "当前运行方式未接入应用更新。"
     : (error ??
       (update?.status === "available"
-        ? t("发现新版本 v{0}", update.latestVersion)
+        ? isSkipped
+          ? t("发现新版本 v{0}（已跳过自动弹窗）", update.latestVersion)
+          : t("发现新版本 v{0}", update.latestVersion)
         : update?.status === "current"
           ? "当前已是最新版本"
           : update?.status === "unpublished"
@@ -46,8 +50,17 @@ export function DesktopUpdatePanel({
       )}
       {update?.status === "available" && (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DesktopUpdateControls update={update} state={state} />
+            {!isSkipped && state.installer.status === "idle" && (
+              <button
+                type="button"
+                className="poe-btn"
+                onClick={() => state.skipVersion(update.latestVersion)}
+              >
+                {t("跳过此版本")}
+              </button>
+            )}
             <a
               href={update.releaseUrl}
               target="_blank"

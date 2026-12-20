@@ -34,18 +34,42 @@ export const DesktopUpdateSchema = z.discriminatedUnion("status", [
 ]);
 export type DesktopUpdate = z.infer<typeof DesktopUpdateSchema>;
 
-export type DesktopInstallerState =
-  | { status: "idle" }
-  | {
-      status: "downloading";
-      version: string;
-      received: number;
-      total: number;
-      bytesPerSecond: number;
-    }
-  | { status: "verifying" | "preparing" | "installing"; version: string }
-  | { status: "ready"; version: string; signed: boolean }
-  | { status: "error"; message: string };
+export const DesktopInstallerStateSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("idle") }),
+  z.object({
+    status: z.literal("downloading"),
+    version: ReleaseVersionSchema,
+    received: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+    bytesPerSecond: z.number().nonnegative(),
+  }),
+  z.object({
+    status: z.enum(["verifying", "preparing", "installing"]),
+    version: ReleaseVersionSchema,
+  }),
+  z.object({
+    status: z.literal("ready"),
+    version: ReleaseVersionSchema,
+    signed: z.boolean(),
+  }),
+  z.object({
+    status: z.literal("error"),
+    message: z.string(),
+  }),
+]);
+export type DesktopInstallerState = z.infer<typeof DesktopInstallerStateSchema>;
+
+export const DesktopUpdateRuntimeStateSchema = z.object({
+  canSelfUpdate: z.boolean(),
+  installer: DesktopInstallerStateSchema,
+  skippedVersions: z.array(ReleaseVersionSchema),
+});
+export type DesktopUpdateRuntimeState = z.infer<typeof DesktopUpdateRuntimeStateSchema>;
+
+export const DesktopUpdateVersionInputSchema = z.object({
+  version: ReleaseVersionSchema,
+});
+export type DesktopUpdateVersionInput = z.infer<typeof DesktopUpdateVersionInputSchema>;
 
 export interface DesktopUpdateBridge {
   getState(): Promise<DesktopInstallerState>;
@@ -64,4 +88,8 @@ export function windowsInstallerName(version: string): string {
 
 export function windowsUpdateBundleName(version: string): string {
   return `PoE2-Copilot-Update-${version}-x64.zip`;
+}
+
+export function windowsTauriUpdateBundleName(version: string): string {
+  return `PoE2-Copilot-Update-${version}-x64.tar.gz`;
 }

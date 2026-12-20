@@ -81,12 +81,20 @@ function parseArgs(argv: readonly string[]): CliOptions {
   return { port: resolvedPort, host, webDistDir, cloudWeb, help };
 }
 
+const TauriConfigManifestSchema = z.object({
+  version: ReleaseVersionSchema,
+});
+
 const DesktopManifestSchema = z.object({
   version: ReleaseVersionSchema,
   poe2ReleaseRepository: ReleaseRepositorySchema,
 });
 
+const DEFAULT_RELEASE_REPOSITORY = "a8655099449/poe2-copilot";
+
 async function readDesktopUpdateSource() {
+  let legacyRepo = DEFAULT_RELEASE_REPOSITORY;
+  let legacyVersion: string | undefined;
   try {
     const manifestText = await readFile(
       new URL("../../desktop/package.json", import.meta.url),
@@ -95,10 +103,29 @@ async function readDesktopUpdateSource() {
     const manifest: unknown = JSON.parse(manifestText);
     const parsed = DesktopManifestSchema.safeParse(manifest);
     if (parsed.success) {
-      return { version: parsed.data.version, repository: parsed.data.poe2ReleaseRepository };
+      legacyRepo = parsed.data.poe2ReleaseRepository;
+      legacyVersion = parsed.data.version;
     }
   } catch {
-    // A standalone installation may not include the desktop manifest.
+    // Ignore missing legacy Electron manifest.
+  }
+
+  try {
+    const tauriText = await readFile(
+      new URL("../../tauri/src-tauri/tauri.conf.json", import.meta.url),
+      "utf8",
+    );
+    const tauriJson: unknown = JSON.parse(tauriText);
+    const parsedTauri = TauriConfigManifestSchema.safeParse(tauriJson);
+    if (parsedTauri.success) {
+      return { version: parsedTauri.data.version, repository: legacyRepo };
+    }
+  } catch {
+    // Fall back to legacy desktop manifest when Tauri config is absent.
+  }
+
+  if (legacyVersion !== undefined) {
+    return { version: legacyVersion, repository: legacyRepo };
   }
   return undefined;
 }

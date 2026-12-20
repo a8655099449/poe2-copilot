@@ -483,8 +483,12 @@ async fn send_agent_activity_to_daemon(
 fn read_desktop_update_manifest() -> Option<DesktopUpdateConfig> {
     let mut candidates = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("apps/tauri/src-tauri/tauri.conf.json"));
         candidates.push(cwd.join("apps/desktop/package.json"));
     }
+    candidates.push(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/tauri/src-tauri/tauri.conf.json"),
+    );
     candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/package.json"));
     for path in candidates {
         if let Ok(raw) = std::fs::read_to_string(&path) {

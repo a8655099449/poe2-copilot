@@ -111,15 +111,15 @@ export function WorkspaceSidebar({
         {updateReadyVersion && (
           <button
             type="button"
-            aria-label={t("重启并更新")}
-            title={t("重启并更新至 v{0}", updateReadyVersion)}
+            aria-label={t("更新并重启")}
+            title={t("更新并重启至 v{0}", updateReadyVersion)}
             className="poe-btn-gold min-h-11 w-full px-0 text-center text-[10px] leading-tight"
             onClick={() => onRestartUpdate(updateReadyVersion)}
           >
             <span>
-              {t("重启")}
+              {t("更新")}
               <br />
-              {t("并更新")}
+              {t("并重启")}
             </span>
           </button>
         )}

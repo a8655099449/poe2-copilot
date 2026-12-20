@@ -4,9 +4,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use poe2_contracts::{
-    err_result, ok_result, windows_installer_name, windows_update_bundle_name, DesktopUpdate,
-    ErrorCode, ToolMetaInput, ToolMetaSource, ToolResult, WindowsUpdateBundle,
-    WindowsUpdateInstaller, DESKTOP_UPDATE_POLL_INTERVAL_MS,
+    err_result, ok_result, windows_installer_name, windows_tauri_update_bundle_name,
+    windows_update_bundle_name, DesktopUpdate, ErrorCode, ToolMetaInput, ToolMetaSource,
+    ToolResult, WindowsUpdateBundle, WindowsUpdateInstaller, DESKTOP_UPDATE_POLL_INTERVAL_MS,
 };
 use regex::Regex;
 use reqwest::redirect;
@@ -129,6 +129,8 @@ struct GithubReleaseAsset {
     size: Option<serde_json::Value>,
     #[serde(default)]
     digest: Option<String>,
+    #[serde(default)]
+    browser_download_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +155,28 @@ fn parse_verified_asset(asset: &GithubReleaseAsset) -> Option<WindowsUpdateInsta
         .as_str()
         .to_owned();
     Some(WindowsUpdateInstaller { size, sha256 })
+}
+
+fn resolve_bundle_download_url(
+    bundle_name: &str,
+    asset_download_url: Option<&str>,
+    installer_download_url: Option<&str>,
+    installer_name: &str,
+    repository: &str,
+    encoded_tag: &str,
+) -> String {
+    if let Some(url) = asset_download_url.filter(|s| s.starts_with("https://")) {
+        return url.to_owned();
+    }
+    if let Some(inst_url) = installer_download_url.filter(|s| s.starts_with("https://")) {
+        let suffix = format!("/{installer_name}");
+        if let Some(prefix) = inst_url.strip_suffix(&suffix) {
+            if prefix.starts_with("https://") {
+                return format!("{prefix}/{bundle_name}");
+            }
+        }
+    }
+    format!("https://github.com/{repository}/releases/download/{encoded_tag}/{bundle_name}")
 }
 
 pub struct UpdateServiceOptions {
@@ -332,25 +356,36 @@ impl UpdateService {
             .ok_or(())?;
         let installer = parse_verified_asset(installer_asset);
 
-        let bundle_name = windows_update_bundle_name(&latest_version);
+        let tauri_bundle_name = windows_tauri_update_bundle_name(&latest_version);
+        let legacy_bundle_name = windows_update_bundle_name(&latest_version);
+        let releases = format!("https://github.com/{}/releases", self.repository);
+        let tag = urlencoding::encode(&release.tag_name);
         let bundle = release
             .assets
             .iter()
-            .find(|item| item.name == bundle_name && item.state == "uploaded")
-            .and_then(parse_verified_asset)
-            .map(|verified| WindowsUpdateBundle {
-                size: verified.size,
-                sha256: verified.sha256,
-                url: format!(
-                    "https://github.com/{}/releases/download/{}/{}",
-                    self.repository,
-                    urlencoding::encode(&release.tag_name),
-                    bundle_name
-                ),
+            .find(|item| item.name == tauri_bundle_name && item.state == "uploaded")
+            .or_else(|| {
+                release
+                    .assets
+                    .iter()
+                    .find(|item| item.name == legacy_bundle_name && item.state == "uploaded")
+            })
+            .and_then(|asset| {
+                let verified = parse_verified_asset(asset)?;
+                let url = resolve_bundle_download_url(
+                    &asset.name,
+                    asset.browser_download_url.as_deref(),
+                    release.download_url.as_deref(),
+                    &installer_name,
+                    &self.repository,
+                    &tag,
+                );
+                Some(WindowsUpdateBundle {
+                    size: verified.size,
+                    sha256: verified.sha256,
+                    url,
+                })
             });
-
-        let releases = format!("https://github.com/{}/releases", self.repository);
-        let tag = urlencoding::encode(&release.tag_name);
         let body = release.body.unwrap_or_default();
         let body_chars = body.chars().count();
         let truncated = body_chars > 4000;

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use poe2_contracts::{
     AgentActivitySnapshot, AgentActivityUpdate, AssetPackStatus, BuildDeleteOutput,
-    BuildSelectOutput, BuildSummary, McpClientSession, ParsedItem, UiAction,
+    BuildSelectOutput, BuildSummary, DesktopInstallerState, McpClientSession, ParsedItem, UiAction,
 };
 use poe2_core::util::{epoch_millis_now, iso_timestamp_from_epoch_ms};
 use serde::Serialize;
@@ -94,6 +94,14 @@ impl DaemonEvent {
 
     pub fn asset_pack_progress(pack: &AssetPackStatus, now_ms: u64) -> Self {
         Self::new("asset_pack_progress", json!({ "pack": pack }), now_ms)
+    }
+
+    pub fn desktop_update_state(installer: &DesktopInstallerState, now_ms: u64) -> Self {
+        Self::new(
+            "desktop_update_state",
+            json!({ "installer": installer }),
+            now_ms,
+        )
     }
 
     pub fn daemon_heartbeat(uptime_ms: u64, now_ms: u64) -> Self {

@@ -314,6 +314,19 @@ export function WorkbenchTools({
                 </button>
               </div>
             </section>
+            <section className="poe-card-frame poe-card-frame-compact flex flex-wrap items-center justify-between gap-2 p-2.5">
+              <h3 className="text-xs font-semibold text-gold">{t("当前版本")}</h3>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="poe-chip border-gold-dim/45 bg-gold/10 text-gold">
+                  {t("流放之路 2 · {0}", POE2_GAME_VERSION)}
+                </span>
+                {status?.desktopVersion && (
+                  <span className="poe-chip">{t("客户端 v{0}", status.desktopVersion)}</span>
+                )}
+                {status?.pobVersion && <span className="poe-chip">PoB2 {status.pobVersion}</span>}
+              </div>
+            </section>
+            <DesktopUpdatePanel version={status?.desktopVersion} state={desktopUpdate} />
             <section className="poe-card-frame poe-card-frame-compact grid gap-3 p-2.5 sm:grid-cols-2 sm:gap-4">
               <div className="min-w-0 space-y-1.5">
                 <label
@@ -362,19 +375,6 @@ export function WorkbenchTools({
             </section>
             <TradeAuthCard />
             <AssetPacksCard state={assetPacks} />
-            <section className="poe-card-frame poe-card-frame-compact flex flex-wrap items-center justify-between gap-2 p-2.5">
-              <h3 className="text-xs font-semibold text-gold">{t("当前版本")}</h3>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="poe-chip border-gold-dim/45 bg-gold/10 text-gold">
-                  {t("流放之路 2 · {0}", POE2_GAME_VERSION)}
-                </span>
-                {status?.desktopVersion && (
-                  <span className="poe-chip">{t("客户端 v{0}", status.desktopVersion)}</span>
-                )}
-                {status?.pobVersion && <span className="poe-chip">PoB2 {status.pobVersion}</span>}
-              </div>
-            </section>
-            <DesktopUpdatePanel version={status?.desktopVersion} state={desktopUpdate} />
             {buildId !== null && (
               <section className="poe-card-frame poe-card-frame-compact space-y-2.5 p-2.5">
                 <h3 className="text-xs font-semibold text-gold">{t("角色工具")}</h3>

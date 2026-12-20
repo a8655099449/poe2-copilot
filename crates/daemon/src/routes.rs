@@ -17,7 +17,10 @@ use poe2_contracts::{
     McpSessionOutput, ParsedItem, ToolError, ToolMetaInput, ToolMetaSource, ToolResult, UiAction,
     UiActionOutput, AGENT_ACTIVITY_PATH, MCP_HTTP_PATH,
 };
-use poe2_core::{AgentActivityService, ImportArchiveOptions, Poe2CoreService, UpdateService};
+use poe2_core::{
+    AgentActivityService, DesktopUpdateManager, ImportArchiveOptions, Poe2CoreService,
+    UpdateService,
+};
 use poe2_mcp::validation::{
     invalid_input_result, parse_agent_activity_http_input, parse_asset_pack_id,
     parse_build_delete_input, parse_build_export_input, parse_build_import_input,
@@ -57,6 +60,7 @@ pub struct DaemonState {
     pub activity: Arc<AgentActivityService>,
     pub watcher: ClipboardWatcher,
     pub update_service: Option<Arc<UpdateService>>,
+    pub desktop_updater: Option<Arc<DesktopUpdateManager>>,
     pub desktop_version: Option<String>,
     pub open_external: Option<OpenExternalFn>,
     pub mcp_command: McpCommand,
@@ -216,6 +220,30 @@ pub fn build_daemon_router(state: Arc<DaemonState>) -> Router {
         router = router.route("/api/v1/system/update", get(handle_system_update));
     }
 
+    if state.desktop_updater.is_some() {
+        router = router
+            .route(
+                "/api/v1/system/update/state",
+                get(handle_system_update_state),
+            )
+            .route(
+                "/api/v1/system/update/skip",
+                post(handle_system_update_skip),
+            )
+            .route(
+                "/api/v1/system/update/download",
+                post(handle_system_update_download),
+            )
+            .route(
+                "/api/v1/system/update/cancel",
+                post(handle_system_update_cancel),
+            )
+            .route(
+                "/api/v1/system/update/install",
+                post(handle_system_update_install),
+            );
+    }
+
     if state.open_external.is_some() {
         router = router.route(
             "/api/v1/system/open-external",
@@ -265,6 +293,143 @@ async fn handle_system_update(
     let refresh = query.get("refresh").map(String::as_str) == Some("1");
     let result = updater.check(refresh).await;
     json_response(&result, StatusCode::OK)
+}
+
+async fn handle_system_update_state(State(state): State<Arc<DaemonState>>) -> Response {
+    let Some(ref mgr) = state.desktop_updater else {
+        return json_response(
+            &invalid_input_result::<Value>("当前运行模式未启用桌面更新状态管理"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let result = mgr.runtime_state();
+    json_response(&result, StatusCode::OK)
+}
+
+async fn read_version_payload(body: Body) -> Result<String, Response> {
+    let val = read_json_body(body, 4096, "请求体超过大小限制").await?;
+    let Some(version) = val
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Err(json_response(
+            &invalid_input_result::<Value>("入参校验失败：version: 缺少有效的版本号字符串"),
+            StatusCode::BAD_REQUEST,
+        ));
+    };
+    Ok(version.to_owned())
+}
+
+async fn handle_system_update_skip(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("跳过版本操作仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let Some(ref mgr) = state.desktop_updater else {
+        return json_response(
+            &invalid_input_result::<Value>("当前运行模式未启用桌面更新状态管理"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let version = match read_version_payload(body).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let res = mgr.skip_version(&version);
+    let status = if res.ok {
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    json_response(&res, status)
+}
+
+async fn handle_system_update_download(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("桌面更新下载仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let Some(ref mgr) = state.desktop_updater else {
+        return json_response(
+            &invalid_input_result::<Value>("当前运行模式未启用桌面后台更新"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let version = match read_version_payload(body).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let res = mgr.start_download(&version).await;
+    let status = if res.ok {
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    json_response(&res, status)
+}
+
+async fn handle_system_update_cancel(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("取消更新下载仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let Some(ref mgr) = state.desktop_updater else {
+        return json_response(
+            &invalid_input_result::<Value>("当前运行模式未启用桌面后台更新"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let res = mgr.cancel_download().await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_system_update_install(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("更新并重启操作仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let Some(ref mgr) = state.desktop_updater else {
+        return json_response(
+            &invalid_input_result::<Value>("当前运行模式未启用桌面后台更新"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let version = match read_version_payload(body).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let res = mgr.install_and_restart(&version).await;
+    let status = if res.ok {
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    json_response(&res, status)
 }
 
 fn is_allowed_external_href(raw: &str) -> bool {

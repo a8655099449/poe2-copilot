@@ -7,6 +7,7 @@ import {
   type ToolResult,
   WindowsUpdateInstallerSchema,
   windowsInstallerName,
+  windowsTauriUpdateBundleName,
   windowsUpdateBundleName,
 } from "@poe2-copilot/contracts";
 import { z } from "zod";
@@ -25,6 +26,7 @@ const ReleaseSchema = z.object({
       state: z.string(),
       size: z.unknown().optional(),
       digest: z.string().nullish(),
+      browser_download_url: z.string().url().optional(),
     }),
   ),
 });
@@ -45,6 +47,25 @@ function isNewer(latest: string, current: string): boolean {
     if (segment !== base) return segment > base;
   }
   return false;
+}
+
+function resolveBundleDownloadUrl(
+  bundleName: string,
+  assetDownloadUrl: string | undefined,
+  installerDownloadUrl: string | undefined,
+  installerName: string,
+  releasesBase: string,
+  encodedTag: string,
+): string {
+  if (assetDownloadUrl?.startsWith("https://")) return assetDownloadUrl;
+  if (
+    installerDownloadUrl?.startsWith("https://") &&
+    installerDownloadUrl.endsWith(`/${installerName}`)
+  ) {
+    const prefix = installerDownloadUrl.slice(0, -(installerName.length + 1));
+    if (prefix.startsWith("https://")) return `${prefix}/${bundleName}`;
+  }
+  return `${releasesBase}/download/${encodedTag}/${bundleName}`;
 }
 
 export function createUpdateCheck(
@@ -107,10 +128,15 @@ export function createUpdateCheck(
               const releases = `https://github.com/${repository}/releases`;
               const tag = encodeURIComponent(release.tag_name);
               const body = release.body ?? "";
-              const bundleName = windowsUpdateBundleName(latestVersion);
-              const bundleAsset = release.assets.find(
-                (item) => item.name === bundleName && item.state === "uploaded",
-              );
+              const tauriBundleName = windowsTauriUpdateBundleName(latestVersion);
+              const legacyBundleName = windowsUpdateBundleName(latestVersion);
+              const bundleAsset =
+                release.assets.find(
+                  (item) => item.name === tauriBundleName && item.state === "uploaded",
+                ) ??
+                release.assets.find(
+                  (item) => item.name === legacyBundleName && item.state === "uploaded",
+                );
               const bundle = WindowsUpdateInstallerSchema.safeParse({
                 size: bundleAsset?.size,
                 sha256: bundleAsset?.digest?.match(/^sha256:([a-f0-9]{64})$/)?.[1],
@@ -128,8 +154,20 @@ export function createUpdateCheck(
                   : `${releases}/download/${tag}/${name}`,
                 notes: body.slice(0, 4000),
                 ...(installer.success ? { installer: installer.data } : {}),
-                ...(bundle.success
-                  ? { bundle: { ...bundle.data, url: `${releases}/download/${tag}/${bundleName}` } }
+                ...(bundle.success && bundleAsset
+                  ? {
+                      bundle: {
+                        ...bundle.data,
+                        url: resolveBundleDownloadUrl(
+                          bundleAsset.name,
+                          bundleAsset.browser_download_url,
+                          release.download_url,
+                          name,
+                          releases,
+                          tag,
+                        ),
+                      },
+                    }
                   : {}),
               };
             } else {

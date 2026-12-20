@@ -27,7 +27,7 @@ import { registerClipboardRoutes } from "./routes/clipboard.js";
 import { registerItemRoutes } from "./routes/items.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerSimRoutes } from "./routes/sim.js";
-import { registerSystemRoutes } from "./routes/system.js";
+import { type DesktopSelfUpdateController, registerSystemRoutes } from "./routes/system.js";
 import { registerTradeRoutes } from "./routes/trade.js";
 import { clearRuntime, publishRuntime } from "./runtime.js";
 import { resolveWebDistDir, serveWebAsset } from "./static.js";
@@ -50,7 +50,8 @@ export interface DaemonOptions {
   webDistDir?: string | null;
   heartbeatMs?: number;
   mcpCommand?: McpCommand;
-  desktopUpdate?: { version: string; repository: string };
+  desktopUpdate?: { version: string; repository: string; fetchImpl?: typeof fetch };
+  desktopSelfUpdater?: DesktopSelfUpdateController;
   mcpHttp?: {
     handle(req: IncomingMessage, res: ServerResponse, daemonUrl: string): Promise<void>;
     close(): Promise<void>;
@@ -125,11 +126,15 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     service.assetsRoot ?? resolve(options.coreOptions?.dataDir ?? defaultDataDir(), "assets");
   let url: string | undefined;
 
+  const resolvedUserDataDir = resolve(options.coreOptions?.dataDir ?? defaultDataDir());
   const app = new Hono();
   registerSystemRoutes(app, {
     service,
     mcpEntryPath: resolveMcpEntryPath(),
     sessions,
+    userDataDir: resolvedUserDataDir,
+    allowProxiedOrigin: options.allowProxiedOrigin ?? false,
+    ...(options.desktopSelfUpdater ? { selfUpdater: options.desktopSelfUpdater } : {}),
     ...(options.mcpCommand ? { mcpCommand: options.mcpCommand } : {}),
     ...(mcpHttp ? { mcpHttpUrl: () => (url ? url + MCP_HTTP_PATH : undefined) } : {}),
     ...(desktopUpdate && checkUpdate ? { desktopVersion: desktopUpdate.version, checkUpdate } : {}),

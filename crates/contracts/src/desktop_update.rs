@@ -77,10 +77,28 @@ pub enum DesktopInstallerState {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopUpdateRuntimeState {
+    pub can_self_update: bool,
+    pub installer: DesktopInstallerState,
+    pub skipped_versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopUpdateVersionInput {
+    pub version: String,
+}
+
 pub fn windows_installer_name(version: &str) -> String {
     format!("PoE2-Copilot-Setup-{version}-x64.exe")
 }
 
 pub fn windows_update_bundle_name(version: &str) -> String {
     format!("PoE2-Copilot-Update-{version}-x64.zip")
+}
+
+pub fn windows_tauri_update_bundle_name(version: &str) -> String {
+    format!("PoE2-Copilot-Update-{version}-x64.tar.gz")
 }

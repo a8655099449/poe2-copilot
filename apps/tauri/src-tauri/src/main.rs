@@ -7,7 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use poe2_contracts::{McpCommand, ToolResult};
 use poe2_core::CoreServiceOptions;
-use poe2_daemon::{start_daemon, ClipboardWatcher, DaemonHandle, DaemonOptions, DesktopUpdateConfig};
+use poe2_daemon::{
+    start_daemon, ClipboardWatcher, DaemonHandle, DaemonOptions, DesktopSelfUpdateConfig,
+    DesktopUpdateConfig,
+};
 use poe2_mcp::{start_stdio_server, StdioServerOptions};
 use serde_json::{json, Value};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -27,7 +30,7 @@ const WATCH_INTERVAL_MS: u64 = 1_500;
 struct DesktopState {
     daemon: Arc<AsyncMutex<Option<DaemonHandle>>>,
     watcher: ClipboardWatcher,
-    quitting: AtomicBool,
+    quitting: Arc<AtomicBool>,
 }
 
 fn is_allowed_external_url(url: &Url) -> bool {
@@ -361,10 +364,49 @@ fn main() {
 
             let resource_dir = app.path().resource_dir().ok();
             let web_dist = resolve_packaged_web_dist(resource_dir.as_deref());
-            let current_exe = std::env::current_exe()
-                .ok()
+            let current_exe_path = std::env::current_exe().ok();
+            let current_exe = current_exe_path
+                .as_ref()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "poe2-copilot-desktop".to_owned());
+
+            let daemon_slot: Arc<AsyncMutex<Option<DaemonHandle>>> =
+                Arc::new(AsyncMutex::new(None));
+            let quitting_flag = Arc::new(AtomicBool::new(false));
+
+            let desktop_self_update = current_exe_path.as_ref().and_then(|exe_path| {
+                let install_dir = exe_path.parent()?.to_path_buf();
+                let user_data_dir = if builds_dir.file_name().and_then(|s| s.to_str())
+                    == Some("builds")
+                {
+                    builds_dir
+                        .parent()
+                        .unwrap_or(&builds_dir)
+                        .to_path_buf()
+                } else {
+                    builds_dir.clone()
+                };
+                let quitting_for_quit = Arc::clone(&quitting_flag);
+                let daemon_for_quit = Arc::clone(&daemon_slot);
+                let handle_for_quit = app.handle().clone();
+                let on_quit: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                    quitting_for_quit.store(true, Ordering::SeqCst);
+                    let slot = Arc::clone(&daemon_for_quit);
+                    let app_handle = handle_for_quit.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(mut handle) = slot.lock().await.take() {
+                            handle.close().await;
+                        }
+                        app_handle.exit(0);
+                    });
+                });
+                Some(DesktopSelfUpdateConfig {
+                    current_exe: exe_path.clone(),
+                    install_dir,
+                    user_data_dir: Some(user_data_dir),
+                    on_quit,
+                })
+            });
 
             let handle_for_open = app.handle().clone();
             let open_external = Arc::new(move |url: String| -> Result<(), String> {
@@ -394,6 +436,7 @@ fn main() {
                     version: env!("CARGO_PKG_VERSION").to_owned(),
                     repository: RELEASE_REPOSITORY.to_owned(),
                 }),
+                desktop_self_update,
                 enable_mcp_http: Some(true),
                 publish_daemon_location: Some(true),
                 open_external: Some(open_external),
@@ -406,10 +449,14 @@ fn main() {
             let parsed_url = Url::parse(&daemon_url)?;
             let expected_origin = parsed_url.origin().ascii_serialization();
 
+            tauri::async_runtime::block_on(async {
+                *daemon_slot.lock().await = Some(daemon);
+            });
+
             app.manage(DesktopState {
-                daemon: Arc::new(AsyncMutex::new(Some(daemon))),
+                daemon: daemon_slot,
                 watcher: watcher.clone(),
-                quitting: AtomicBool::new(false),
+                quitting: quitting_flag,
             });
 
             let handle_for_nav = app.handle().clone();
