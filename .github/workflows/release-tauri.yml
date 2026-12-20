@@ -12,9 +12,9 @@ on:
         type: boolean
         default: false
       upload_draft:
-        description: 上传为 GitHub Release 草稿（默认 true）
+        description: 创建为草稿（默认 false，直接发布为正式 Latest Release）
         type: boolean
-        default: true
+        default: false
       deploy_to_server:
         description: 自动推送产物与 latest.json 至自建资源服务器（需配置 ASSETS_SSH_KEY）
         type: boolean
@@ -145,7 +145,7 @@ jobs:
           & (Join-Path $vs "Common7/Tools/Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
           node scripts/pack-engine.mjs --bootstrap
           $ver = "${{ inputs.version }}"
-          $tag = "v$ver-tauri-preview"
+          $tag = "v$ver"
           $mirrorBase = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag"
           node scripts/build-asset-packs.mjs --version $ver --min-app-version $ver --base-url "https://poe2-assets.kkjss.top" --mirror-base-url $mirrorBase --out-dir release-packs --require-pob2
           Get-ChildItem release-packs | Format-Table Name, Length -AutoSize
@@ -227,38 +227,54 @@ jobs:
             Remove-Item -Path $keyPath -Force -ErrorAction SilentlyContinue
           }
 
-      - name: 上传安装包为 Draft Release
-        if: ${{ inputs.upload_draft }}
+      - name: 发布安装包至 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          NSIS_MB: ${{ steps.stats.outputs.nsis_mb }}
           NSIS_SHA256: ${{ steps.stats.outputs.nsis_sha256 }}
           EXE_MB: ${{ steps.stats.outputs.exe_mb }}
+          UPLOAD_DRAFT: ${{ inputs.upload_draft }}
         shell: pwsh
         run: |
-          $tag = "v$env:VERSION-tauri-preview"
+          $tag = "v$env:VERSION"
           $canonicalName = "PoE2-Copilot-Setup-$($env:VERSION)-x64.exe"
           $canonicalPath = Join-Path "release-deploy" $canonicalName
           $shaFile = "$canonicalPath.sha256"
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           @(
-            "## PoE2 Copilot v$env:VERSION (Tauri v2 + Rust 瘦身预览版)",
+            "## PoE2 Copilot v$env:VERSION",
             "",
             "- **未签名安装包**（Windows SmartScreen 提示属预期行为）。",
             "- 安装包：``$canonicalName``（**$env:NSIS_MB MB**，主程序 EXE：$env:EXE_MB MB）",
             "- SHA-256：``$env:NSIS_SHA256``",
             "- 源码提交：``$env:GITHUB_SHA``",
             "",
-            "启动客户端后会自动从 ``https://poe2-assets.kkjss.top/`` 按需下载词库、天赋星图、图标与 PoB2 引擎资源包。"
+            "启动客户端后会自动从 ``https://poe2-assets.kkjss.top/`` 下载词库、天赋星图、图标与 PoB2 引擎资源包（如网络受限，可在设置页手动导入离线包）。"
           ) | Set-Content -Path $notesFile -Encoding UTF8
 
           $files = @($canonicalPath, $shaFile)
-          $existing = gh release view $tag --json id 2>$null
+          $existingJson = gh release view $tag --json assets 2>$null
           if ($LASTEXITCODE -eq 0) {
+            $existingAssets = ($existingJson | ConvertFrom-Json).assets
+            foreach ($asset in $existingAssets) {
+              if ($asset.name -notin @($canonicalName, "$canonicalName.sha256")) {
+                gh release delete-asset $tag $asset.name --yes
+              }
+            }
             gh release upload $tag @files --clobber
+            if ($env:UPLOAD_DRAFT -eq "true") {
+              gh release edit $tag --title "PoE2 Copilot v$env:VERSION" --notes-file $notesFile --draft
+            } else {
+              gh release edit $tag --title "PoE2 Copilot v$env:VERSION" --notes-file $notesFile --draft=false --prerelease=false --latest
+            }
           } else {
-            gh release create $tag @files --draft --prerelease --title "PoE2 Copilot v$env:VERSION (Tauri v2 瘦身预览)" --notes-file $notesFile
+            if ($env:UPLOAD_DRAFT -eq "true") {
+              gh release create $tag @files --draft --title "PoE2 Copilot v$env:VERSION" --notes-file $notesFile
+            } else {
+              gh release create $tag @files --title "PoE2 Copilot v$env:VERSION" --notes-file $notesFile --latest
+            }
           }
           $url = gh release view $tag --json url -q .url
-          Write-Host "Draft Release: $url"
-          "Draft Release: $url" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          Write-Host "Release: $url"
+          "Release: $url" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
