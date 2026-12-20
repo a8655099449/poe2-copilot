@@ -66,8 +66,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Cargo Clippy 零告警检查
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude poe2-copilot-desktop --all-targets -- -D warnings
 
       - name: Cargo 单元测试与黄金样本对拍
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude poe2-copilot-desktop
 

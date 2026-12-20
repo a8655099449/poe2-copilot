@@ -1,0 +1,191 @@
+name: 打包 Tauri v2 瘦身客户端与离线资源包
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 目标版本号（如 0.1.16）
+        type: string
+        default: "0.1.16"
+      build_assets:
+        description: 同时生成并上传 4 个按需离线资源包与 asset-manifest.json
+        type: boolean
+        default: true
+      upload_draft:
+        description: 上传为 GitHub Release 草稿（默认 true）
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tauri-windows-release
+  cancel-in-progress: false
+
+jobs:
+  build-tauri:
+    name: Tauri v2 瘦身安装包构建与冒烟校验
+    runs-on: windows-2022
+    steps:
+      - name: 禁用 Windows 自动 CRLF 转换
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装 Rust 稳定工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: 缓存 Cargo 依赖与编译产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: tauri-win-x64
+
+      - name: 安装锁定前端依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 瘦身构建前端（排除外置大包）
+        shell: pwsh
+        run: |
+          pnpm --filter @poe2-copilot/contracts build
+          pnpm --filter @poe2-copilot/web build:slim
+          $distSize = (Get-ChildItem -Path apps/web/dist -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
+          Write-Host ("apps/web/dist (slim) = {0:N2} MB" -f $distSize)
+
+      - name: 安装 Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli
+
+      - name: 编译 Tauri v2 NSIS 瘦身安装包
+        shell: pwsh
+        run: |
+          Push-Location apps/tauri
+          try {
+            cargo tauri build --bundles nsis
+          } finally {
+            Pop-Location
+          }
+
+      - name: 冒烟校验打包二进制与体积统计
+        id: stats
+        shell: pwsh
+        run: |
+          $exe = "target/release/poe2-copilot-desktop.exe"
+          if (!(Test-Path $exe)) { throw "未找到构建产物: $exe" }
+          $exeSize = (Get-Item $exe).Length
+          $nsis = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+          if (!$nsis) { throw "未找到 NSIS 安装包产物" }
+          $nsisHash = (Get-FileHash -Algorithm SHA256 $nsis.FullName).Hash.ToLowerInvariant()
+          "$nsisHash  $($nsis.Name)" | Set-Content -Path "$($nsis.FullName).sha256" -NoNewline -Encoding UTF8
+
+          $smokeFile = Join-Path $env:RUNNER_TEMP "tauri-smoke.json"
+          $proc = Start-Process -FilePath (Resolve-Path $exe) -ArgumentList "--smoke-report=$smokeFile" -Wait -PassThru
+          if (Test-Path $smokeFile) {
+            Get-Content $smokeFile
+          } else {
+            throw "冒烟报告未生成: $smokeFile"
+          }
+          $report = Get-Content $smokeFile -Raw | ConvertFrom-Json
+          if (!$report.ok -or $proc.ExitCode -ne 0) {
+            throw "Tauri 冒烟校验失败 (exit=$($proc.ExitCode))"
+          }
+
+          $exeMb = [math]::Round($exeSize / 1MB, 2)
+          $nsisMb = [math]::Round($nsis.Length / 1MB, 2)
+          Write-Host "EXE size: $exeMb MB ($exeSize bytes)"
+          Write-Host "NSIS installer: $($nsis.Name) = $nsisMb MB ($($nsis.Length) bytes), SHA256=$nsisHash"
+          "exe_mb=$exeMb" >> $env:GITHUB_OUTPUT
+          "nsis_mb=$nsisMb" >> $env:GITHUB_OUTPUT
+          "nsis_name=$($nsis.Name)" >> $env:GITHUB_OUTPUT
+          "nsis_path=$($nsis.FullName)" >> $env:GITHUB_OUTPUT
+          "nsis_sha256=$nsisHash" >> $env:GITHUB_OUTPUT
+
+          @(
+            "### Tauri v2 瘦身安装包构建结果",
+            "- 安装包: ``$($nsis.Name)`` (**$nsisMb MB**, ``$($nsis.Length)`` bytes)",
+            "- 主程序 EXE: ``$exeMb MB`` (``$exeSize`` bytes)",
+            "- SHA-256: ``$nsisHash``",
+            "- 冒烟校验: Web ``$($report.webStatus)`` / MCP ``$($report.mcpTools)`` tools / ``ok=$($report.ok)``"
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+
+      - name: 准备 PoB2 + LuaJIT 运行时并生成 4 个离线资源包
+        if: ${{ inputs.build_assets }}
+        shell: pwsh
+        run: |
+          $vendorRepo = @(
+            @{path = "vendor/pob2"; url = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git"; commit = "9a094f80853e72e5ca4a71530363dd5ea478dcb0"},
+            @{path = "vendor/luajit-source"; url = "https://github.com/LuaJIT/LuaJIT.git"; commit = "b82d612fe6d4d9901e63cb9fb9d7ddd201b03180"}
+          )
+          foreach ($source in $vendorRepo) {
+            if (!(Test-Path $source.path)) {
+              git init --quiet $source.path
+              git -C $source.path fetch --quiet --depth 1 $source.url $source.commit
+              git -C $source.path checkout --quiet --detach FETCH_HEAD
+            }
+          }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "MSVC x64 工具链不可用。" }
+          & (Join-Path $vs "Common7/Tools/Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          node scripts/pack-engine.mjs --bootstrap
+          $ver = "${{ inputs.version }}"
+          $tag = "v$ver-tauri-preview"
+          $baseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag"
+          node scripts/build-asset-packs.mjs --version $ver --min-app-version $ver --base-url $baseUrl --out-dir release-packs --require-pob2
+          Get-ChildItem release-packs | Format-Table Name, Length -AutoSize
+
+      - name: 上传安装包与离线资源包为 Draft Release
+        if: ${{ inputs.upload_draft }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NSIS_PATH: ${{ steps.stats.outputs.nsis_path }}
+          NSIS_NAME: ${{ steps.stats.outputs.nsis_name }}
+          NSIS_MB: ${{ steps.stats.outputs.nsis_mb }}
+          NSIS_SHA256: ${{ steps.stats.outputs.nsis_sha256 }}
+          EXE_MB: ${{ steps.stats.outputs.exe_mb }}
+          BUILD_ASSETS: ${{ inputs.build_assets }}
+        shell: pwsh
+        run: |
+          $tag = "v$env:VERSION-tauri-preview"
+          $shaFile = "$env:NSIS_PATH.sha256"
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          @(
+            "## PoE2 Copilot v$env:VERSION (Tauri v2 + Rust 瘦身预览版)",
+            "",
+            "- **未签名安装包**（Windows SmartScreen 提示属预期行为）。",
+            "- 安装包：``$env:NSIS_NAME`` (**$env:NSIS_MB MB**)",
+            "- 主程序 EXE：``$env:EXE_MB MB``",
+            "- SHA-256：``$env:NSIS_SHA256``",
+            "- 源码提交：``$env:GITHUB_SHA``",
+            "",
+            "### 按需离线资源包",
+            "安装包仅包含轻量 UI 与 Rust 核心底座；首次使用时在「设置 → 离线资源包管理」一键下载或导入 ``pack-dict``、``pack-tree``、``pack-icons``、``pack-pob2``。"
+          ) | Set-Content -Path $notesFile -Encoding UTF8
+
+          $files = @($env:NSIS_PATH, $shaFile)
+          if ($env:BUILD_ASSETS -eq "true" -and (Test-Path "release-packs")) {
+            $files += (Get-ChildItem "release-packs" -File | Select-Object -ExpandProperty FullName)
+          }
+
+          $existing = gh release view $tag --json id 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --draft --prerelease --title "PoE2 Copilot v$env:VERSION (Tauri v2 瘦身预览)" --notes-file $notesFile
+          }
+          $url = gh release view $tag --json url -q .url
+          Write-Host "Draft Release: $url"
+          "Draft Release: $url" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8

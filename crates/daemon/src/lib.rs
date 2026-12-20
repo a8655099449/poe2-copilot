@@ -337,7 +337,10 @@ mod tests {
 
         let link_res: ToolResult<TradeItemLinkOutput> = client
             .post(format!("{base}/api/v1/trade/item-link"))
-            .json(&json!({ "baseType": "红玉戒指", "affixes": ["+60 最大生命"] }))
+            .json(&json!({
+                "baseType": "红玉戒指",
+                "affixes": { "explicitMods": ["+60 最大生命"] }
+            }))
             .send()
             .await
             .unwrap()
@@ -391,7 +394,7 @@ mod tests {
             .json(&json!({
                 "taskId": "phase4a-check",
                 "task": "测试活动",
-                "kind": "note",
+                "kind": "progress",
                 "message": "Daemon HTTP 活动上报正常"
             }))
             .send()

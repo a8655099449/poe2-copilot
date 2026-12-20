@@ -8,6 +8,16 @@ members = [
   "crates/mcp",
   "crates/pob-bridge",
   "crates/trade",
+  "apps/tauri/src-tauri",
+]
+default-members = [
+  "crates/cli",
+  "crates/contracts",
+  "crates/core",
+  "crates/daemon",
+  "crates/mcp",
+  "crates/pob-bridge",
+  "crates/trade",
 ]
 
 [workspace.package]

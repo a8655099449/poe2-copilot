@@ -1,0 +1,28 @@
+[package]
+name = "poe2-copilot-desktop"
+version = "0.1.16"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "PoE2 Copilot Tauri v2 瘦身桌面客户端（内嵌 Rust daemon 与 stdio MCP，按需加载外置资源包）"
+
+[[bin]]
+name = "poe2-copilot-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+poe2-contracts = { path = "../../../crates/contracts" }
+poe2-core = { path = "../../../crates/core" }
+poe2-daemon = { path = "../../../crates/daemon" }
+poe2-mcp = { path = "../../../crates/mcp" }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tauri = { version = "2.8", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio = { workspace = true }
