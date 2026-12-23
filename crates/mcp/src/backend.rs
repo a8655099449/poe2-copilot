@@ -20,12 +20,14 @@ use crate::validation::{
     parse_build_export_input, parse_build_import_input, parse_build_inspect_input,
     parse_build_list_input, parse_build_save_input, parse_build_select_input,
     parse_clipboard_parse_text_input, parse_clipboard_read_latest_input, parse_item_share_input,
-    parse_ninja_analyze_meta_input, parse_ninja_import_har_input, parse_sim_calc_stats_input,
-    parse_sim_diagnose_defense_input, parse_sim_diff_item_input, parse_sim_diff_tree_input,
-    parse_sim_stat_weights_input, parse_system_doctor_input, parse_system_status_input,
-    parse_trade_build_weighted_query_input, parse_trade_item_link_input,
-    parse_trade_search_and_rank_input, parse_ui_focus_view_input, parse_ui_preview_item_input,
-    parse_ui_preview_tree_input,
+    parse_ninja_analyze_meta_input, parse_ninja_import_har_input, parse_plan_create_input,
+    parse_plan_export_html_input, parse_plan_get_input, parse_plan_list_input,
+    parse_sim_calc_stats_input, parse_sim_diagnose_defense_input, parse_sim_diff_item_input,
+    parse_sim_diff_tree_input, parse_sim_stat_weights_input, parse_system_doctor_input,
+    parse_system_status_input, parse_trade_build_weighted_query_input, parse_trade_item_link_input,
+    parse_trade_lookup_stats_input, parse_trade_search_and_rank_input,
+    parse_trade_search_items_input, parse_ui_focus_view_input, parse_ui_preview_item_input,
+    parse_ui_preview_plan_input, parse_ui_preview_tree_input,
 };
 
 pub const DEFAULT_DAEMON_URL: &str = "http://127.0.0.1:18888";
@@ -154,6 +156,30 @@ pub async fn execute_core_tool(
             Ok(input) => to_value_result(service.trade_search_and_rank(&input).await),
             Err(msg) => invalid_input_result(msg),
         },
+        "trade_lookup_stats" => match parse_trade_lookup_stats_input(args) {
+            Ok(input) => to_value_result(service.trade_lookup_stats(&input).await),
+            Err(msg) => invalid_input_result(msg),
+        },
+        "trade_search_items" => match parse_trade_search_items_input(args) {
+            Ok(input) => to_value_result(service.trade_search_items(&input).await),
+            Err(msg) => invalid_input_result(msg),
+        },
+        "plan_create" => match parse_plan_create_input(args) {
+            Ok(input) => to_value_result(service.plan_create(&input).await),
+            Err(msg) => invalid_input_result(msg),
+        },
+        "plan_list" => match parse_plan_list_input(args) {
+            Ok(input) => to_value_result(service.plan_list(&input).await),
+            Err(msg) => invalid_input_result(msg),
+        },
+        "plan_get" => match parse_plan_get_input(args) {
+            Ok(input) => to_value_result(service.plan_get(&input).await),
+            Err(msg) => invalid_input_result(msg),
+        },
+        "plan_export_html" => match parse_plan_export_html_input(args) {
+            Ok(input) => to_value_result(service.plan_export_html(&input).await),
+            Err(msg) => invalid_input_result(msg),
+        },
         _ => return None,
     };
     Some(res)
@@ -185,6 +211,15 @@ pub fn parse_ui_tool_action(name: &str, args: Option<Value>) -> Option<Result<Ui
                     base: input.base,
                     rarity: input.rarity,
                     mods: input.mods,
+                    message: input.message,
+                }),
+            )
+        }
+        "ui_preview_plan" => {
+            Some(
+                parse_ui_preview_plan_input(args).map(|input| UiAction::PreviewPlan {
+                    build_id: input.build_id,
+                    plan_id: input.plan_id,
                     message: input.message,
                 }),
             )
@@ -454,6 +489,7 @@ impl McpBackend for EmbeddedDaemonBackend {
                             UiAction::FocusView { build_id, .. } => build_id.clone(),
                             UiAction::PreviewTree { build_id, .. } => Some(build_id.clone()),
                             UiAction::PreviewItem { build_id, .. } => Some(build_id.clone()),
+                            UiAction::PreviewPlan { build_id, .. } => Some(build_id.clone()),
                             UiAction::Notify { .. } => None,
                         };
                         if let Some(bid) = build_id_to_check {
@@ -471,6 +507,23 @@ impl McpBackend for EmbeddedDaemonBackend {
                                     data: None,
                                     error: check.error,
                                     meta: check.meta,
+                                    hints: None,
+                                };
+                            }
+                        }
+                        if let UiAction::PreviewPlan { plan_id, .. } = &action {
+                            let plan_check = self
+                                .service
+                                .plan_get(&poe2_contracts::PlanGetInput {
+                                    plan_id: plan_id.clone(),
+                                })
+                                .await;
+                            if !plan_check.ok {
+                                return ToolResult {
+                                    ok: false,
+                                    data: None,
+                                    error: plan_check.error,
+                                    meta: plan_check.meta,
                                     hints: None,
                                 };
                             }
@@ -834,6 +887,47 @@ impl McpBackend for HttpDaemonBackend {
                         (
                             reqwest::Method::POST,
                             "/api/v1/trade/search-and-rank".to_owned(),
+                            serde_json::to_value(v).ok(),
+                        )
+                    }),
+                    "trade_lookup_stats" => parse_trade_lookup_stats_input(args).map(|v| {
+                        (
+                            reqwest::Method::POST,
+                            "/api/v1/trade/lookup-stats".to_owned(),
+                            serde_json::to_value(v).ok(),
+                        )
+                    }),
+                    "trade_search_items" => parse_trade_search_items_input(args).map(|v| {
+                        (
+                            reqwest::Method::POST,
+                            "/api/v1/trade/search".to_owned(),
+                            serde_json::to_value(v).ok(),
+                        )
+                    }),
+                    "plan_create" => parse_plan_create_input(args).map(|v| {
+                        (
+                            reqwest::Method::POST,
+                            "/api/v1/plans".to_owned(),
+                            serde_json::to_value(v).ok(),
+                        )
+                    }),
+                    "plan_list" => parse_plan_list_input(args).map(|v| {
+                        let path = match v.build_id {
+                            Some(ref bid) => {
+                                format!("/api/v1/plans?buildId={}", urlencoding::encode(bid))
+                            }
+                            None => "/api/v1/plans".to_owned(),
+                        };
+                        (reqwest::Method::GET, path, None)
+                    }),
+                    "plan_get" => parse_plan_get_input(args).map(|v| {
+                        let path = format!("/api/v1/plans/{}", urlencoding::encode(&v.plan_id));
+                        (reqwest::Method::GET, path, None)
+                    }),
+                    "plan_export_html" => parse_plan_export_html_input(args).map(|v| {
+                        (
+                            reqwest::Method::POST,
+                            "/api/v1/plans/export-html".to_owned(),
                             serde_json::to_value(v).ok(),
                         )
                     }),

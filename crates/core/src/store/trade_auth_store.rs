@@ -1,7 +1,9 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use poe2_trade::normalize_poe_session_id;
+use poe2_trade::{
+    normalize_poe_session_id, normalize_poe_token, parse_cn_trade_cookie, CnTradeCookies,
+};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
@@ -13,6 +15,8 @@ use crate::util::epoch_millis_now;
 struct StoredTradeAuth {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cn: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cn_token: Option<String>,
 }
 
 /// 本机私密市集 Cookie 存储（仅保存于用户本地数据目录，严禁上传或写入日志/`ToolResult`）。
@@ -37,18 +41,36 @@ impl TradeAuthStore {
         &self.path
     }
 
-    pub async fn read_cn_session(&self) -> Option<String> {
+    pub async fn read_cn_cookies(&self) -> Option<CnTradeCookies> {
         let _guard = self.lock.lock().await;
         let raw = tokio::fs::read_to_string(&self.path).await.ok()?;
         let parsed: StoredTradeAuth = serde_json::from_str(&raw).ok()?;
-        let cn = parsed.cn?;
-        normalize_poe_session_id(&cn)
+        let poe_session_id = normalize_poe_session_id(parsed.cn.as_deref()?)?;
+        let poe_token = parsed.cn_token.as_deref().and_then(normalize_poe_token);
+        Some(CnTradeCookies {
+            poe_session_id,
+            poe_token,
+        })
+    }
+
+    pub async fn read_cn_session(&self) -> Option<String> {
+        self.read_cn_cookies().await.map(|c| c.poe_session_id)
+    }
+
+    pub async fn write_cn_cookies(&self, raw_input: &str) -> CoreResult<CnTradeCookies> {
+        let _guard = self.lock.lock().await;
+        let parsed = parse_cn_trade_cookie(raw_input)
+            .ok_or_else(|| CoreError::invalid_input("无效的 POESESSID 或 Cookie/cURL 格式"))?;
+        self.persist_locked(&parsed).await?;
+        Ok(parsed)
     }
 
     pub async fn write_cn_session(&self, session_id: &str) -> CoreResult<()> {
-        let _guard = self.lock.lock().await;
-        let normalized = normalize_poe_session_id(session_id)
-            .ok_or_else(|| CoreError::invalid_input("无效的 POESESSID 格式"))?;
+        let _ = self.write_cn_cookies(session_id).await?;
+        Ok(())
+    }
+
+    async fn persist_locked(&self, cookies: &CnTradeCookies) -> CoreResult<()> {
         tokio::fs::create_dir_all(&self.dir)
             .await
             .map_err(|_| CoreError::store_io("无法创建本地市集鉴权目录"))?;
@@ -59,7 +81,8 @@ impl TradeAuthStore {
             epoch_millis_now()
         ));
         let payload = serde_json::to_string_pretty(&StoredTradeAuth {
-            cn: Some(normalized),
+            cn: Some(cookies.poe_session_id.clone()),
+            cn_token: cookies.poe_token.clone(),
         })
         .map_err(|_| CoreError::store_io("无法序列化本地市集鉴权配置"))?;
 

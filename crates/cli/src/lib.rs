@@ -22,10 +22,12 @@ use poe2_mcp::validation::{
     parse_build_export_input, parse_build_import_input, parse_build_inspect_input,
     parse_build_save_input, parse_build_select_input, parse_clipboard_parse_text_input,
     parse_clipboard_read_latest_input, parse_item_share_input, parse_ninja_analyze_meta_input,
-    parse_ninja_import_har_input, parse_sim_calc_stats_input, parse_sim_diagnose_defense_input,
-    parse_sim_diff_item_input, parse_sim_diff_tree_input, parse_sim_stat_weights_input,
-    parse_trade_build_weighted_query_input, parse_trade_item_link_input,
-    parse_trade_search_and_rank_input,
+    parse_ninja_import_har_input, parse_plan_create_input, parse_plan_export_html_input,
+    parse_plan_get_input, parse_plan_list_input, parse_sim_calc_stats_input,
+    parse_sim_diagnose_defense_input, parse_sim_diff_item_input, parse_sim_diff_tree_input,
+    parse_sim_stat_weights_input, parse_trade_build_weighted_query_input,
+    parse_trade_item_link_input, parse_trade_lookup_stats_input,
+    parse_trade_search_and_rank_input, parse_trade_search_items_input,
 };
 use poe2_mcp::{start_stdio_server, StdioServerOptions, DEFAULT_DAEMON_URL};
 use serde::Serialize;
@@ -122,10 +124,15 @@ enum TopCommand {
         #[command(subcommand)]
         action: ItemAction,
     },
-    /// 国服市集直达链接生成、加权查询与候选离线模拟重排
+    /// 国服市集直达链接生成、词缀查表、低价淘漏与候选离线模拟重排
     Trade {
         #[command(subcommand)]
         action: TradeAction,
+    },
+    /// 持久化换装方案（创建、列表、详情与 1:1 离线 HTML 工作台导出）
+    Plan {
+        #[command(subcommand)]
+        action: PlanAction,
     },
     /// 启动本地 HTTP + WebSocket + Streamable HTTP /mcp 守护服务
     Daemon {
@@ -385,6 +392,82 @@ enum TradeAction {
         exalted_per_divine: Option<f64>,
         #[arg(long)]
         chaos_per_divine: Option<f64>,
+    },
+    /// 毫秒级查询国服 PoE2 官方市集词缀 statId
+    LookupStats {
+        #[arg(long)]
+        query: String,
+        #[arg(long)]
+        group: Option<String>,
+        #[arg(long)]
+        slot: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// 结构化低价淘漏搜索 + Headless PoB2 试穿 + 单品直达链接
+    Search(Box<TradeSearchCliArgs>),
+}
+
+#[derive(Debug, Args)]
+struct TradeSearchCliArgs {
+    /// 可选：直接从 JSON 文件加载完整 TradeSearchItemsInput（适合携带复杂 statGroups）
+    #[arg(long)]
+    file: Option<String>,
+    #[arg(long)]
+    league: Option<String>,
+    #[arg(long)]
+    realm: Option<String>,
+    #[arg(long)]
+    slot: Option<String>,
+    #[arg(long)]
+    category: Option<String>,
+    #[arg(long)]
+    name: Option<String>,
+    #[arg(long)]
+    base: Option<String>,
+    #[arg(long)]
+    rarity: Option<String>,
+    #[arg(long)]
+    max_price: Option<f64>,
+    #[arg(long)]
+    currency: Option<String>,
+    #[arg(long)]
+    sort: Option<String>,
+    #[arg(long)]
+    limit: Option<u32>,
+    #[arg(long)]
+    build: Option<String>,
+    #[arg(long)]
+    verify_links: bool,
+}
+
+#[derive(Debug, Subcommand)]
+enum PlanAction {
+    /// 从 JSON 文件创建或更新换装方案并自动执行 PoB2 前后整套模拟
+    Create {
+        #[arg(long)]
+        file: String,
+    },
+    /// 列出已保存的换装方案摘要
+    List {
+        #[arg(long)]
+        build: Option<String>,
+    },
+    /// 读取指定换装方案完整详情
+    Get {
+        #[arg(long)]
+        plan: String,
+    },
+    /// 导出 1:1 独立离线单文件 HTML 工作台（支持 --plan 或仅 --build 导出角色快照）
+    ExportHtml {
+        #[arg(long)]
+        plan: Option<String>,
+        #[arg(long)]
+        build: Option<String>,
+        #[arg(long)]
+        output: Option<String>,
+        #[arg(long)]
+        no_tree: bool,
     },
 }
 
@@ -1184,6 +1267,161 @@ async fn dispatch_tool_command(
                     Err(msg) => Ok(invalid_input_result(msg)),
                 }
             }
+            TradeAction::LookupStats {
+                query,
+                group,
+                slot,
+                limit,
+            } => {
+                let mut map = Map::new();
+                map.insert("query".to_owned(), Value::String(query));
+                if let Some(g) = group {
+                    map.insert("group".to_owned(), Value::String(g));
+                }
+                if let Some(s) = slot {
+                    map.insert("slot".to_owned(), Value::String(s));
+                }
+                if let Some(lim) = limit {
+                    map.insert("limit".to_owned(), json!(lim));
+                }
+                match parse_trade_lookup_stats_input(Some(Value::Object(map))) {
+                    Ok(input) => Ok(to_value_result(service.trade_lookup_stats(&input).await)),
+                    Err(msg) => Ok(invalid_input_result(msg)),
+                }
+            }
+            TradeAction::Search(search_args) => {
+                let TradeSearchCliArgs {
+                    file,
+                    league,
+                    realm,
+                    slot,
+                    category,
+                    name,
+                    base,
+                    rarity,
+                    max_price,
+                    currency,
+                    sort,
+                    limit,
+                    build,
+                    verify_links,
+                } = *search_args;
+                let mut map = if let Some(path) = file {
+                    let raw = read_text_file(&path)?;
+                    let val: Value = serde_json::from_str(&raw).map_err(|_| {
+                        UsageError("--file 需要合法的市集搜索参数 JSON".to_owned())
+                    })?;
+                    match val {
+                        Value::Object(obj) => obj,
+                        _ => {
+                            return Ok(invalid_input_result(
+                                "入参校验失败：(root): Expected object",
+                            ))
+                        }
+                    }
+                } else {
+                    Map::new()
+                };
+                if let Some(l) = league {
+                    map.insert("league".to_owned(), Value::String(l));
+                }
+                if let Some(r) = realm {
+                    map.insert("realm".to_owned(), Value::String(r));
+                }
+                if let Some(s) = slot {
+                    map.insert("slot".to_owned(), Value::String(s));
+                }
+                if let Some(c) = category {
+                    map.insert("category".to_owned(), Value::String(c));
+                }
+                if let Some(n) = name {
+                    map.insert("name".to_owned(), Value::String(n));
+                }
+                if let Some(b) = base {
+                    map.insert("baseType".to_owned(), Value::String(b));
+                }
+                if let Some(rar) = rarity {
+                    map.insert("rarity".to_owned(), Value::String(rar));
+                }
+                if let Some(mp) = max_price {
+                    map.insert("maxPrice".to_owned(), json!(mp));
+                }
+                if let Some(cur) = currency {
+                    map.insert("priceCurrency".to_owned(), Value::String(cur));
+                }
+                if let Some(srt) = sort {
+                    map.insert("sort".to_owned(), Value::String(srt));
+                }
+                if let Some(lim) = limit {
+                    map.insert("limit".to_owned(), json!(lim));
+                }
+                if let Some(bid) = build {
+                    map.insert("simulateWithBuildId".to_owned(), Value::String(bid));
+                }
+                if verify_links {
+                    map.insert("verifyDirectLinks".to_owned(), Value::Bool(true));
+                }
+                match parse_trade_search_items_input(Some(Value::Object(map))) {
+                    Ok(input) => Ok(to_value_result(service.trade_search_items(&input).await)),
+                    Err(msg) => Ok(invalid_input_result(msg)),
+                }
+            }
+        },
+        TopCommand::Plan { action } => match action {
+            PlanAction::Create { file } => {
+                let raw = read_text_file(&file)?;
+                let val: Value = serde_json::from_str(&raw)
+                    .map_err(|_| UsageError("--file 需要合法的换装方案 JSON".to_owned()))?;
+                match parse_plan_create_input(Some(val)) {
+                    Ok(input) => Ok(to_value_result(service.plan_create(&input).await)),
+                    Err(msg) => Ok(invalid_input_result(msg)),
+                }
+            }
+            PlanAction::List { build } => {
+                let mut map = Map::new();
+                if let Some(bid) = build {
+                    map.insert("buildId".to_owned(), Value::String(bid));
+                }
+                match parse_plan_list_input(Some(Value::Object(map))) {
+                    Ok(input) => Ok(to_value_result(service.plan_list(&input).await)),
+                    Err(msg) => Ok(invalid_input_result(msg)),
+                }
+            }
+            PlanAction::Get { plan } => {
+                match parse_plan_get_input(Some(json!({ "planId": plan }))) {
+                    Ok(input) => Ok(to_value_result(service.plan_get(&input).await)),
+                    Err(msg) => Ok(invalid_input_result(msg)),
+                }
+            }
+            PlanAction::ExportHtml {
+                plan,
+                build,
+                output,
+                no_tree,
+            } => {
+                if plan.is_none() && build.is_none() {
+                    return Err(UsageError(
+                        "请至少提供 --plan <planId> 或 --build <buildId> 之一".to_owned(),
+                    ));
+                }
+                let mut map = Map::new();
+                if let Some(pid) = plan {
+                    map.insert("planId".to_owned(), Value::String(pid));
+                }
+                if let Some(bid) = build {
+                    map.insert("buildId".to_owned(), Value::String(bid));
+                }
+                if let Some(out) = output {
+                    map.insert("outputPath".to_owned(), Value::String(out));
+                }
+                if no_tree {
+                    map.insert("embedTree".to_owned(), Value::Bool(false));
+                }
+                match parse_plan_export_html_input(Some(Value::Object(map))) {
+                    Ok(input) => Ok(to_value_result(service.plan_export_html(&input).await)),
+                    Err(msg) => Ok(invalid_input_result(msg)),
+                }
+            }
         },
         TopCommand::Daemon { .. } | TopCommand::Mcp => {
             unreachable!("long-running modes are handled before service dispatch")
@@ -1638,5 +1876,49 @@ mod tests {
         assert!(fake_home
             .join(".codex/skills/poe2-copilot/SKILL.md")
             .is_file());
+
+        // Trade lookup-stats + Plan export-html via CLI --json
+        let mut lookup_io = BufferIo::default();
+        let lookup_code = run_cli(
+            &args(&["trade", "lookup-stats", "--query", "火焰抗性", "--json"]),
+            RunCliOptions {
+                service: Some(Arc::clone(&svc)),
+                ..RunCliOptions::default()
+            },
+            &mut lookup_io,
+        )
+        .await;
+        assert_eq!(lookup_code, 0);
+        let lookup_env: ToolResult<Value> =
+            serde_json::from_str(&lookup_io.joined_stdout()).unwrap();
+        assert!(lookup_env.ok);
+        assert!(
+            !lookup_env.data.unwrap()["entries"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+
+        let html_out = tmp.path.join("snapshot.html");
+        let mut export_io = BufferIo::default();
+        let export_code = run_cli(
+            &args(&[
+                "plan",
+                "export-html",
+                "--build",
+                "build_001",
+                "--output",
+                html_out.to_str().unwrap(),
+                "--json",
+            ]),
+            RunCliOptions {
+                service: Some(Arc::clone(&svc)),
+                ..RunCliOptions::default()
+            },
+            &mut export_io,
+        )
+        .await;
+        assert_eq!(export_code, 0);
+        assert!(html_out.is_file());
     }
 }

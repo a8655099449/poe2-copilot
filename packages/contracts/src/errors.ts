@@ -7,6 +7,7 @@ import { z } from "zod";
 export const ERROR_CODES = [
   "NINJA_HAR_INVALID",
   "BUILD_NOT_FOUND",
+  "PLAN_NOT_FOUND",
   "POB_PARSE_FAILED",
   "CLIPBOARD_NOT_POE2_ITEM",
   "ENGINE_UNAVAILABLE",
@@ -27,6 +28,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 export const ErrorCode = {
   NINJA_HAR_INVALID: "NINJA_HAR_INVALID",
   BUILD_NOT_FOUND: "BUILD_NOT_FOUND",
+  PLAN_NOT_FOUND: "PLAN_NOT_FOUND",
   POB_PARSE_FAILED: "POB_PARSE_FAILED",
   CLIPBOARD_NOT_POE2_ITEM: "CLIPBOARD_NOT_POE2_ITEM",
   ENGINE_UNAVAILABLE: "ENGINE_UNAVAILABLE",
@@ -58,6 +60,12 @@ export const ERROR_CATALOG: Readonly<Record<ErrorCode, ErrorCodeDefault>> = {
     description: "指定的 buildId 不存在",
     suggestedNextAction:
       "调用 build_list 查看可用 ID，或调用 build_import 重新导入 PoB2 分享码 / XML。",
+  },
+  PLAN_NOT_FOUND: {
+    retryable: false,
+    description: "指定的 planId 换装方案不存在",
+    suggestedNextAction:
+      "调用 plan_list 查看可用换装方案，或调用 plan_create 创建新换装方案。",
   },
   POB_PARSE_FAILED: {
     retryable: false,

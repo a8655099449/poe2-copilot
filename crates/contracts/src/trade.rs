@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::ItemRarity;
-use crate::sim::SimPreset;
+use crate::models::{GearSlot, ItemRarity};
+use crate::sim::{ResistDelta, SimPreset};
 
 pub const DEFAULT_CN_TRADE_LEAGUE: &str = "瓦尔克拉斯征服者";
 pub const CN_STANDARD_TRADE_LEAGUE: &str = "永久";
@@ -421,13 +421,292 @@ pub enum TradeAuthSource {
 pub struct TradeAuthStatusOutput {
     pub realm: TradeRealm,
     pub configured: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_token: Option<bool>,
     pub source: TradeAuthSource,
     pub masked_hint: Option<String>,
     pub login_url: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TradeAuthUpdateInput {
-    pub poe_session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poe_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookie_input: Option<String>,
+}
+
+impl TradeAuthUpdateInput {
+    pub fn raw_credential(&self) -> Option<&str> {
+        if let Some(cookie_raw) = self.cookie_input.as_deref() {
+            if !cookie_raw.trim().is_empty() {
+                return Some(cookie_raw.trim());
+            }
+        }
+        if let Some(sess_raw) = self.poe_session_id.as_deref() {
+            if !sess_raw.trim().is_empty() {
+                return Some(sess_raw.trim());
+            }
+        }
+        None
+    }
+}
+
+// ---------------------------------------------------------------------------
+// trade_lookup_stats
+// ---------------------------------------------------------------------------
+
+fn default_lookup_stats_limit() -> u32 {
+    15
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeLookupStatsInput {
+    pub query: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<String>,
+    #[serde(default = "default_lookup_stats_limit")]
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeStatCatalogEntry {
+    pub stat_id: String,
+    pub group: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub en_text: Option<String>,
+    pub is_local: bool,
+    pub recommended_group_type: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeLookupStatsOutput {
+    pub query: String,
+    pub total_matched: usize,
+    pub entries: Vec<TradeStatCatalogEntry>,
+    pub source: String,
+}
+
+// ---------------------------------------------------------------------------
+// trade_search_items
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TradePriceCurrency {
+    #[default]
+    Exalted,
+    Chaos,
+    Divine,
+    #[serde(alias = "exalted_divine")]
+    ExaltedEquivalent,
+}
+
+impl TradePriceCurrency {
+    pub const fn as_trade_option(self) -> Option<&'static str> {
+        match self {
+            TradePriceCurrency::Exalted => Some("exalted"),
+            TradePriceCurrency::Chaos => Some("chaos"),
+            TradePriceCurrency::Divine => Some("divine"),
+            TradePriceCurrency::ExaltedEquivalent => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TradeSearchSort {
+    #[default]
+    PriceAsc,
+    PriceDesc,
+    WeightDesc,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TradeStatGroupType {
+    #[default]
+    And,
+    Count,
+    Weight,
+    Not,
+}
+
+impl TradeStatGroupType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            TradeStatGroupType::And => "and",
+            TradeStatGroupType::Count => "count",
+            TradeStatGroupType::Weight => "weight",
+            TradeStatGroupType::Not => "not",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeStatFilterInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stat_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeStatGroupInput {
+    #[serde(default, rename = "type")]
+    pub group_type: TradeStatGroupType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_weight: Option<f64>,
+    #[serde(default)]
+    pub filters: Vec<TradeStatFilterInput>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeSearchItemsInput {
+    #[serde(default = "default_cn_league")]
+    pub league: String,
+    #[serde(default)]
+    pub realm: TradeRealm,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_ilvl: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_level: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrupted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_sockets: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_price: Option<f64>,
+    #[serde(default)]
+    pub price_currency: TradePriceCurrency,
+    #[serde(default)]
+    pub stat_groups: Vec<TradeStatGroupInput>,
+    #[serde(default)]
+    pub sort: TradeSearchSort,
+    #[serde(default = "default_trade_limit")]
+    pub limit: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simulate_with_build_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simulate_slot: Option<String>,
+    #[serde(default)]
+    pub preset: SimPreset,
+    #[serde(default = "default_true")]
+    pub build_direct_links: bool,
+    #[serde(default)]
+    pub verify_direct_links: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeSellerInfo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character_name: Option<String>,
+    pub online: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeCandidateSimDiff {
+    pub slot: String,
+    pub dps_delta_pct: Option<f64>,
+    pub ehp_delta_pct: Option<f64>,
+    pub life_delta: Option<f64>,
+    pub energy_shield_delta: Option<f64>,
+    pub mana_delta: Option<f64>,
+    pub spirit_delta: Option<f64>,
+    pub resist_delta: ResistDelta,
+    pub requirement_broken: bool,
+    pub engine_warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeSearchCandidate {
+    pub id: String,
+    pub name: Option<String>,
+    pub base_type: Option<String>,
+    pub rarity: ItemRarity,
+    pub item_level: Option<i32>,
+    pub corrupted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    pub price: Option<TradePrice>,
+    pub seller: TradeSellerInfo,
+    pub implicit_mods: Vec<String>,
+    pub explicit_mods: Vec<String>,
+    pub fractured_mods: Vec<String>,
+    pub desecrated_mods: Vec<String>,
+    pub rune_mods: Vec<String>,
+    pub enchant_mods: Vec<String>,
+    pub direct_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_direct: Option<bool>,
+    pub gear_item: GearSlot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sim_diff: Option<TradeCandidateSimDiff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeResolvedStatFilter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    pub stat_id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TradeSearchItemsOutput {
+    pub realm: TradeRealm,
+    pub league: String,
+    pub query: serde_json::Value,
+    pub sort: serde_json::Value,
+    pub resolved_stats: Vec<TradeResolvedStatFilter>,
+    pub search_id: Option<String>,
+    pub total: Option<i64>,
+    pub fetched_count: usize,
+    pub web_url: String,
+    pub degraded: bool,
+    pub candidates: Vec<TradeSearchCandidate>,
+    pub rate_limit: Option<TradeRateLimitState>,
 }

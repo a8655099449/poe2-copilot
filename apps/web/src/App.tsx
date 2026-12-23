@@ -11,16 +11,32 @@ import {
   DEFAULT_TRADE_AFFIX_MIN_PERCENT,
   MCP_GUIDE_PATH,
   McpHttpUrlSchema,
+  type PlanExportHtmlOutput,
+  type PlanItemStatus,
+  type PlanSummary,
   type SimCalcStatsInput,
   TradeItemLinkInputSchema,
+  type TradeSearchCandidate,
+  type UpgradePlan,
 } from "@poe2-copilot/contracts";
-import { useEffect, useMemo, useState } from "react";
-import { api, errorText } from "./api/client.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  api,
+  applyPlanToBuild,
+  createPlan,
+  deletePlan,
+  errorText,
+  exportPlanHtml,
+  getPlan,
+  listPlans,
+  updatePlanItemState,
+} from "./api/client.js";
 import { useAssetPacks } from "./api/useAssetPacks.js";
 import { useBuildData } from "./api/useBuildData.js";
 import { useBuildSimulation } from "./api/useBuildSimulation.js";
 import { useDaemon } from "./api/useDaemon.js";
 import { useDesktopUpdate } from "./api/useDesktopUpdate.js";
+import { BargainSearchModal } from "./components/BargainSearchModal.js";
 import { CharacterShareDialog } from "./components/CharacterShareDialog.js";
 import { CustomItemModal } from "./components/CustomItemModal.js";
 import { DamageAnalysisDialog } from "./components/DamageAnalysisDialog.js";
@@ -30,6 +46,7 @@ import { ImportDialog } from "./components/ImportDialog.js";
 import { SurvivalAnalysisDialog } from "./components/SurvivalAnalysisDialog.js";
 import { TopBar } from "./components/TopBar.js";
 import { TradeItemMenuProvider } from "./components/TradeItemMenu.js";
+import { UpgradePlanPanel } from "./components/UpgradePlanPanel.js";
 import {
   type McpCopyMode,
   type WorkbenchPanel,
@@ -40,6 +57,7 @@ import { type BuildDraft, jewelGear, type PackTarget, packItem } from "./lib/bac
 import { characterDisplayName } from "./lib/character-display.js";
 import { useLanguage } from "./lib/i18n.js";
 import { ensureCnModsDictLoaded, translateClass } from "./lib/poe2-cn-dict.js";
+import { mergeCandidateIntoPlanInput } from "./lib/upgrade-plan.js";
 import { getWeGameShareSource, saveWeGameShareSource } from "./lib/wegame-refresh.js";
 import type { ItemPreview, TreePreview, ViewKey } from "./types.js";
 import { type CharacterAction, CharacterSelectView } from "./views/CharacterSelectView.js";
@@ -105,6 +123,13 @@ export function App() {
     preview?: ItemPreview;
     fromBackpack?: boolean;
   } | null>(null);
+  const [plans, setPlans] = useState<PlanSummary[]>([]);
+  const [activePlan, setActivePlan] = useState<UpgradePlan | null>(null);
+  const [planPanelOpen, setPlanPanelOpen] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [bargainSlot, setBargainSlot] = useState<string | null>(null);
+  const [exportingHtml, setExportingHtml] = useState(false);
+  const [lastExport, setLastExport] = useState<PlanExportHtmlOutput | null>(null);
   const [copyingMcp, setCopyingMcp] = useState(false);
   const [tradeLeague, setTradeLeague] = useState(() => {
     const stored = TradeItemLinkInputSchema.shape.league.safeParse(
@@ -309,6 +334,26 @@ export function App() {
     }
   }, [daemon.lastEvent, reload]);
 
+  const refreshPlans = useCallback(async (targetBuildId: string | null) => {
+    if (!targetBuildId) {
+      setPlans([]);
+      return;
+    }
+    const res = await listPlans(targetBuildId);
+    if (res.ok && res.data) {
+      setPlans(res.data.plans);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (showCharacters || !selectedId) {
+      setPlans([]);
+      return;
+    }
+    void refreshPlans(selectedId);
+    setActivePlan((prev) => (prev && prev.buildId !== selectedId ? null : prev));
+  }, [showCharacters, selectedId, refreshPlans]);
+
   const { uiAction, refresh } = daemon;
   useEffect(() => {
     if (uiAction === null) return;
@@ -359,11 +404,38 @@ export function App() {
           seq,
         });
         break;
+      case "preview_plan":
+        setShowCharacters(false);
+        setImportOpen(false);
+        setPanel(null);
+        setView("overview");
+        setTreePreview(null);
+        setCraft(null);
+        void Promise.all([getPlan(uiAction.planId), refreshPlans(uiAction.buildId)]).then(
+          ([planRes]) => {
+            if (planRes.ok && planRes.data) {
+              setActivePlan(planRes.data.plan);
+              setAiNotice({
+                message:
+                  uiAction.message ?? `已激活换装方案「${planRes.data.plan.title}」绿光预览。`,
+                level: "success",
+                seq,
+              });
+            } else {
+              setAiNotice({
+                message: errorText(planRes) || "换装方案读取失败。",
+                level: "warn",
+                seq,
+              });
+            }
+          },
+        );
+        break;
       case "notify":
         setAiNotice({ message: uiAction.message, level: uiAction.level ?? "info", seq });
         break;
     }
-  }, [uiAction, refresh]);
+  }, [uiAction, refresh, refreshPlans]);
 
   useEffect(() => {
     if (notice === null) return;
@@ -577,8 +649,150 @@ export function App() {
     }
   };
 
+  const currentBuildPlan =
+    activePlan && selectedBuild && activePlan.buildId === selectedBuild.buildId
+      ? activePlan
+      : null;
+
+  const handleSelectPlan = async (planId: string): Promise<void> => {
+    setPlanBusy(true);
+    const res = await getPlan(planId);
+    setPlanBusy(false);
+    if (res.ok && res.data) {
+      setActivePlan(res.data.plan);
+      setNotice(`已开启方案「${res.data.plan.title}」绿光预览。`);
+    } else {
+      setNotice(errorText(res));
+    }
+  };
+
+  const handleTogglePlanItem = async (slot: string, nextStatus: PlanItemStatus): Promise<void> => {
+    if (!currentBuildPlan) return;
+    setPlanBusy(true);
+    const res = await updatePlanItemState(currentBuildPlan.planId, slot, nextStatus);
+    setPlanBusy(false);
+    if (res.ok && res.data) {
+      setActivePlan(res.data.plan);
+      void refreshPlans(currentBuildPlan.buildId);
+    } else {
+      setNotice(errorText(res));
+    }
+  };
+
+  const handleApplyPlan = async (planId: string, onlyBought: boolean): Promise<void> => {
+    if (!selectedId) return;
+    setPlanBusy(true);
+    const res = await applyPlanToBuild(planId, { onlyBought });
+    setPlanBusy(false);
+    if (!res.ok || !res.data) {
+      setNotice(errorText(res));
+      return;
+    }
+    setDrafts((previous) => {
+      const next = { ...previous };
+      delete next[selectedId];
+      return next;
+    });
+    if (!onlyBought) {
+      setActivePlan(null);
+      setPlanPanelOpen(false);
+    }
+    setRevision((value) => value + 1);
+    reload();
+    void daemon.refresh();
+    void refreshPlans(selectedId);
+    setNotice(
+      `已将 ${res.data.appliedSlots.length} 个部位写入角色存档（${res.data.movedToBackpack} 件旧装已移入背包）。`,
+    );
+  };
+
+  const handleDeletePlan = async (planId: string): Promise<void> => {
+    setPlanBusy(true);
+    const res = await deletePlan(planId);
+    setPlanBusy(false);
+    if (!res.ok) {
+      setNotice(errorText(res));
+      return;
+    }
+    if (activePlan?.planId === planId) {
+      setActivePlan(null);
+    }
+    void refreshPlans(selectedId);
+    setNotice("换装方案已删除。");
+  };
+
+  const handleExportHtml = async (explicitPlanId?: string): Promise<void> => {
+    const targetPlanId = explicitPlanId ?? currentBuildPlan?.planId;
+    if (!targetPlanId && !selectedId) return;
+    setExportingHtml(true);
+    const res = await exportPlanHtml(
+      targetPlanId
+        ? { planId: targetPlanId, embedTree: true }
+        : { buildId: selectedId ?? "", embedTree: true },
+    );
+    setExportingHtml(false);
+    if (!res.ok || !res.data) {
+      setNotice(errorText(res));
+      return;
+    }
+    setLastExport(res.data);
+    setNotice(`已导出离线网页：${res.data.fileName}`);
+  };
+
+  const handleAddCandidateToPlan = async (
+    slot: string,
+    candidate: TradeSearchCandidate,
+    budgetLabel: string,
+  ): Promise<void> => {
+    if (!selectedBuild) return;
+    const title = viewData.summary
+      ? characterDisplayName(viewData.summary, game, language)
+      : selectedBuild.alias || selectedBuild.characterName || "角色";
+    const input = mergeCandidateIntoPlanInput({
+      buildId: selectedBuild.buildId,
+      buildTitle: title,
+      existingPlan: currentBuildPlan,
+      slot,
+      candidate,
+      currentGear: draft.gear,
+      budgetLabel,
+    });
+    const res = await createPlan(input);
+    if (!res.ok || !res.data) {
+      setNotice(errorText(res));
+      return;
+    }
+    setActivePlan(res.data.plan);
+    void refreshPlans(selectedBuild.buildId);
+    setBargainSlot(null);
+    setNotice(`已将 ${candidate.name || candidate.baseType || slot} 加入换装方案并开启绿光预览。`);
+  };
+
+  const effectiveTopBarSimulation =
+    currentBuildPlan?.afterStats != null
+      ? {
+          pending: false,
+          stats: currentBuildPlan.afterStats,
+          error: "",
+          warnings: currentBuildPlan.afterStats.engineWarnings ?? [],
+        }
+      : simulation;
+  const effectiveTopBarDefense = currentBuildPlan?.afterStats ?? activeDefense;
+  const activePlanProgress = currentBuildPlan
+    ? {
+        bought: currentBuildPlan.slotChanges.filter((c) => c.status === "bought").length,
+        total: currentBuildPlan.slotChanges.length,
+      }
+    : null;
+
   return (
-    <TradeItemMenuProvider league={effectiveTradeLeague} affixMinPercent={affixMinPercent}>
+    <TradeItemMenuProvider
+      league={effectiveTradeLeague}
+      affixMinPercent={affixMinPercent}
+      {...(!showCharacters && selectedBuild !== null
+        ? { onOpenBargainSearch: (slot: string) => setBargainSlot(slot) }
+        : {})}
+    >
       <div className="min-h-screen pl-(--sidebar-width) [--sidebar-width:60px]">
         <WorkspaceSidebar
           activity={daemon.agentActivity}
@@ -628,12 +842,17 @@ export function App() {
             )
           }
           official={viewData.officialPanel}
-          defense={activeDefense}
-          pobEngineReady={pobEngineReady}
-          usingDraft={usingDraft}
-          simulation={simulation}
+          defense={effectiveTopBarDefense}
+          pobEngineReady={pobEngineReady || currentBuildPlan?.afterStats != null}
+          usingDraft={usingDraft || currentBuildPlan !== null}
+          simulation={effectiveTopBarSimulation}
           onOpenDamage={() => setAnalysisModal("damage")}
           onOpenSurvival={() => setAnalysisModal("survival")}
+          planCount={plans.length}
+          activePlanProgress={activePlanProgress}
+          exportingHtml={exportingHtml}
+          onOpenPlanPanel={() => setPlanPanelOpen(true)}
+          onExportHtml={() => void handleExportHtml()}
         />
 
         <div className="mx-auto max-w-[1568px]">
@@ -702,6 +921,9 @@ export function App() {
                       onRefreshSimulation={refreshSimulation}
                       onOpenDamageAnalysis={() => setAnalysisModal("damage")}
                       onOpenSurvivalAnalysis={() => setAnalysisModal("survival")}
+                      activePlan={currentBuildPlan}
+                      onOpenPlanPanel={() => setPlanPanelOpen(true)}
+                      onOpenBargainSearch={(slot) => setBargainSlot(slot)}
                     />
                     <section
                       id="talent-section"
@@ -816,7 +1038,82 @@ export function App() {
               setCraft({ buildId: selectedBuild.buildId, slot, fromBackpack: true });
             }
           }}
+          activePlan={currentBuildPlan}
         />
+
+        <UpgradePlanPanel
+          open={planPanelOpen && !showCharacters && selectedBuild !== null}
+          onClose={() => setPlanPanelOpen(false)}
+          plans={plans}
+          activePlan={currentBuildPlan}
+          busy={planBusy || exportingHtml}
+          onSelectPlan={(planId) => void handleSelectPlan(planId)}
+          onClearPreview={() => {
+            setActivePlan(null);
+            setNotice("已退出换装方案预览，恢复角色原装备显示。");
+          }}
+          onToggleItemStatus={(slot, nextStatus) => void handleTogglePlanItem(slot, nextStatus)}
+          onOpenBargainForSlot={(slot) => setBargainSlot(slot)}
+          onExportHtml={(planId) => void handleExportHtml(planId)}
+          onApplyToBuild={(planId, onlyBought) => void handleApplyPlan(planId, onlyBought)}
+          onDeletePlan={(planId) => void handleDeletePlan(planId)}
+        />
+
+        {selectedBuild !== null && (
+          <BargainSearchModal
+            open={bargainSlot !== null && !showCharacters}
+            initialSlot={bargainSlot}
+            buildId={selectedBuild.buildId}
+            league={effectiveTradeLeague}
+            defense={activeDefense}
+            official={viewData.officialPanel}
+            onClose={() => setBargainSlot(null)}
+            onOpenSettings={() => setPanel("settings")}
+            onAddToPlan={handleAddCandidateToPlan}
+          />
+        )}
+
+        {lastExport !== null && (
+          <div
+            role="status"
+            className="poe-card-frame fixed bottom-16 right-5 z-50 flex max-w-[min(460px,calc(100vw-2.5rem))] flex-col gap-2 bg-abyss/95 p-3.5 text-xs text-slate-200 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-semibold text-gold">{t("1:1 离线单文件网页已生成")}</p>
+                <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">
+                  {lastExport.filePath}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="poe-btn whitespace-nowrap shrink-0"
+                onClick={() => setLastExport(null)}
+              >
+                {t("关闭")}
+              </button>
+            </div>
+            {lastExport.previewUrl && (
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <a
+                  href={`${lastExport.previewUrl}?download=1`}
+                  download={lastExport.fileName}
+                  className="poe-btn whitespace-nowrap shrink-0 no-underline"
+                >
+                  {t("下载 .html 文件")}
+                </a>
+                <a
+                  href={lastExport.previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="poe-btn-gold whitespace-nowrap shrink-0 no-underline"
+                >
+                  {t("打开离线网页预览 ↗")}
+                </a>
+              </div>
+            )}
+          </div>
+        )}
 
         <ImportDialog
           open={importOpen}

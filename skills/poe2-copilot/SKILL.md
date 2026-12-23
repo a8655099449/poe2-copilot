@@ -69,8 +69,17 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 2. 明确玩家目标槽位、赛季联赛名（默认国服当前赛季 `瓦尔克拉斯征服者`）与预算上限（单位：神圣石），确认区服（默认国服 `realm="cn"`）。
 3. 调用 `trade_build_weighted_query(buildId, slot, league?, maxPriceDiv?, realm?)` 生成官方 Weighted Sum Query 与市集直达链接；把 `weights[]` 展示给玩家看“按哪些词缀搜”。
 4. 调用 `trade_search_and_rank(buildId, slot, league?, maxPriceDiv?, limit?=10~30)`：工具会合规限流拉取挂单并逐件送入内置 PoB2 做真实换装模拟，直接输出 `ranked[]`（`score`、`dpsDeltaPct`、`ehpDeltaPct`、抗性/精魂变化、`requirementBroken` 与每件 `webUrl`）。按 `score` 与预算人工挑 Top 3~5 推荐。
-5. 若 `degraded=true`（未配置 POESESSID / 限流 / 无结果）：提醒玩家可在桌面端「设置 → 国服市集授权（POESESSID）」打开官网登录页并粘贴 Cookie（或配置 `POE2_CN_POESESSID`），并把 `webUrl` 交给玩家浏览器手工检索；若 `TRADE_RATE_LIMITED` 则按 `retryAfterMs` 退避后再试。
+5. 若 `degraded=true`（未配置 POESESSID / 限流 / 无结果）：提醒玩家可在桌面端「设置 → 国服市集授权（Cookie / cURL）」粘贴 Chrome `Copy as cURL`（自动提取保存 `POESESSID` + `POETOKEN`）并把 `webUrl` 交给玩家浏览器手工检索；若 `TRADE_RATE_LIMITED` 则按 `retryAfterMs` 退避后再试。
 6. 后台实时监控雷达（`watcher_*`）属后续里程碑，当前未开放，不要虚构调用。
+
+### SOP D：多部位换装方案工作台、低价升序淘漏与 1:1 离线 HTML 导出
+当玩家说“帮我 300 崇高以内配一套补满抗性、提升伤害的换装方案，并发我网页/在桌面端给我看”时，严格走原生闭环（**严禁手写外部脚本或人工拼接 HTML**）：
+1. **词缀查表**：调用 `trade_lookup_stats({ query, slot? })` 查询国服官方 `statId`（注意武器攻速/命中、防具护甲/闪避/护盾与盾牌格挡的 `(区域)` 词缀 vs 首饰全局词缀）。
+2. **低价升序淘漏 + PoB2 实测**：按缺口部位逐一调用 `trade_search_items({ league, slot, maxPrice, priceCurrency: "exalted" | "divine", statGroups, sort: "price_asc", simulateWithBuildId: buildId, simulateSlot: slot })`。返回的每件 `candidates[]` 自带 `simDiff`（真实 PoB2 换装增幅）、可直接穿戴的 `gearItem` 以及零额外请求生成的单品直达链接 `directUrl`（`H4sI...`）。
+3. **落盘多部位换装方案**：把各槽位优选的 `candidate.gearItem`、`priceLabel`、`seller`、`directUrl`（及 1~2 个备选 `backups`）、推荐涂油 `anointRecommendation` 与注意事项组装进 `plan_create({ buildId, title, summary, budgetLabel, slotChanges, treeNodesOverride?, anointRecommendation?, notes? })`。服务会自动计算并持久化整套换装前后的 PoB2 面板 `beforeStats` / `afterStats`。
+4. **桌面端绿光预览 & 一键导出离线 HTML**：
+   - 调用 `ui_preview_plan({ buildId, planId, message })`，桌面端即刻亮起新装备绿光边框、退换旧装入包与「换装后 / 换装前」对比开关，玩家可边买边勾选「已购入」并一键写入角色存档；
+   - 需要发给玩家独立单文件网页时，调用 `plan_export_html({ planId })`（若仅需导出当前角色裸快照则传 `{ buildId }`），把返回的 `filePath`（默认 `Documents/PoE2-Copilot/exports/*.html`）或 `previewUrl` 告知玩家。
 
 ---
 
@@ -81,7 +90,7 @@ description: 面向 AGY / Codex 使用 poe2-copilot 工具辅助玩家进行《�
 
 ## 3. 错误处理与降级原则
 
-- **当前能力边界（M2）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` + 国际服 `poe_ninja_url`/`poe_ninja_file`/`poe_ninja_json`）、`build_list`、`build_inspect`、`clipboard_parse_text`、`clipboard_read_latest`，5 个 `sim_*`（`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`、`sim_diff_tree`），物品分享工具 `item_share`，以及市集工具 `trade_item_link`、`trade_build_weighted_query`、`trade_search_and_rank`。WeGame 快照可经 Core 转换为 PoB2 XML 参与全部 `sim_*`。`watcher_*` 后台雷达尚未开放。
+- **当前能力边界（M2+）**：已开放 `system_status`、`system_doctor`、`build_import`（PoB2 分享码/XML + WeGame 快照 `wegame_file`/`wegame_json` + 分享链接 `wegame_share` + 国际服 `poe_ninja_url`/`poe_ninja_file`/`poe_ninja_json`）、`build_list`、`build_inspect`、`build_save`、`build_export`、`build_select`、`build_delete`、`clipboard_parse_text`、`clipboard_read_latest`，5 个 `sim_*`（`sim_calc_stats`、`sim_diagnose_defense`、`sim_stat_weights`、`sim_diff_item`、`sim_diff_tree`），物品分享工具 `item_share`，市集工具 `trade_item_link`、`trade_lookup_stats`、`trade_search_items`、`trade_build_weighted_query`、`trade_search_and_rank`，换装方案与离线 HTML 导出工具 `plan_create`、`plan_list`、`plan_get`、`plan_export_html`，以及桌面视图联动 `ui_focus_view`、`ui_preview_tree`、`ui_preview_item`、`ui_preview_plan`。WeGame 快照可经 Core 转换为 PoB2 XML 参与全部 `sim_*` 与 `plan_*`。`watcher_*` 后台雷达尚未开放。
 - 忍者网角色链接、JSON 和 HAR 导入会保留来源角色名；如果只复制了无名的 PoB 分享码，可以填写角色别名。用 `build_inspect(section="tree")` 查看 `tree.questStats`，其中包括活动配置中明确记录的剧情永久奖励，桌面端入口在「天赋星图 → 剧情永久奖励」。
 - `build_inspect(section="skills")` 中的 `isMain` 标记 PoB2 主技能组，`pobIndex` 对应导出里的原始组号。客户端置顶主技能并折叠同名配置，Agent 可用 `slot="*"` 读取全部配置。
 - 若 `build_import` 返回 `POB_PARSE_FAILED` 且消息包含 WeGame：确认快照 `schema` 为 `wegame_poe2_profile_snapshot_v1`，按 `docs/wegame-sync-guide.md` 重新导出。

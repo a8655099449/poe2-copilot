@@ -11,10 +11,11 @@ use poe2_contracts::{
     ClipboardReadLatestInput, CurrencyRates, DangerSeverity, DesktopUpdate, ErrorCode,
     GearProperty, GearRequirement, GearSlot, ItemKind, ItemRarity, ItemRequirements,
     ItemShareInput, ItemShareKind, ItemShareOutput, ItemShareSnapshot, MapTextOrMods, MaxHit,
-    ModKind, ParsedItem, ParsedMod, Realm, Recovery, Resists, RiskLevel, RuntimeInfo,
-    SimCalcStatsInput, SimDiagnoseDefenseInput, SimDiffItemInput, SimDiffTreeInput, SimMetric,
-    SimPreset, SimStatWeightEntry, SimStatWeightsBaseline, SimStatWeightsInput, SocketedRuneKind,
-    SpiritSummary, ToolMetaSource, TradeAuthSource, TradeAuthUpdateInput,
+    ModKind, ParsedItem, ParsedMod, PlanCreateInput, PlanExportHtmlInput, PlanItemStatus,
+    PlanSlotChangeInput, PlanUpdateItemStateInput, Realm, Recovery, Resists, RiskLevel,
+    RuntimeInfo, SimCalcStatsInput, SimDiagnoseDefenseInput, SimDiffItemInput, SimDiffTreeInput,
+    SimMetric, SimPreset, SimStatWeightEntry, SimStatWeightsBaseline, SimStatWeightsInput,
+    SocketedRuneKind, SpiritSummary, ToolMetaSource, TradeAuthSource, TradeAuthUpdateInput,
     TradeBuildWeightedQueryInput, TradeItemAffixes, TradeItemLinkInput, TradeItemLinkKind,
     TradeRealm, TradeSearchAndRankInput, WeaponSet,
 };
@@ -1569,20 +1570,109 @@ async fn core_service_sim_and_trade_orchestration_with_mock_engine_and_trade_ser
     assert_eq!(ranked_data.ranked[0].dps_delta_pct, Some(30.0));
     assert!(ranked_data.ranked[0].score.unwrap() > 0.0);
 
-    // 4. trade_auth_status / set / clear never leak raw POESESSID
+    // 4. trade_auth_status / set / clear never leak raw POESESSID or POETOKEN (supports cURL!)
     let secret_sid = "f0e1d2c3b4a5968778695a4b3c2d1e0f";
+    let secret_tok = "tok_secret_9876543210abcdef";
     let set_res = service
         .trade_auth_set(&TradeAuthUpdateInput {
-            poe_session_id: format!("POESESSID={secret_sid}; Path=/"),
+            poe_session_id: None,
+            cookie_input: Some(format!(
+                "curl 'https://poe.game.qq.com/api/trade2/search/poe2/%E6%B0%B8%E4%B9%85' -H 'Cookie: POESESSID={secret_sid}; POETOKEN={secret_tok}; _ga=GA1.2.999'"
+            )),
         })
         .await;
     assert!(set_res.ok);
     let set_json = serde_json::to_string(&set_res).unwrap();
     assert!(!set_json.contains(secret_sid));
+    assert!(!set_json.contains(secret_tok));
     let auth_data = set_res.data.unwrap();
     assert!(auth_data.configured);
     assert_eq!(auth_data.source, TradeAuthSource::Saved);
     assert_eq!(auth_data.masked_hint.as_deref(), Some("f0****1e0f"));
+    assert_eq!(auth_data.has_token, Some(true));
+
+    // 4b. UpgradePlan CRUD + offline HTML export never leaks secrets
+    let created_plan = service
+        .plan_create(&PlanCreateInput {
+            plan_id: None,
+            build_id: build_id.clone(),
+            title: "百崇高抗性补齐方案".to_owned(),
+            summary: Some("补齐火抗与最大生命".to_owned()),
+            budget_label: Some("100 崇高石".to_owned()),
+            slot_changes: vec![PlanSlotChangeInput {
+                slot: "Ring 1".to_owned(),
+                new_item: GearSlot {
+                    slot: "Ring 1".to_owned(),
+                    raw_text: None,
+                    name: "炎心指环".to_owned(),
+                    base_type: Some("红玉戒指".to_owned()),
+                    rarity: ItemRarity::Rare,
+                    item_level: Some(80),
+                    corrupted: false,
+                    slot_index: None,
+                    foil: None,
+                    mods: None,
+                    runic: None,
+                    rune_mods: None,
+                    icon: None,
+                    properties: None,
+                    requirements: None,
+                    implicit_mods: Some(vec!["+28% 火焰抗性".to_owned()]),
+                    enchant_mods: None,
+                    explicit_mods: Some(vec![
+                        "+112 最大生命".to_owned(),
+                        "+35% 闪电抗性".to_owned(),
+                    ]),
+                    flavour_text: None,
+                    socketed_runes: None,
+                },
+                replaced_item: None,
+                price_label: Some("80 崇高石".to_owned()),
+                seller: Some("ExileSeller#1234".to_owned()),
+                trade_url: Some("https://poe.game.qq.com/trade2/search/poe2/%E6%B0%B8%E4%B9%85".to_owned()),
+                tier_note: Some("T1 生命 + 高电抗".to_owned()),
+                status: Some(PlanItemStatus::Pending),
+                backups: None,
+            }],
+            tree_nodes_override: None,
+            anoint_recommendation: Some("雷霆之击".to_owned()),
+            notes: Some(vec!["优先买戒指补满电抗".to_owned()]),
+            preset: Some(SimPreset::Mapping),
+        })
+        .await;
+    assert!(created_plan.ok);
+    let plan_obj = created_plan.data.unwrap().plan;
+    assert!(plan_obj.before_stats.is_some());
+    assert!(plan_obj.after_stats.is_some());
+
+    let html_export_path = tmp.path.join("test-plan-export.html");
+    let exported_html = service
+        .plan_export_html(&PlanExportHtmlInput {
+            plan_id: Some(plan_obj.plan_id.clone()),
+            build_id: None,
+            output_path: Some(html_export_path.to_string_lossy().into_owned()),
+            embed_tree: Some(true),
+        })
+        .await;
+    assert!(exported_html.ok);
+    let html_content = tokio::fs::read_to_string(&html_export_path).await.unwrap();
+    assert!(html_content.contains("百崇高抗性补齐方案"));
+    assert!(!html_content.contains(secret_sid));
+    assert!(!html_content.contains(secret_tok));
+    assert!(!html_content.contains("POESESSID"));
+
+    let updated_state = service
+        .plan_update_item_state(&PlanUpdateItemStateInput {
+            plan_id: plan_obj.plan_id.clone(),
+            slot: "Ring 1".to_owned(),
+            status: PlanItemStatus::Bought,
+        })
+        .await;
+    assert!(updated_state.ok);
+    assert_eq!(
+        updated_state.data.unwrap().plan.slot_changes[0].status,
+        PlanItemStatus::Bought
+    );
 
     let cleared = service.trade_auth_clear().await;
     assert!(cleared.ok);

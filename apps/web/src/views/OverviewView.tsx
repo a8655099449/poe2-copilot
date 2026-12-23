@@ -1,4 +1,4 @@
-import type { BuildSummary } from "@poe2-copilot/contracts";
+import type { BuildSummary, UpgradePlan } from "@poe2-copilot/contracts";
 import type { BuildSimulation } from "../api/useBuildSimulation.js";
 import { Paperdoll } from "../components/Paperdoll.js";
 import { SkillsListPanel } from "../components/SkillsListPanel.js";
@@ -25,6 +25,9 @@ interface OverviewViewProps {
   onOpenSurvivalAnalysis(): void;
   draft: BuildDraft;
   onChange: (draft: BuildDraft) => void;
+  activePlan?: UpgradePlan | null | undefined;
+  onOpenPlanPanel?: (() => void) | undefined;
+  onOpenBargainSearch?: ((slot: string) => void) | undefined;
 }
 
 export function OverviewView({
@@ -39,6 +42,9 @@ export function OverviewView({
   onRefreshSimulation,
   onOpenDamageAnalysis,
   onOpenSurvivalAnalysis,
+  activePlan,
+  onOpenPlanPanel,
+  onOpenBargainSearch,
 }: OverviewViewProps) {
   const { t } = useLanguage();
   const weaponSet = draft.activeWeaponSet ?? data.activeWeaponSet;
@@ -55,6 +61,9 @@ export function OverviewView({
           onWeaponSetChange={(activeWeaponSet) => onChange({ ...draft, activeWeaponSet })}
           onSelect={(slot) => onSelect({ kind: "gear", slot })}
           onUnequip={(item) => onChange(removeGear(draft, item))}
+          activePlan={activePlan}
+          onOpenPlanPanel={onOpenPlanPanel}
+          onOpenBargainSearch={onOpenBargainSearch}
         />
       </section>
       <div className="grid min-w-0 gap-3 lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:[contain:size]">
@@ -72,6 +81,8 @@ export function OverviewView({
           onRefreshSimulation={onRefreshSimulation}
           onOpenDamageAnalysis={onOpenDamageAnalysis}
           onOpenSurvivalAnalysis={onOpenSurvivalAnalysis}
+          activePlan={activePlan}
+          onOpenPlanPanel={onOpenPlanPanel}
         />
         <SkillsListPanel
           skills={draft.skills}

@@ -97,12 +97,28 @@ function runBackendBuildAsync() {
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
 
+const rustExeName = process.platform === "win32" ? "poe2.exe" : "poe2";
+function resolveRustDaemonBin() {
+  const candidates = [
+    process.env.POE2_RUST_BIN,
+    join("/tmp/cargo-target/release", rustExeName),
+    join("/tmp/cargo-target/debug", rustExeName),
+    join(root, "target", "release", rustExeName),
+    join(root, "target", "debug", rustExeName),
+  ].filter((p) => typeof p === "string" && p.length > 0);
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+const rustDaemonBin = resolveRustDaemonBin();
 const coreBuilt = existsSync(join(root, "packages", "core", "dist", "index.js"));
 const prodWebBuilt = existsSync(join(webDir, "dist", "index.html"));
 const prodDaemonBuilt = existsSync(join(daemonDir, "dist", "index.js"));
 
 if (isProd) {
-  if (!coreBuilt || !prodWebBuilt || !prodDaemonBuilt) {
+  if (!prodWebBuilt || (!rustDaemonBin && (!coreBuilt || !prodDaemonBuilt))) {
     console.log("[poe2-copilot] 检测到生产构建产物缺失，正在完整编译工作区...");
     const build = spawnSync(process.execPath, [join(root, "scripts", "build-all.mjs")], {
       cwd: root,
@@ -111,18 +127,30 @@ if (isProd) {
     });
     if (build.status !== 0) process.exit(build.status ?? 1);
   }
-  const daemonArgs = [
-    join(daemonDir, "dist", "index.js"),
-    "--host",
-    isCloud ? "0.0.0.0" : "127.0.0.1",
-    "--port",
-    String(webPort),
-    "--web-dist",
-    join(webDir, "dist"),
-    ...(isCloud ? ["--cloud-web"] : []),
-  ];
+  const daemonCmd = rustDaemonBin ?? process.execPath;
+  const daemonArgs = rustDaemonBin
+    ? [
+        "daemon",
+        "--host",
+        isCloud ? "0.0.0.0" : "127.0.0.1",
+        "--port",
+        String(webPort),
+        "--web-dist",
+        join(webDir, "dist"),
+        ...(isCloud ? ["--cloud-web"] : []),
+      ]
+    : [
+        join(daemonDir, "dist", "index.js"),
+        "--host",
+        isCloud ? "0.0.0.0" : "127.0.0.1",
+        "--port",
+        String(webPort),
+        "--web-dist",
+        join(webDir, "dist"),
+        ...(isCloud ? ["--cloud-web"] : []),
+      ];
   let prodExtraEnv = {};
-  let prodChild = spawnManaged("Daemon", process.execPath, daemonArgs, root, env);
+  let prodChild = spawnManaged("Daemon", daemonCmd, daemonArgs, root, env);
   if (process.platform !== "win32") {
     void ensureCloudEngine(root)
       .then((res) => {
@@ -144,7 +172,7 @@ if (isProd) {
           old.removeAllListeners("exit");
           old.once("exit", () => {
             if (!stopping) {
-              prodChild = spawnManaged("Daemon", process.execPath, daemonArgs, root, {
+              prodChild = spawnManaged("Daemon", daemonCmd, daemonArgs, root, {
                 ...env,
                 ...prodExtraEnv,
               });
@@ -171,7 +199,7 @@ if (isProd) {
   spawnManaged("Vite", process.execPath, viteArgs, webDir);
 
   let tsxCli = null;
-  if (process.env.DISABLE_HMR !== "true") {
+  if (!rustDaemonBin && process.env.DISABLE_HMR !== "true") {
     try {
       tsxCli = resolveBin(daemonDir, "tsx");
     } catch {
@@ -186,7 +214,15 @@ if (isProd) {
     if (stopping) return;
     const baseArgs = ["--port", String(daemonPort), ...(isCloud ? ["--cloud-web"] : [])];
     const mergedEnv = { ...env, ...daemonExtraEnv };
-    if (tsxCli !== null) {
+    if (rustDaemonBin) {
+      daemonChild = spawnManaged(
+        "RustDaemon",
+        rustDaemonBin,
+        ["daemon", ...baseArgs],
+        root,
+        mergedEnv,
+      );
+    } else if (tsxCli !== null) {
       daemonChild = spawnManaged(
         "Daemon",
         process.execPath,
@@ -207,7 +243,7 @@ if (isProd) {
 
   void (async () => {
     try {
-      if (!coreBuilt || !prodDaemonBuilt) {
+      if (!rustDaemonBin && (!coreBuilt || !prodDaemonBuilt)) {
         console.log("[poe2-copilot] 检测到后端构建产物缺失，正在后台编译核心包...");
         await runBackendBuildAsync();
       }

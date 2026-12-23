@@ -87,6 +87,12 @@ function isUiAction(value: unknown): value is UiAction {
           (Array.isArray(value.mods) &&
             value.mods.every((mod: unknown) => typeof mod === "string")))
       );
+    case "preview_plan":
+      return (
+        typeof value.buildId === "string" &&
+        typeof value.planId === "string" &&
+        optionalString("message")
+      );
     case "notify":
       return (
         typeof value.message === "string" &&

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub enum ErrorCode {
     NinjaHarInvalid,
     BuildNotFound,
+    PlanNotFound,
     PobParseFailed,
     ClipboardNotPoe2Item,
     EngineUnavailable,
@@ -19,9 +20,10 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
-    pub const ALL: [ErrorCode; 13] = [
+    pub const ALL: [ErrorCode; 14] = [
         ErrorCode::NinjaHarInvalid,
         ErrorCode::BuildNotFound,
+        ErrorCode::PlanNotFound,
         ErrorCode::PobParseFailed,
         ErrorCode::ClipboardNotPoe2Item,
         ErrorCode::EngineUnavailable,
@@ -39,6 +41,7 @@ impl ErrorCode {
         match self {
             ErrorCode::NinjaHarInvalid => "NINJA_HAR_INVALID",
             ErrorCode::BuildNotFound => "BUILD_NOT_FOUND",
+            ErrorCode::PlanNotFound => "PLAN_NOT_FOUND",
             ErrorCode::PobParseFailed => "POB_PARSE_FAILED",
             ErrorCode::ClipboardNotPoe2Item => "CLIPBOARD_NOT_POE2_ITEM",
             ErrorCode::EngineUnavailable => "ENGINE_UNAVAILABLE",
@@ -57,6 +60,7 @@ impl ErrorCode {
         match code {
             "NINJA_HAR_INVALID" => Some(ErrorCode::NinjaHarInvalid),
             "BUILD_NOT_FOUND" => Some(ErrorCode::BuildNotFound),
+            "PLAN_NOT_FOUND" => Some(ErrorCode::PlanNotFound),
             "POB_PARSE_FAILED" => Some(ErrorCode::PobParseFailed),
             "CLIPBOARD_NOT_POE2_ITEM" => Some(ErrorCode::ClipboardNotPoe2Item),
             "ENGINE_UNAVAILABLE" => Some(ErrorCode::EngineUnavailable),
@@ -97,6 +101,12 @@ pub const fn error_catalog(code: ErrorCode) -> ErrorCodeDefault {
             description: "指定的 buildId 不存在",
             suggested_next_action:
                 "调用 build_list 查看可用 ID，或调用 build_import 重新导入 PoB2 分享码 / XML。",
+        },
+        ErrorCode::PlanNotFound => ErrorCodeDefault {
+            retryable: false,
+            description: "指定的 planId 换装方案不存在",
+            suggested_next_action:
+                "调用 plan_list 查看可用换装方案，或调用 plan_create 创建新换装方案。",
         },
         ErrorCode::PobParseFailed => ErrorCodeDefault {
             retryable: false,

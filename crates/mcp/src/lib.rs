@@ -203,7 +203,7 @@ mod tests {
         assert_eq!(host.list_mcp_clients().len(), 1);
         assert_eq!(host.list_mcp_clients()[0].client_name, "codex-cli");
 
-        // 3. tools/list returns all 26 tools with valid JSON object schemas
+        // 3. tools/list returns all 33 tools with valid JSON object schemas
         let list_resp = session
             .handle_message(json!({
                 "jsonrpc": "2.0",
@@ -216,7 +216,7 @@ mod tests {
             .as_array()
             .expect("tools array")
             .clone();
-        assert_eq!(tools.len(), 26);
+        assert_eq!(tools.len(), 33);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().expect("tool name"))
@@ -226,6 +226,31 @@ mod tests {
             assert_eq!(tool["inputSchema"]["type"], "object");
             assert!(!tool["description"].as_str().unwrap_or("").is_empty());
         }
+
+        // Verify trade_lookup_stats works end-to-end via MCP tools/call
+        let lookup_call = session
+            .handle_message(json!({
+                "jsonrpc": "2.0",
+                "id": 22,
+                "method": "tools/call",
+                "params": {
+                    "name": "trade_lookup_stats",
+                    "arguments": { "query": "冰抗", "limit": 5 }
+                }
+            }))
+            .await
+            .expect("trade_lookup_stats call");
+        let lookup_res = lookup_call.result.expect("lookup res");
+        assert_eq!(lookup_res["isError"], false);
+        let lookup_payload: ToolResult<Value> =
+            serde_json::from_str(lookup_res["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(lookup_payload.ok);
+        assert!(
+            !lookup_payload.data.unwrap()["entries"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
 
         // 4. tools/call on system_status, ui_focus_view, agent_activity_report, and invalid input
         let status_call = session
@@ -462,7 +487,10 @@ mod tests {
         assert_eq!(list_res.status(), StatusCode::OK);
         let list_bytes = to_bytes(list_res.into_body(), 1024 * 1024).await.unwrap();
         let list_json: Value = serde_json::from_slice(&list_bytes).unwrap();
-        assert_eq!(list_json["result"]["tools"].as_array().unwrap().len(), 26);
+        assert_eq!(
+            list_json["result"]["tools"].as_array().unwrap().len(),
+            TOOL_NAMES.len()
+        );
 
         // DELETE terminates session; subsequent requests return 404
         let del_res = hub

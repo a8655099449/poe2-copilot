@@ -252,16 +252,23 @@ pub fn build_weight_filters(
     }
 }
 
-fn slot_to_trade_category(slot: &str) -> Option<&'static str> {
-    match slot {
-        "Helmet" => Some("armour.helmet"),
-        "Body Armour" => Some("armour.chest"),
-        "Gloves" => Some("armour.gloves"),
-        "Boots" => Some("armour.boots"),
-        "Ring 1" | "Ring 2" | "Ring 3" => Some("accessory.ring"),
-        "Amulet" => Some("accessory.amulet"),
-        "Belt" => Some("accessory.belt"),
-        "Weapon 1" | "Weapon 1 Swap" => Some("weapon"),
+pub fn slot_to_trade_category(slot: &str) -> Option<&'static str> {
+    match slot.trim() {
+        "Helmet" | "Helm" | "头盔" => Some("armour.helmet"),
+        "Body Armour" | "BodyArmour" | "胸甲" => Some("armour.chest"),
+        "Gloves" | "手套" => Some("armour.gloves"),
+        "Boots" | "鞋子" => Some("armour.boots"),
+        "Ring" | "Ring 1" | "Ring 2" | "Ring 3" | "戒指" => Some("accessory.ring"),
+        "Amulet" | "项链" => Some("accessory.amulet"),
+        "Belt" | "腰带" => Some("accessory.belt"),
+        "Weapon" | "Weapon 1" | "Weapon 1 Swap" | "主手武器" | "武器" => Some("weapon"),
+        "Shield" | "盾牌" => Some("armour.shield"),
+        "Quiver" | "箭袋" => Some("armour.quiver"),
+        "Focus" | "法器" => Some("armour.focus"),
+        "Flask" | "Flask 1" | "Flask 2" | "药剂" => Some("flask"),
+        s if s == "Jewel" || s.starts_with("Jewel ") || s.starts_with("插槽") || s == "珠宝" => {
+            Some("jewel")
+        }
         _ => None,
     }
 }

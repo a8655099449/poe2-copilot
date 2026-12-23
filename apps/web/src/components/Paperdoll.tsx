@@ -1,9 +1,11 @@
-import type { GearSlot, WeaponSet } from "@poe2-copilot/contracts";
+import type { GearSlot, PlanSlotChange, UpgradePlan, WeaponSet } from "@poe2-copilot/contracts";
 import type { CSSProperties, MouseEvent } from "react";
+import { openExternalUrl } from "../api/openExternal.js";
 import { engineSlot } from "../lib/backpack.js";
 import { buildDoll, type DollCell, type DollItem, getOppositeRing } from "../lib/gear-layout.js";
 import { useLanguage } from "../lib/i18n.js";
 import { lookupItemIcon } from "../lib/poe2-cn-dict.js";
+import { canonicalEquipmentSlot, overlayPlanOnGear } from "../lib/upgrade-plan.js";
 import { GameIcon } from "./GameIcon.js";
 import { ItemPopover, useItemPreview } from "./ItemPopover.js";
 import { ItemTooltip } from "./ItemTooltip.js";
@@ -15,6 +17,9 @@ interface PaperdollProps {
   onWeaponSetChange: (set: WeaponSet) => void;
   onUnequip: (item: GearSlot) => void;
   onSelect: (slot: string) => void;
+  activePlan?: UpgradePlan | null | undefined;
+  onOpenPlanPanel?: (() => void) | undefined;
+  onOpenBargainSearch?: ((slot: string) => void) | undefined;
 }
 
 const RARITY_BORDER: Readonly<Record<string, string>> = {
@@ -89,6 +94,7 @@ function detailKey(entry: DollItem): string {
 function SlotButton({
   entry,
   active,
+  planChange,
   onEnter,
   onLeave,
   onClick,
@@ -96,6 +102,7 @@ function SlotButton({
 }: {
   entry: DollItem;
   active: boolean;
+  planChange: PlanSlotChange | undefined;
   onEnter(event: MouseEvent<HTMLButtonElement>): void;
   onLeave(): void;
   onClick(event: MouseEvent<HTMLButtonElement>): void;
@@ -103,8 +110,9 @@ function SlotButton({
 }) {
   const { t, game } = useLanguage();
   const { item } = entry;
-  const border =
-    item.foil === true
+  const border = planChange
+    ? "border-emerald-400/90 shadow-[0_0_16px_rgba(16,185,129,0.55)] ring-1 ring-emerald-400/50"
+    : item.foil === true
       ? "foil-frame"
       : item.runic === true
         ? "border-gold/70 shadow-[0_0_12px_rgba(200,168,107,0.3)]"
@@ -113,6 +121,11 @@ function SlotButton({
   const beadSize = entry.cell.startsWith("charm") ? 12 : 14;
   const indexedIcon = lookupItemIcon(item.name, item.baseType, item.rarity, item.slot);
   const displayTitle = game.item(item.name, item.rarity);
+  const statusTag = planChange
+    ? planChange.status === "bought"
+      ? t("已购")
+      : "NEW"
+    : null;
   return (
     <button
       type="button"
@@ -120,7 +133,8 @@ function SlotButton({
       onMouseLeave={onLeave}
       onClick={onClick}
       onContextMenu={onContextMenu}
-      aria-label={`${displayTitle} · ${game.slot(item.slot)}`}
+      aria-label={`${displayTitle} · ${game.slot(item.slot)}${statusTag ? ` (${statusTag})` : ""}`}
+      data-plan-slot={planChange ? planChange.status : undefined}
       className={`group relative block h-full w-full overflow-hidden rounded border bg-black/40 hover:brightness-110 ${border} ${
         active ? "ring-2 ring-gold/80" : ""
       }`}
@@ -139,6 +153,17 @@ function SlotButton({
           </span>
         }
       />
+      {statusTag && (
+        <span
+          className={`pointer-events-none absolute top-0.5 right-0.5 rounded px-1 py-px text-[9px] leading-tight font-bold tracking-tight shadow ${
+            planChange?.status === "bought"
+              ? "bg-emerald-500 text-black"
+              : "border border-emerald-300/80 bg-emerald-950/90 text-emerald-200"
+          }`}
+        >
+          {statusTag}
+        </span>
+      )}
       {beads.length > 0 && (
         <span className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5">
           {beads.slice(0, 3).map((rune, index) => (
@@ -176,18 +201,40 @@ export function Paperdoll({
   onWeaponSetChange,
   onUnequip,
   onSelect,
+  activePlan,
+  onOpenPlanPanel,
+  onOpenBargainSearch,
 }: PaperdollProps) {
   const { t, game } = useLanguage();
   const openTradeMenu = useTradeItemMenu();
   const preview = useItemPreview<string>();
-  const doll = buildDoll(gear, weaponSet);
+  const overlaid = overlayPlanOnGear(gear, activePlan ?? null);
+  const doll = buildDoll(overlaid.gear, weaponSet);
   const tooltip = preview.active;
   const tooltipEntry =
     tooltip === null
       ? undefined
       : [...doll.values()].find((entry) => detailKey(entry) === tooltip.item);
 
-  const handlers = (entry: DollItem) => ({
+  const craftSlots: Record<DollCell, string> = {
+    weapon: weaponSet === 1 ? "Weapon 1" : "Weapon 1 Swap",
+    offhand: weaponSet === 1 ? "Weapon 2" : "Weapon 2 Swap",
+    gloves: "Gloves",
+    lifeFlask: "Flask 1",
+    helm: "Helmet",
+    body: "Body Armour",
+    belt: "Belt",
+    charm1: "Charm 1",
+    charm2: "Charm 2",
+    charm3: "Charm 3",
+    amulet: "Amulet",
+    ring1: "Ring 1",
+    ring2: "Ring 2",
+    boots: "Boots",
+    manaFlask: "Flask 2",
+  };
+
+  const handlers = (entry: DollItem, planChange: PlanSlotChange | undefined) => ({
     onEnter: (event: MouseEvent<HTMLButtonElement>) =>
       preview.show(detailKey(entry), event.currentTarget),
     onLeave: preview.hide,
@@ -195,36 +242,30 @@ export function Paperdoll({
       preview.toggle(detailKey(entry), event.currentTarget),
     onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
       preview.dismiss();
-      openTradeMenu(event, entry.item, () => onUnequip(entry.item));
+      openTradeMenu(
+        event,
+        entry.item,
+        planChange ? undefined : () => onUnequip(entry.item),
+        craftSlots[entry.cell],
+      );
     },
   });
 
   const slot = (cell: DollCell, box: Box) => {
     const entry = doll.get(cell);
-    const craftSlots: Record<DollCell, string> = {
-      weapon: weaponSet === 1 ? "Weapon 1" : "Weapon 1 Swap",
-      offhand: weaponSet === 1 ? "Weapon 2" : "Weapon 2 Swap",
-      gloves: "Gloves",
-      lifeFlask: "Flask 1",
-      helm: "Helmet",
-      body: "Body Armour",
-      belt: "Belt",
-      charm1: "Charm 1",
-      charm2: "Charm 2",
-      charm3: "Charm 3",
-      amulet: "Amulet",
-      ring1: "Ring 1",
-      ring2: "Ring 2",
-      boots: "Boots",
-      manaFlask: "Flask 2",
-    };
+    const canonicalCellSlot = craftSlots[cell];
+    const planChange = overlaid.replacedBySlot.get(canonicalCellSlot);
     if (!entry)
       return (
         <div key={cell} className="absolute" style={frameStyle(box)}>
           <button
             type="button"
             className="block h-full w-full rounded border border-dashed border-white/10 bg-black/25 text-xs text-gold-dim hover:border-gold"
-            onClick={() => onSelect(craftSlots[cell])}
+            onClick={() => onSelect(canonicalCellSlot)}
+            onContextMenu={(event) => {
+              preview.dismiss();
+              openTradeMenu(event, null, undefined, canonicalCellSlot);
+            }}
             aria-label={t("从背包装备{0}", t(CELL_LABELS[cell]))}
           >
             +
@@ -236,13 +277,22 @@ export function Paperdoll({
         <SlotButton
           entry={entry}
           active={tooltip?.item === detailKey(entry)}
-          {...handlers(entry)}
+          planChange={planChange}
+          {...handlers(entry, planChange)}
         />
       </div>
     );
   };
 
   const tooltipItem = tooltipEntry?.item ?? null;
+  const tooltipCanonicalSlot = tooltipEntry
+    ? craftSlots[tooltipEntry.cell]
+    : tooltipItem
+      ? canonicalEquipmentSlot(tooltipItem.slot, tooltipItem.slotIndex)
+      : null;
+  const tooltipPlanChange = tooltipCanonicalSlot
+    ? overlaid.replacedBySlot.get(tooltipCanonicalSlot)
+    : undefined;
   const oppositeRing = tooltipEntry === undefined ? null : getOppositeRing(doll, tooltipEntry.cell);
 
   return (
@@ -275,41 +325,114 @@ export function Paperdoll({
           pinned={preview.pinned}
           dismiss={preview.dismiss}
           onContextMenu={(event) =>
-            openTradeMenu(event, tooltipItem, () => {
-              onUnequip(tooltipItem);
-              preview.dismiss();
-            })
+            openTradeMenu(
+              event,
+              tooltipItem,
+              tooltipPlanChange
+                ? undefined
+                : () => {
+                    onUnequip(tooltipItem);
+                    preview.dismiss();
+                  },
+              tooltipCanonicalSlot ?? undefined,
+            )
           }
         >
+          {tooltipPlanChange && (
+            <div className="border-b border-emerald-500/35 bg-emerald-950/35 px-2.5 py-1.5 text-[11px] text-emerald-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  {tooltipPlanChange.status === "bought"
+                    ? t("换装方案 · 已购入")
+                    : t("换装方案 · 绿光预览新装")}
+                </span>
+                {tooltipPlanChange.priceLabel && (
+                  <span className="text-gold tabular-nums">{tooltipPlanChange.priceLabel}</span>
+                )}
+              </div>
+              {tooltipPlanChange.replacedItem && (
+                <p className="mt-0.5 text-[10px] text-slate-300">
+                  {t("替换原装备")}：{tooltipPlanChange.replacedItem.name}
+                </p>
+              )}
+            </div>
+          )}
           <ItemTooltip item={tooltipItem} oppositeRing={oppositeRing} loading={false} />
           {preview.pinned && (
             <div className="sticky bottom-0 flex flex-wrap gap-2 bg-abyss p-2">
-              <button
-                type="button"
-                className="poe-btn"
-                onClick={() => {
-                  onUnequip(tooltipItem);
-                  preview.dismiss();
-                }}
-              >
-                {t("卸下进背包")}
-              </button>
-              <button
-                type="button"
-                className="poe-btn-gold"
-                onClick={() => {
-                  onSelect(engineSlot(tooltipItem));
-                  preview.dismiss();
-                }}
-              >
-                {t("从背包替换")}
-              </button>
+              {tooltipPlanChange ? (
+                <>
+                  {tooltipPlanChange.tradeUrl && (
+                    <a
+                      href={tooltipPlanChange.tradeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="poe-btn-gold no-underline"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        if (tooltipPlanChange.tradeUrl) {
+                          void openExternalUrl(tooltipPlanChange.tradeUrl);
+                        }
+                      }}
+                    >
+                      {t("去市集直达 ↗")}
+                    </a>
+                  )}
+                  {onOpenPlanPanel && (
+                    <button
+                      type="button"
+                      className="poe-btn"
+                      onClick={() => {
+                        preview.dismiss();
+                        onOpenPlanPanel();
+                      }}
+                    >
+                      {t("打开换装清单")}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="poe-btn"
+                    onClick={() => {
+                      onUnequip(tooltipItem);
+                      preview.dismiss();
+                    }}
+                  >
+                    {t("卸下进背包")}
+                  </button>
+                  <button
+                    type="button"
+                    className="poe-btn-gold"
+                    onClick={() => {
+                      onSelect(engineSlot(tooltipItem));
+                      preview.dismiss();
+                    }}
+                  >
+                    {t("从背包替换")}
+                  </button>
+                </>
+              )}
+              {onOpenBargainSearch && tooltipCanonicalSlot && (
+                <button
+                  type="button"
+                  className="poe-btn"
+                  onClick={() => {
+                    preview.dismiss();
+                    onOpenBargainSearch(tooltipCanonicalSlot);
+                  }}
+                >
+                  {t("按缺口淘漏")}
+                </button>
+              )}
             </div>
           )}
         </ItemPopover>
       )}
 
-      {gear.length === 0 && (
+      {overlaid.gear.length === 0 && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-slate-500">
           {t("该构筑未解析到装备。")}
         </div>

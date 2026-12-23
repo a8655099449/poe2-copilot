@@ -6,9 +6,9 @@ use axum::body::{to_bytes, Body};
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::Response;
-use axum::routing::{any, delete, get, post};
+use axum::routing::{any, delete, get, patch, post};
 use axum::Router;
 use poe2_contracts::{
     err_result, ok_result, AgentActivityHttpInput, AgentActivityReceipt, AssetCancelInput,
@@ -27,11 +27,14 @@ use poe2_mcp::validation::{
     parse_build_inspect_input, parse_build_save_input, parse_build_select_input,
     parse_clipboard_parse_text_input, parse_clipboard_read_latest_input,
     parse_clipboard_watch_input, parse_item_share_input, parse_mcp_session_input,
-    parse_ninja_analyze_meta_input, parse_ninja_import_har_input, parse_sim_calc_stats_input,
-    parse_sim_diagnose_defense_input, parse_sim_diff_item_input, parse_sim_diff_tree_input,
-    parse_sim_stat_weights_input, parse_trade_auth_update_input,
+    parse_ninja_analyze_meta_input, parse_ninja_import_har_input, parse_plan_apply_to_build_input,
+    parse_plan_create_input, parse_plan_delete_input, parse_plan_export_html_input,
+    parse_plan_get_input, parse_plan_list_input, parse_plan_update_item_state_input,
+    parse_sim_calc_stats_input, parse_sim_diagnose_defense_input, parse_sim_diff_item_input,
+    parse_sim_diff_tree_input, parse_sim_stat_weights_input, parse_trade_auth_update_input,
     parse_trade_build_weighted_query_input, parse_trade_item_link_input,
-    parse_trade_search_and_rank_input, parse_ui_action,
+    parse_trade_lookup_stats_input, parse_trade_search_and_rank_input,
+    parse_trade_search_items_input, parse_ui_action,
 };
 use poe2_mcp::{DaemonHostBridge, McpHttpHub};
 use serde_json::{json, Value};
@@ -191,10 +194,38 @@ pub fn build_daemon_router(state: Arc<DaemonState>) -> Router {
             post(handle_trade_search_and_rank),
         )
         .route(
+            "/api/v1/trade/lookup-stats",
+            post(handle_trade_lookup_stats),
+        )
+        .route("/api/v1/trade/search", post(handle_trade_search_items))
+        .route(
             "/api/v1/trade/auth",
             get(handle_trade_auth_get)
                 .post(handle_trade_auth_post)
                 .delete(handle_trade_auth_delete),
+        )
+        // 6b. upgrade plans + offline HTML exports
+        .route(
+            "/api/v1/plans",
+            get(handle_plan_list).post(handle_plan_create),
+        )
+        .route("/api/v1/plans/export-html", post(handle_plan_export_html))
+        .route(
+            "/api/v1/plans/exports/{fileName}",
+            get(handle_plan_serve_export),
+        )
+        .route(
+            "/api/v1/plans/{planId}",
+            get(handle_plan_get).delete(handle_plan_delete),
+        )
+        .route(
+            "/api/v1/plans/{planId}/items/{slot}",
+            patch(handle_plan_update_item_state),
+        )
+        .route("/api/v1/plans/{planId}/apply", post(handle_plan_apply))
+        .route(
+            "/api/v1/plans/{planId}/export-html",
+            post(handle_plan_export_html_by_id),
         )
         // 7. assets
         .route("/api/v1/assets/status", get(handle_assets_status))
@@ -1025,6 +1056,358 @@ async fn handle_trade_auth_delete(
     json_response(&res, StatusCode::OK)
 }
 
+async fn handle_trade_lookup_stats(
+    State(state): State<Arc<DaemonState>>,
+    body: Body,
+) -> Response {
+    let val = match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let input = match parse_trade_lookup_stats_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.trade_lookup_stats(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_trade_search_items(
+    State(state): State<Arc<DaemonState>>,
+    body: Body,
+) -> Response {
+    let val = match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let input = match parse_trade_search_items_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.trade_search_items(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+// ---------------------------------------------------------------------------
+// 6b. upgrade plans + offline HTML export routes
+// ---------------------------------------------------------------------------
+
+async fn handle_plan_list(
+    State(state): State<Arc<DaemonState>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut map = serde_json::Map::new();
+    if let Some(bid) = query.get("buildId").filter(|s| !s.trim().is_empty()) {
+        map.insert("buildId".to_owned(), Value::String(bid.clone()));
+    }
+    let input = match parse_plan_list_input(Some(Value::Object(map))) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.plan_list(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_plan_create(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("换装方案写入仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let val = match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let input = match parse_plan_create_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.plan_create(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_plan_get(
+    State(state): State<Arc<DaemonState>>,
+    AxumPath(plan_id): AxumPath<String>,
+) -> Response {
+    let input = match parse_plan_get_input(Some(json!({ "planId": plan_id }))) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.plan_get(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_plan_delete(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    AxumPath(plan_id): AxumPath<String>,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("换装方案删除仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let input = match parse_plan_delete_input(Some(json!({ "planId": plan_id }))) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.plan_delete(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_plan_update_item_state(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    AxumPath((plan_id, slot)): AxumPath<(String, String)>,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("购物状态更新仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let mut val =
+        match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+    let Some(obj) = val.as_object_mut() else {
+        return json_response(
+            &invalid_input_result::<Value>("入参校验失败：(root): Expected object"),
+            StatusCode::BAD_REQUEST,
+        );
+    };
+    obj.insert("planId".to_owned(), Value::String(plan_id));
+    obj.insert("slot".to_owned(), Value::String(slot));
+    let input = match parse_plan_update_item_state_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.plan_update_item_state(&input).await;
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_plan_apply(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    AxumPath(plan_id): AxumPath<String>,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("应用换装方案仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let mut val =
+        match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+    let Some(obj) = val.as_object_mut() else {
+        return json_response(
+            &invalid_input_result::<Value>("入参校验失败：(root): Expected object"),
+            StatusCode::BAD_REQUEST,
+        );
+    };
+    obj.insert("planId".to_owned(), Value::String(plan_id));
+    let input = match parse_plan_apply_to_build_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let res = state.service.plan_apply_to_build(&input).await;
+    if res.ok {
+        if let Some(ref data) = res.data {
+            if let Some(list_data) = state.service.build_list().await.data {
+                if let Some(summary) = list_data
+                    .builds
+                    .into_iter()
+                    .find(|b| b.build_id == data.build_id)
+                {
+                    state.on_build_imported(summary);
+                }
+            }
+        }
+    }
+    json_response(&res, StatusCode::OK)
+}
+
+fn attach_export_preview_url(res: &mut ToolResult<poe2_contracts::PlanExportHtmlOutput>) {
+    if res.ok {
+        if let Some(ref mut data) = res.data {
+            if data.preview_url.is_none() {
+                data.preview_url = Some(format!(
+                    "/api/v1/plans/exports/{}",
+                    urlencoding::encode(&data.file_name)
+                ));
+            }
+        }
+    }
+}
+
+async fn handle_plan_export_html(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("HTML 导出仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let val = match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let input = match parse_plan_export_html_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let mut res = state.service.plan_export_html(&input).await;
+    attach_export_preview_url(&mut res);
+    json_response(&res, StatusCode::OK)
+}
+
+async fn handle_plan_export_html_by_id(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    AxumPath(plan_id): AxumPath<String>,
+    body: Body,
+) -> Response {
+    if !verify_headers_origin(&headers, state.allow_proxied_origin) {
+        return json_response(
+            &invalid_input_result::<Value>("HTML 导出仅接受本机授权来源"),
+            StatusCode::FORBIDDEN,
+        );
+    }
+    let mut val =
+        match read_json_body(body, MAX_DEFAULT_JSON_BODY_BYTES, "请求体超过大小限制").await {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+    let Some(obj) = val.as_object_mut() else {
+        return json_response(
+            &invalid_input_result::<Value>("入参校验失败：(root): Expected object"),
+            StatusCode::BAD_REQUEST,
+        );
+    };
+    obj.insert("planId".to_owned(), Value::String(plan_id));
+    let input = match parse_plan_export_html_input(Some(val)) {
+        Ok(i) => i,
+        Err(msg) => {
+            return json_response(&invalid_input_result::<Value>(msg), StatusCode::BAD_REQUEST)
+        }
+    };
+    let mut res = state.service.plan_export_html(&input).await;
+    attach_export_preview_url(&mut res);
+    json_response(&res, StatusCode::OK)
+}
+
+fn is_safe_export_html_filename(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.len() > 240 || !trimmed.ends_with(".html") {
+        return false;
+    }
+    if trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.chars().any(|c| c.is_control())
+    {
+        return false;
+    }
+    true
+}
+
+async fn handle_plan_serve_export(
+    State(state): State<Arc<DaemonState>>,
+    AxumPath(file_name): AxumPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_safe_export_html_filename(&file_name) {
+        return json_response(
+            &invalid_input_result::<Value>("非法的导出 HTML 文件名"),
+            StatusCode::BAD_REQUEST,
+        );
+    }
+    let mut resolved_file: Option<PathBuf> = None;
+    for allowed_dir in state.service.allowed_export_dirs() {
+        let Ok(canon_dir) = allowed_dir.canonicalize() else {
+            continue;
+        };
+        let candidate = canon_dir.join(&file_name);
+        let Ok(canon_file) = candidate.canonicalize() else {
+            continue;
+        };
+        if canon_file.starts_with(&canon_dir) && canon_file.is_file() {
+            resolved_file = Some(canon_file);
+            break;
+        }
+    }
+    let Some(target) = resolved_file else {
+        return json_response(
+            &invalid_input_result::<Value>("未找到对应的导出 HTML 文件"),
+            StatusCode::NOT_FOUND,
+        );
+    };
+    let Ok(bytes) = tokio::fs::read(&target).await else {
+        return json_response(
+            &invalid_input_result::<Value>("读取导出 HTML 文件失败"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        );
+    };
+
+    let mut resp = Response::new(Body::from(bytes));
+    *resp.status_mut() = StatusCode::OK;
+    resp.headers_mut().insert(
+        "content-type",
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    resp.headers_mut()
+        .insert("cache-control", HeaderValue::from_static("no-store"));
+    resp.headers_mut().insert(
+        "content-security-policy",
+        HeaderValue::from_static(
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:;",
+        ),
+    );
+    if query.get("download").map(String::as_str) == Some("1") {
+        let encoded = urlencoding::encode(&file_name);
+        if let Ok(hv) = HeaderValue::from_str(&format!(
+            "attachment; filename=\"poe2-plan.html\"; filename*=UTF-8''{encoded}"
+        )) {
+            resp.headers_mut().insert("content-disposition", hv);
+        }
+    }
+    resp
+}
+
 // ---------------------------------------------------------------------------
 // 7. assets routes
 // ---------------------------------------------------------------------------
@@ -1297,6 +1680,7 @@ async fn handle_ui_action(State(state): State<Arc<DaemonState>>, body: Body) -> 
         UiAction::FocusView { build_id, .. } => build_id.clone(),
         UiAction::PreviewTree { build_id, .. } => Some(build_id.clone()),
         UiAction::PreviewItem { build_id, .. } => Some(build_id.clone()),
+        UiAction::PreviewPlan { build_id, .. } => Some(build_id.clone()),
         UiAction::Notify { .. } => None,
     };
     if let Some(bid) = build_id_to_check {
@@ -1314,6 +1698,24 @@ async fn handle_ui_action(State(state): State<Arc<DaemonState>>, body: Body) -> 
                 data: None,
                 error: check.error,
                 meta: check.meta,
+                hints: None,
+            };
+            return json_response(&failed, StatusCode::OK);
+        }
+    }
+    if let UiAction::PreviewPlan { plan_id, .. } = &action {
+        let plan_check = state
+            .service
+            .plan_get(&poe2_contracts::PlanGetInput {
+                plan_id: plan_id.clone(),
+            })
+            .await;
+        if !plan_check.ok {
+            let failed: ToolResult<Value> = ToolResult {
+                ok: false,
+                data: None,
+                error: plan_check.error,
+                meta: plan_check.meta,
                 hints: None,
             };
             return json_response(&failed, StatusCode::OK);

@@ -284,10 +284,17 @@ mod tests {
         {
             let recorded = requests.lock().unwrap();
             assert_eq!(recorded[0].method, "POST");
-            assert_eq!(recorded[0].path, "/search/Standard");
+            assert_eq!(recorded[0].path, "/search/poe2/Standard");
             assert_eq!(
                 recorded[0].headers.get("cookie").map(String::as_str),
                 Some("POESESSID=mock-session-token")
+            );
+            assert_eq!(
+                recorded[0]
+                    .headers
+                    .get("x-requested-with")
+                    .map(String::as_str),
+                Some("XMLHttpRequest")
             );
             let body_json: Value = serde_json::from_str(&recorded[0].body).unwrap();
             assert_eq!(body_json["query"]["status"]["option"], "securable");
@@ -391,10 +398,11 @@ mod tests {
         assert_eq!(listings[0].price.as_ref().unwrap().amount, 2.0);
         assert_eq!(listings[0].price.as_ref().unwrap().currency, "divine");
         assert!(listings[0].seller_online);
+        assert_eq!(listings[0].seller_account.as_deref(), Some("seller"));
         {
             let recorded = fetch_reqs.lock().unwrap();
             assert_eq!(recorded.len(), 2);
-            assert!(recorded[0].path.ends_with("?query=q1"));
+            assert!(recorded[0].path.ends_with("?query=q1&realm=poe2"));
         }
     }
 
@@ -445,5 +453,63 @@ mod tests {
             .category
             .option;
         assert_eq!(cat, "armour.helmet");
+    }
+
+    #[test]
+    fn parse_cn_trade_cookie_supports_bare_header_bash_and_cmd_curl_and_redacts_debug() {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use base64::Engine as _;
+        use flate2::read::GzDecoder;
+        use std::io::Read as _;
+
+        // 1. Bash Copy as cURL with tracking cookies
+        let bash_curl = "curl 'https://poe.game.qq.com/api/trade2/search/poe2/%E6%B0%B8%E4%B9%85' \\\n  -H 'accept: application/json' \\\n  -b '_ga=GA1.1.999; POESESSID=sess_secret_123456; pac_uid=0_abc; POETOKEN=eyJhbGciOiJIUzI1NiJ9.payload.sig; t_uid=xyz'";
+        let parsed_bash = parse_cn_trade_cookie(bash_curl).expect("parse bash curl");
+        assert_eq!(parsed_bash.poe_session_id, "sess_secret_123456");
+        assert_eq!(
+            parsed_bash.poe_token.as_deref(),
+            Some("eyJhbGciOiJIUzI1NiJ9.payload.sig")
+        );
+        assert_eq!(
+            parsed_bash.cookie_header_value(),
+            "POESESSID=sess_secret_123456; POETOKEN=eyJhbGciOiJIUzI1NiJ9.payload.sig"
+        );
+        // Redacted Debug never leaks raw POESESSID or POETOKEN
+        let dbg = format!("{parsed_bash:?}");
+        assert!(!dbg.contains("sess_secret_123456"));
+        assert!(!dbg.contains("eyJhbGciOiJIUzI1NiJ9.payload.sig"));
+
+        // 2. Windows cmd Copy as cURL (`^"` escapes)
+        let cmd_curl = "curl ^\"https://poe.game.qq.com/api/trade2/search/poe2^\" -H ^\"cookie: pgv_pvid=111^; POESESSID=win_cmd_sess_998877^; POETOKEN=win_tok_665544^\"";
+        let parsed_cmd = parse_cn_trade_cookie(cmd_curl).expect("parse cmd curl");
+        assert_eq!(parsed_cmd.poe_session_id, "win_cmd_sess_998877");
+        assert_eq!(parsed_cmd.poe_token.as_deref(), Some("win_tok_665544"));
+
+        // 3. Bare POESESSID backward compatibility
+        let bare = parse_cn_trade_cookie("  bare_sess_abcdef  ").expect("parse bare");
+        assert_eq!(bare.poe_session_id, "bare_sess_abcdef");
+        assert_eq!(bare.poe_token, None);
+
+        // 4. Invalid / missing POESESSID rejected
+        assert!(parse_cn_trade_cookie("curl https://example.com -H 'cookie: _ga=123'").is_none());
+
+        // 5. cn_raw_search_url produces valid gzip+base64url H4sI... code forcing securable
+        let raw_url = cn_raw_search_url(
+            "瓦尔克拉斯征服者",
+            &serde_json::json!({
+                "type": "金光戒指",
+                "stats": [{ "type": "and", "filters": [] }]
+            }),
+        )
+        .expect("cn_raw_search_url");
+        let code = raw_url.rsplit('/').next().expect("code segment");
+        assert!(code.starts_with("H4sI"));
+        let compressed = URL_SAFE_NO_PAD.decode(code).expect("decode base64url");
+        let mut decoder = GzDecoder::new(&compressed[..]);
+        let mut json_str = String::new();
+        decoder.read_to_string(&mut json_str).expect("gunzip");
+        let decoded: Value = serde_json::from_str(&json_str).expect("parse json");
+        assert_eq!(decoded["status"]["option"], "securable");
+        assert_eq!(decoded["type"], "金光戒指");
     }
 }

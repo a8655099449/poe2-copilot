@@ -11,7 +11,7 @@ use poe2_daemon::{
     start_daemon, ClipboardWatcher, DaemonHandle, DaemonOptions, DesktopSelfUpdateConfig,
     DesktopUpdateConfig,
 };
-use poe2_mcp::{start_stdio_server, StdioServerOptions};
+use poe2_mcp::{start_stdio_server, StdioServerOptions, TOOL_NAMES};
 use serde_json::{json, Value};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -249,7 +249,7 @@ async fn run_smoke_report(report_path: &str) -> bool {
             .json()
             .await?;
 
-        let ok = web_ok && init_status == 200 && tool_count == 26 && status_res.ok;
+        let ok = web_ok && init_status == 200 && tool_count == TOOL_NAMES.len() && status_res.ok;
         Ok::<Value, reqwest::Error>(json!({
             "ok": ok,
             "version": env!("CARGO_PKG_VERSION"),

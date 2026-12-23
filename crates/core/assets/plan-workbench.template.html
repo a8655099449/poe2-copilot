@@ -1,0 +1,1214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>__POE2_PAGE_TITLE__</title>
+  <style>
+    :root {
+      --bg-canvas: #0b0a08;
+      --bg-surface: #14110d;
+      --bg-elevated: #1c1812;
+      --bg-slot: #100e0b;
+      --gold-bright: #dfc07a;
+      --gold-main: #c59f54;
+      --gold-dim: #6e5529;
+      --border-subtle: #2e261b;
+      --emerald-bright: #34d399;
+      --emerald-glow: rgba(52, 211, 153, 0.24);
+      --emerald-bg: rgba(16, 185, 129, 0.12);
+      --amber-bg: rgba(217, 119, 6, 0.14);
+      --danger: #f87171;
+      --text-primary: #f2eadc;
+      --text-secondary: #b9ad99;
+      --text-muted: #857966;
+      --rarity-normal: #d4d4d4;
+      --rarity-magic: #8888ff;
+      --rarity-rare: #f6e37a;
+      --rarity-unique: #d97a38;
+      --mod-implicit: #93c5fd;
+      --mod-enchant: #fde68a;
+      --mod-rune: #5eead4;
+      --mod-explicit: #a5b4fc;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 50% 0%, #1d170f 0%, var(--bg-canvas) 62%);
+      color: var(--text-primary);
+      font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .app-shell {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 16px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .poe-card {
+      background: linear-gradient(180deg, rgba(29, 24, 18, 0.96) 0%, rgba(18, 15, 11, 0.98) 100%);
+      border: 1px solid var(--gold-dim);
+      box-shadow: inset 0 0 0 1px rgba(223, 192, 122, 0.1), 0 10px 28px rgba(0, 0, 0, 0.48);
+      border-radius: 4px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 18px;
+    }
+    .identity-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .char-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      letter-spacing: 0.02em;
+    }
+    .plan-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--emerald-bright);
+      background: var(--emerald-bg);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 2px;
+    }
+    .budget-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold-bright);
+      background: var(--amber-bg);
+      border: 1px solid var(--gold-dim);
+      border-radius: 2px;
+    }
+    .meta-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      appearance: none;
+      cursor: pointer;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-slot);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+    }
+    .tab-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--gold-dim);
+    }
+    .tab-btn[aria-selected="true"] {
+      color: var(--gold-bright);
+      background: #251e14;
+      border-color: var(--gold-main);
+    }
+    .overview-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1040px) {
+      .overview-grid { grid-template-columns: 1fr; }
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 15px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .section-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      letter-spacing: 0.03em;
+    }
+    .section-body { padding: 14px 15px; }
+    .paperdoll-stage {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .paperdoll-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .slot-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 92px;
+      padding: 10px 11px;
+      background: var(--bg-slot);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text-primary);
+      transition: border-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+    }
+    .slot-card:hover {
+      border-color: var(--gold-main);
+    }
+    .slot-card.is-selected {
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 0 1px var(--gold-bright);
+    }
+    .slot-card.is-upgraded {
+      border-color: var(--emerald-bright);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.13) 0%, rgba(16, 14, 11, 0.96) 100%);
+      box-shadow: 0 0 14px var(--emerald-glow);
+    }
+    .slot-card.is-empty {
+      opacity: 0.58;
+      cursor: default;
+    }
+    .slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .slot-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .status-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 2px;
+      letter-spacing: 0.04em;
+      color: #06281e;
+      background: var(--emerald-bright);
+    }
+    .status-tag.is-bought {
+      color: #1f1605;
+      background: var(--gold-bright);
+    }
+    .item-name {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .item-base {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .rarity-normal { color: var(--rarity-normal); }
+    .rarity-magic { color: var(--rarity-magic); }
+    .rarity-rare { color: var(--rarity-rare); }
+    .rarity-unique { color: var(--rarity-unique); }
+    .slot-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .price-chip {
+      color: var(--gold-bright);
+      font-weight: 600;
+    }
+    .inspector-box {
+      margin-top: 14px;
+      padding: 14px;
+      background: #100d0a;
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+    }
+    .inspector-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .item-panel {
+      padding: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+    }
+    .item-panel.is-new {
+      border-color: rgba(52, 211, 153, 0.55);
+    }
+    .mod-list {
+      list-style: none;
+      padding: 0;
+      margin: 8px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 12.5px;
+    }
+    .mod-implicit { color: var(--mod-implicit); }
+    .mod-enchant { color: var(--mod-enchant); }
+    .mod-rune { color: var(--mod-rune); }
+    .mod-explicit { color: var(--mod-explicit); }
+    .divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 8px 0;
+    }
+    .backpack-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .bp-card {
+      padding: 9px 10px;
+      background: var(--bg-slot);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text-primary);
+    }
+    .bp-card.is-replaced {
+      border-color: var(--gold-dim);
+      background: rgba(197, 159, 84, 0.08);
+    }
+    .bp-card:hover { border-color: var(--gold-main); }
+    .mode-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .mode-btn {
+      appearance: none;
+      border: 0;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-secondary);
+      background: var(--bg-slot);
+    }
+    .mode-btn[aria-pressed="true"] {
+      color: var(--gold-bright);
+      background: #272015;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .kpi-box {
+      padding: 10px 12px;
+      background: var(--bg-slot);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .kpi-value {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 2px;
+    }
+    .delta-pos { color: var(--emerald-bright); font-size: 12px; font-weight: 600; }
+    .delta-neg { color: var(--danger); font-size: 12px; font-weight: 600; }
+    .delta-flat { color: var(--text-muted); font-size: 12px; }
+    .stat-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .stat-table tr + tr { border-top: 1px solid rgba(46, 38, 27, 0.7); }
+    .stat-table td { padding: 6px 4px; }
+    .stat-table td:last-child { text-align: right; }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold-bright);
+      background: #241d13;
+      border: 1px solid var(--gold-dim);
+      border-radius: 3px;
+      text-decoration: none;
+    }
+    .trade-link:hover {
+      border-color: var(--gold-bright);
+      background: #2e2518;
+    }
+    .shopping-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .shop-row {
+      display: grid;
+      grid-template-columns: auto minmax(180px, 1.2fr) minmax(200px, 1.6fr) auto;
+      gap: 14px;
+      align-items: start;
+      padding: 12px 14px;
+      background: var(--bg-slot);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+    }
+    .shop-row.is-checked {
+      border-color: rgba(197, 159, 84, 0.55);
+      background: rgba(197, 159, 84, 0.06);
+    }
+    @media (max-width: 820px) {
+      .shop-row { grid-template-columns: 1fr; }
+    }
+    .note-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--text-secondary);
+    }
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .node-chip {
+      padding: 2px 7px;
+      font-size: 11.5px;
+      border-radius: 2px;
+      background: var(--bg-slot);
+      border: 1px solid var(--border-subtle);
+    }
+    .node-chip.is-added {
+      color: var(--emerald-bright);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+    .node-chip.is-removed {
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+    .skill-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="poe-card topbar">
+      <div class="identity-block">
+        <div class="title-row">
+          <h1 id="char-heading" class="char-title">PoE2 Copilot 离线工作台</h1>
+          <span id="plan-badge" class="plan-badge hidden"></span>
+          <span id="budget-badge" class="budget-badge hidden"></span>
+        </div>
+        <div id="char-subtitle" class="meta-sub"></div>
+      </div>
+      <nav class="nav-tabs" role="tablist" aria-label="工作台视图">
+        <button type="button" class="tab-btn" role="tab" data-tab="overview" aria-selected="true">总览与纸娃娃</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="shopping" aria-selected="false">购物清单</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="tree" aria-selected="false">天赋、技能与说明</button>
+      </nav>
+    </header>
+
+    <main>
+      <section id="tab-overview" class="overview-grid">
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+          <div class="poe-card">
+            <div class="section-header">
+              <h2 class="section-title">角色装备栏（绿光为方案新装，点击任意部位对比词缀）</h2>
+              <span id="upgrade-count-hint" class="meta-sub tabular"></span>
+            </div>
+            <div class="section-body">
+              <div id="paperdoll-grid" class="paperdoll-stage"></div>
+              <div id="item-inspector" class="inspector-box"></div>
+            </div>
+          </div>
+
+          <div class="poe-card">
+            <div class="section-header">
+              <h2 class="section-title">方案退换旧装与背包</h2>
+              <span id="backpack-count-hint" class="meta-sub tabular"></span>
+            </div>
+            <div class="section-body">
+              <div id="backpack-grid" class="backpack-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="poe-card">
+          <div class="section-header">
+            <h2 class="section-title">Headless PoB2 实测面板</h2>
+            <div id="stats-mode-toggle" class="mode-toggle" role="group" aria-label="换装前后切换">
+              <button type="button" class="mode-btn" data-mode="after" aria-pressed="true">换装后</button>
+              <button type="button" class="mode-btn" data-mode="before" aria-pressed="false">换装前</button>
+            </div>
+          </div>
+          <div id="stats-body" class="section-body"></div>
+        </aside>
+      </section>
+
+      <section id="tab-shopping" class="poe-card hidden">
+        <div class="section-header">
+          <h2 class="section-title">国服市集采购清单（勾选状态保存在本地浏览器）</h2>
+          <span id="shopping-progress" class="meta-sub tabular"></span>
+        </div>
+        <div id="shopping-body" class="section-body"></div>
+      </section>
+
+      <section id="tab-tree" class="poe-card hidden">
+        <div class="section-header">
+          <h2 class="section-title">换装说明、涂油建议、天赋改动与技能链接</h2>
+          <span id="exported-at-label" class="meta-sub tabular"></span>
+        </div>
+        <div id="tree-body" class="section-body" style="display: flex; flex-direction: column; gap: 18px;"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const WORKBENCH_DATA = /*__POE2_WORKBENCH_DATA__*/ null;
+
+    (function () {
+      if (!WORKBENCH_DATA) return;
+
+      const PAPERDOLL_SLOTS = [
+        { key: "Weapon 1", label: "主手武器" },
+        { key: "Helmet", label: "头部" },
+        { key: "Weapon 2", label: "副手 / 盾牌" },
+        { key: "Ring 1", label: "左戒指" },
+        { key: "Body Armour", label: "胸甲" },
+        { key: "Amulet", label: "项链" },
+        { key: "Gloves", label: "手套" },
+        { key: "Belt", label: "腰带" },
+        { key: "Ring 2", label: "右戒指" },
+        { key: "Boots", label: "鞋子" },
+        { key: "Flask 1", label: "药剂 / 护符 1" },
+        { key: "Flask 2", label: "药剂 / 护符 2" }
+      ];
+
+      const plan = WORKBENCH_DATA.plan || null;
+      const build = WORKBENCH_DATA.build || {};
+      const storageKey = "poe2_offline_checked_" + (plan ? plan.planId : (build.buildId || "snapshot"));
+
+      function loadCheckedMap() {
+        try {
+          const raw = window.localStorage.getItem(storageKey);
+          return raw ? JSON.parse(raw) : {};
+        } catch (_) {
+          return {};
+        }
+      }
+      function saveCheckedMap(map) {
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(map));
+        } catch (_) {}
+      }
+
+      const checkedMap = loadCheckedMap();
+      if (plan && Array.isArray(plan.slotChanges)) {
+        plan.slotChanges.forEach(function (ch) {
+          if (checkedMap[ch.slot] === undefined && (ch.status === "bought" || ch.status === "pre_bought")) {
+            checkedMap[ch.slot] = true;
+          }
+        });
+      }
+
+      let activeTab = "overview";
+      let statsMode = "after";
+      let selectedInspection = null;
+
+      function el(tag, attrs, children) {
+        const node = document.createElement(tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            const val = attrs[k];
+            if (val === undefined || val === null) return;
+            if (k === "className") node.className = val;
+            else if (k === "text") node.textContent = String(val);
+            else if (k.startsWith("on") && typeof val === "function") {
+              node.addEventListener(k.slice(2).toLowerCase(), val);
+            } else {
+              node.setAttribute(k, String(val));
+            }
+          });
+        }
+        if (Array.isArray(children)) {
+          children.forEach(function (child) {
+            if (child === null || child === undefined) return;
+            if (typeof child === "string") node.appendChild(document.createTextNode(child));
+            else node.appendChild(child);
+          });
+        }
+        return node;
+      }
+
+      function isSafeHttpsUrl(url) {
+        return typeof url === "string" && url.trim().toLowerCase().startsWith("https://");
+      }
+
+      function rarityClass(rarity) {
+        const r = String(rarity || "normal").toLowerCase();
+        if (r === "unique") return "rarity-unique";
+        if (r === "rare") return "rarity-rare";
+        if (r === "magic") return "rarity-magic";
+        return "rarity-normal";
+      }
+
+      function fmtNum(val, digits) {
+        if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+        return val.toLocaleString("zh-CN", {
+          minimumFractionDigits: digits || 0,
+          maximumFractionDigits: digits === undefined ? 0 : digits
+        });
+      }
+
+      function deltaNode(beforeVal, afterVal, suffix, digits) {
+        if (typeof beforeVal !== "number" || typeof afterVal !== "number") return null;
+        const diff = afterVal - beforeVal;
+        if (Math.abs(diff) < 0.05) {
+          return el("span", { className: "delta-flat tabular", text: " (±0" + (suffix || "") + ")" });
+        }
+        const sign = diff > 0 ? "+" : "";
+        const cls = diff > 0 ? "delta-pos tabular" : "delta-neg tabular";
+        return el("span", {
+          className: cls,
+          text: " (" + sign + fmtNum(diff, digits || 0) + (suffix || "") + ")"
+        });
+      }
+
+      const changeBySlot = {};
+      if (plan && Array.isArray(plan.slotChanges)) {
+        plan.slotChanges.forEach(function (c) {
+          changeBySlot[c.slot] = c;
+        });
+      }
+
+      const baseGearBySlot = {};
+      (build.gear || []).forEach(function (g) {
+        baseGearBySlot[g.slot] = g;
+      });
+
+      // Pick initial slot to inspect
+      if (plan && plan.slotChanges && plan.slotChanges.length > 0) {
+        const first = plan.slotChanges[0];
+        selectedInspection = {
+          title: first.slot,
+          newItem: first.newItem,
+          oldItem: first.replacedItem || baseGearBySlot[first.slot] || null,
+          change: first
+        };
+      } else if (build.gear && build.gear.length > 0) {
+        selectedInspection = {
+          title: build.gear[0].slot,
+          newItem: build.gear[0],
+          oldItem: null,
+          change: null
+        };
+      }
+
+      function renderHeader() {
+        const charName = build.characterName || build.alias || "流放者角色";
+        document.getElementById("char-heading").textContent = plan
+          ? charName + " · " + plan.title
+          : charName + " · 角色快照";
+        const parts = [];
+        if (build.level) parts.push("Lv." + build.level);
+        if (build.ascendancy || build.className) parts.push(build.ascendancy || build.className);
+        if (build.mainSkill) parts.push("主技能：" + build.mainSkill);
+        if (plan && plan.summary) parts.push(plan.summary);
+        document.getElementById("char-subtitle").textContent = parts.join(" ｜ ");
+
+        const planBadge = document.getElementById("plan-badge");
+        if (plan && plan.slotChanges && plan.slotChanges.length > 0) {
+          planBadge.textContent = "换装部位 " + plan.slotChanges.length + " 件";
+          planBadge.classList.remove("hidden");
+        }
+        const budgetBadge = document.getElementById("budget-badge");
+        if (plan && plan.budgetLabel) {
+          budgetBadge.textContent = "预算：" + plan.budgetLabel;
+          budgetBadge.classList.remove("hidden");
+        }
+        document.getElementById("exported-at-label").textContent =
+          "导出时间：" + (WORKBENCH_DATA.exportedAt || "");
+      }
+
+      function renderItemCard(heading, item, isNew, changeInfo) {
+        if (!item) return null;
+        const headerChildren = [
+          el("div", { className: "slot-label", text: heading }),
+          el("div", { className: "item-name " + rarityClass(item.rarity), text: item.name || item.baseType || "未知物品" })
+        ];
+        if (item.baseType && item.baseType !== item.name) {
+          headerChildren.push(el("div", { className: "item-base", text: item.baseType }));
+        }
+        const metaBits = [];
+        if (item.itemLevel) metaBits.push("物品等级 " + item.itemLevel);
+        if (item.corrupted) metaBits.push("已腐化");
+        if (metaBits.length > 0) {
+          headerChildren.push(el("div", { className: "meta-sub tabular", text: metaBits.join(" · ") }));
+        }
+
+        const modItems = [];
+        function pushMods(arr, cls, prefix) {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(function (line) {
+            if (line) modItems.push(el("li", { className: cls, text: (prefix || "") + line }));
+          });
+        }
+        const hasStructured =
+          (item.enchantMods && item.enchantMods.length) ||
+          (item.implicitMods && item.implicitMods.length) ||
+          (item.runeMods && item.runeMods.length) ||
+          (item.explicitMods && item.explicitMods.length);
+
+        if (hasStructured) {
+          pushMods(item.enchantMods, "mod-enchant", "[涂油/附魔] ");
+          pushMods(item.implicitMods, "mod-implicit", "[基底] ");
+          pushMods(item.runeMods, "mod-rune", "[符文] ");
+          pushMods(item.explicitMods, "mod-explicit", "");
+        } else {
+          pushMods(item.mods, "mod-explicit", "");
+        }
+
+        const panelChildren = headerChildren.concat([
+          el("div", { className: "divider" }),
+          modItems.length > 0
+            ? el("ul", { className: "mod-list tabular" }, modItems)
+            : el("div", { className: "meta-sub", text: "无词缀明细" })
+        ]);
+
+        if (changeInfo) {
+          const footerBits = [];
+          if (changeInfo.priceLabel) {
+            footerBits.push(el("span", { className: "price-chip tabular", text: "参考价：" + changeInfo.priceLabel }));
+          }
+          if (changeInfo.seller) {
+            footerBits.push(el("span", { className: "meta-sub", text: "卖家：" + changeInfo.seller }));
+          }
+          if (isSafeHttpsUrl(changeInfo.tradeUrl)) {
+            footerBits.push(
+              el("a", {
+                className: "trade-link",
+                href: changeInfo.tradeUrl,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                text: "打开国服市集直达链接 ↗"
+              })
+            );
+          }
+          if (footerBits.length > 0) {
+            panelChildren.push(el("div", { className: "divider" }));
+            panelChildren.push(
+              el("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:10px;" }, footerBits)
+            );
+          }
+        }
+
+        return el("div", { className: "item-panel" + (isNew ? " is-new" : "") }, panelChildren);
+      }
+
+      function renderInspector() {
+        const box = document.getElementById("item-inspector");
+        box.textContent = "";
+        if (!selectedInspection || !selectedInspection.newItem) {
+          box.appendChild(el("div", { className: "meta-sub", text: "点击上方装备部位查看详细词缀对比。" }));
+          return;
+        }
+        const cols = [];
+        const isUpgraded = Boolean(selectedInspection.change);
+        cols.push(
+          renderItemCard(
+            isUpgraded ? selectedInspection.title + " · 方案新装" : selectedInspection.title + " · 当前穿戴",
+            selectedInspection.newItem,
+            isUpgraded,
+            selectedInspection.change
+          )
+        );
+        if (selectedInspection.oldItem) {
+          cols.push(
+            renderItemCard(
+              selectedInspection.title + " · 退换旧装（已移入下方背包）",
+              selectedInspection.oldItem,
+              false,
+              null
+            )
+          );
+        }
+        box.appendChild(el("div", { className: "inspector-columns" }, cols));
+      }
+
+      function renderPaperdoll() {
+        const grid = document.getElementById("paperdoll-grid");
+        grid.textContent = "";
+
+        const knownKeys = {};
+        const slotsToRender = PAPERDOLL_SLOTS.slice();
+        (build.gear || []).forEach(function (g) {
+          knownKeys[g.slot] = true;
+          if (!slotsToRender.some(function (s) { return s.key === g.slot; })) {
+            slotsToRender.push({ key: g.slot, label: g.slot });
+          }
+        });
+        Object.keys(changeBySlot).forEach(function (slotKey) {
+          if (!slotsToRender.some(function (s) { return s.key === slotKey; })) {
+            slotsToRender.push({ key: slotKey, label: slotKey });
+          }
+        });
+
+        let upgradedTotal = 0;
+        slotsToRender.forEach(function (slotDef) {
+          const ch = changeBySlot[slotDef.key] || null;
+          const baseItem = baseGearBySlot[slotDef.key] || null;
+          const displayItem = statsMode === "before" && baseItem ? baseItem : (ch ? ch.newItem : baseItem);
+          const isBought = Boolean(checkedMap[slotDef.key]);
+          if (ch) upgradedTotal += 1;
+
+          if (!displayItem) {
+            grid.appendChild(
+              el("div", { className: "slot-card is-empty" }, [
+                el("div", { className: "slot-top" }, [
+                  el("span", { className: "slot-label", text: slotDef.label })
+                ]),
+                el("div", { className: "meta-sub", text: "空槽位" })
+              ])
+            );
+            return;
+          }
+
+          const isSelected = selectedInspection && selectedInspection.title === slotDef.key;
+          const cls = [
+            "slot-card",
+            ch && statsMode === "after" ? "is-upgraded" : "",
+            isSelected ? "is-selected" : ""
+          ].filter(Boolean).join(" ");
+
+          const badge = ch
+            ? el("span", {
+                className: "status-tag" + (isBought ? " is-bought" : ""),
+                text: isBought ? "已购" : "NEW"
+              })
+            : null;
+
+          const footChildren = [
+            el("span", { text: displayItem.itemLevel ? "iLvl " + displayItem.itemLevel : "" }),
+            ch && ch.priceLabel
+              ? el("span", { className: "price-chip tabular", text: ch.priceLabel })
+              : null
+          ];
+
+          grid.appendChild(
+            el(
+              "button",
+              {
+                type: "button",
+                className: cls,
+                onClick: function () {
+                  selectedInspection = {
+                    title: slotDef.key,
+                    newItem: ch ? ch.newItem : displayItem,
+                    oldItem: ch ? (ch.replacedItem || baseItem) : null,
+                    change: ch
+                  };
+                  renderPaperdoll();
+                  renderInspector();
+                }
+              },
+              [
+                el("div", { className: "slot-top" }, [
+                  el("span", { className: "slot-label", text: slotDef.label }),
+                  badge
+                ]),
+                el("div", {}, [
+                  el("div", {
+                    className: "item-name " + rarityClass(displayItem.rarity),
+                    text: displayItem.name || displayItem.baseType || slotDef.key
+                  }),
+                  displayItem.baseType && displayItem.baseType !== displayItem.name
+                    ? el("div", { className: "item-base", text: displayItem.baseType })
+                    : null
+                ]),
+                el("div", { className: "slot-foot tabular" }, footChildren)
+              ]
+            )
+          );
+        });
+
+        document.getElementById("upgrade-count-hint").textContent = upgradedTotal > 0
+          ? "共替换 " + upgradedTotal + " 个部位"
+          : "当前角色原装快照";
+      }
+
+      function renderBackpack() {
+        const grid = document.getElementById("backpack-grid");
+        grid.textContent = "";
+        const entries = [];
+
+        if (plan && Array.isArray(plan.slotChanges)) {
+          plan.slotChanges.forEach(function (ch) {
+            const oldItem = ch.replacedItem || baseGearBySlot[ch.slot];
+            if (oldItem) {
+              entries.push({ tag: "换下旧装 · " + ch.slot, item: oldItem, isReplaced: true, change: ch });
+            }
+          });
+        }
+        (build.backpack || []).forEach(function (bp) {
+          if (bp && bp.item) {
+            entries.push({ tag: "角色背包", item: bp.item, isReplaced: false, change: null });
+          }
+        });
+
+        document.getElementById("backpack-count-hint").textContent = entries.length + " 件物品";
+        if (entries.length === 0) {
+          grid.appendChild(el("div", { className: "meta-sub", text: "暂无退换旧装或背包物品。" }));
+          return;
+        }
+
+        entries.forEach(function (entry) {
+          grid.appendChild(
+            el(
+              "button",
+              {
+                type: "button",
+                className: "bp-card" + (entry.isReplaced ? " is-replaced" : ""),
+                onClick: function () {
+                  selectedInspection = {
+                    title: entry.tag,
+                    newItem: entry.item,
+                    oldItem: null,
+                    change: null
+                  };
+                  renderInspector();
+                }
+              },
+              [
+                el("div", { className: "slot-label", text: entry.tag }),
+                el("div", {
+                  className: "item-name " + rarityClass(entry.item.rarity),
+                  text: entry.item.name || entry.item.baseType || "物品"
+                }),
+                entry.item.baseType && entry.item.baseType !== entry.item.name
+                  ? el("div", { className: "item-base", text: entry.item.baseType })
+                  : null
+              ]
+            )
+          );
+        });
+      }
+
+      function renderStats() {
+        const container = document.getElementById("stats-body");
+        container.textContent = "";
+
+        const before = (plan && plan.beforeStats) || WORKBENCH_DATA.baselineStats || null;
+        const after = (plan && plan.afterStats) || before;
+        const active = statsMode === "before" ? (before || after) : (after || before);
+
+        if (!active) {
+          container.appendChild(
+            el("div", {
+              className: "meta-sub",
+              text: "导出时本机未挂载 Headless PoB2 模拟快照；在客户端安装模拟引擎后导出即可携带完整前后 DPS / EHP / 抗性对比。"
+            })
+          );
+          return;
+        }
+
+        const cs = active.characterStats || {};
+        const bCs = (before && before.characterStats) || {};
+        const aCs = (after && after.characterStats) || {};
+        const res = active.resists || {};
+        const bRes = (before && before.resists) || {};
+        const aRes = (after && after.resists) || {};
+        const mh = active.maxHit || {};
+
+        const kpis = el("div", { className: "kpi-grid tabular" }, [
+          el("div", { className: "kpi-box" }, [
+            el("div", { className: "kpi-label", text: "综合输出 Full DPS" }),
+            el("div", { className: "kpi-value" }, [
+              fmtNum(active.fullDps, 0),
+              statsMode === "after" && before && after ? deltaNode(before.fullDps, after.fullDps, "", 0) : null
+            ])
+          ]),
+          el("div", { className: "kpi-box" }, [
+            el("div", { className: "kpi-label", text: "综合有效生命池 EHP" }),
+            el("div", { className: "kpi-value" }, [
+              fmtNum(active.ehp, 0),
+              statsMode === "after" && before && after ? deltaNode(before.ehp, after.ehp, "", 0) : null
+            ])
+          ])
+        ]);
+        container.appendChild(kpis);
+
+        const rows = [
+          ["最大生命", cs.life, bCs.life, aCs.life, ""],
+          ["能量护盾", cs.energyShield, bCs.energyShield, aCs.energyShield, ""],
+          ["最大魔力", cs.mana, bCs.mana, aCs.mana, ""],
+          ["可用精魂 / 上限", active.spirit ? active.spirit.max : null, before && before.spirit ? before.spirit.max : null, after && after.spirit ? after.spirit.max : null, ""],
+          ["护甲值", cs.armour, bCs.armour, aCs.armour, ""],
+          ["闪避值", cs.evasionRating, bCs.evasionRating, aCs.evasionRating, ""],
+          ["移动速度加成", cs.movementSpeed, bCs.movementSpeed, aCs.movementSpeed, "%"],
+          ["火焰抗性", res.fire, bRes.fire, aRes.fire, "%"],
+          ["冰霜抗性", res.cold, bRes.cold, aRes.cold, "%"],
+          ["闪电抗性", res.lightning, bRes.lightning, aRes.lightning, "%"],
+          ["混沌抗性", res.chaos, bRes.chaos, aRes.chaos, "%"],
+          ["物理一击上限", mh.phys, before && before.maxHit ? before.maxHit.phys : null, after && after.maxHit ? after.maxHit.phys : null, ""],
+          ["元素最低一击上限", Math.min(mh.fire || Infinity, mh.cold || Infinity, mh.lightning || Infinity), null, null, ""]
+        ];
+
+        const trs = rows.map(function (r) {
+          const val = Number.isFinite(r[1]) ? r[1] : null;
+          return el("tr", {}, [
+            el("td", { className: "meta-sub", text: r[0] }),
+            el("td", { className: "tabular" }, [
+              fmtNum(val, 0) + (val !== null ? r[4] : ""),
+              statsMode === "after" && before && after ? deltaNode(r[2], r[3], r[4], 0) : null
+            ])
+          ]);
+        });
+        container.appendChild(el("table", { className: "stat-table" }, [el("tbody", {}, trs)]));
+      }
+
+      function renderShopping() {
+        const body = document.getElementById("shopping-body");
+        body.textContent = "";
+        if (!plan || !Array.isArray(plan.slotChanges) || plan.slotChanges.length === 0) {
+          document.getElementById("shopping-progress").textContent = "0 / 0 已购";
+          body.appendChild(el("div", { className: "meta-sub", text: "当前为纯角色快照导出，不包含待采购装备清单。" }));
+          return;
+        }
+
+        const total = plan.slotChanges.length;
+        const done = plan.slotChanges.filter(function (c) { return Boolean(checkedMap[c.slot]); }).length;
+        document.getElementById("shopping-progress").textContent = "已购 " + done + " / " + total + " 件";
+
+        const list = el("div", { className: "shopping-list" }, plan.slotChanges.map(function (ch, idx) {
+          const isChecked = Boolean(checkedMap[ch.slot]);
+          const checkboxId = "shop-check-" + idx;
+          const cb = el("input", {
+            type: "checkbox",
+            id: checkboxId,
+            style: "width:17px;height:17px;margin-top:3px;cursor:pointer;"
+          });
+          cb.checked = isChecked;
+          cb.addEventListener("change", function () {
+            checkedMap[ch.slot] = cb.checked;
+            saveCheckedMap(checkedMap);
+            renderShopping();
+            renderPaperdoll();
+          });
+
+          const modsPreview = (ch.newItem.explicitMods || ch.newItem.mods || []).slice(0, 4);
+          const actionNodes = [];
+          if (isSafeHttpsUrl(ch.tradeUrl)) {
+            actionNodes.push(
+              el("a", {
+                className: "trade-link",
+                href: ch.tradeUrl,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                text: "去国服市集 ↗"
+              })
+            );
+          }
+
+          const backupNodes = Array.isArray(ch.backups) && ch.backups.length > 0
+            ? el("div", { style: "margin-top:8px;display:flex;flex-direction:column;gap:4px;" }, ch.backups.map(function (bk) {
+                return el("div", { className: "meta-sub" }, [
+                  "备选：" + bk.title + (bk.priceLabel ? " (" + bk.priceLabel + ")" : "") + " ",
+                  isSafeHttpsUrl(bk.tradeUrl)
+                    ? el("a", {
+                        href: bk.tradeUrl,
+                        target: "_blank",
+                        rel: "noopener noreferrer",
+                        style: "color:var(--gold-bright);",
+                        text: "[直达链接]"
+                      })
+                    : null
+                ]);
+              }))
+            : null;
+
+          return el("div", { className: "shop-row" + (isChecked ? " is-checked" : "") }, [
+            cb,
+            el("label", { for: checkboxId, style: "cursor:pointer;display:flex;flex-direction:column;gap:3px;" }, [
+              el("span", { className: "slot-label", text: ch.slot }),
+              el("span", { className: "item-name " + rarityClass(ch.newItem.rarity), text: ch.newItem.name || ch.newItem.baseType }),
+              ch.priceLabel ? el("span", { className: "price-chip tabular", text: ch.priceLabel }) : null,
+              ch.seller ? el("span", { className: "meta-sub", text: "卖家：" + ch.seller }) : null,
+              ch.tierNote ? el("span", { className: "meta-sub", text: ch.tierNote }) : null
+            ]),
+            el("div", {}, [
+              el("ul", { className: "mod-list tabular", style: "margin-top:0;" }, modsPreview.map(function (m) {
+                return el("li", { className: "mod-explicit", text: m });
+              })),
+              backupNodes
+            ]),
+            el("div", { style: "display:flex;flex-direction:column;gap:6px;align-items:flex-end;" }, actionNodes)
+          ]);
+        }));
+
+        body.appendChild(list);
+      }
+
+      function renderTreeAndNotes() {
+        const body = document.getElementById("tree-body");
+        body.textContent = "";
+
+        if (plan && (plan.anointRecommendation || (plan.notes && plan.notes.length > 0))) {
+          const notesCard = [];
+          if (plan.anointRecommendation) {
+            notesCard.push(
+              el("div", { style: "margin-bottom:8px;color:var(--gold-bright);font-weight:600;" }, [
+                "项链涂油推荐：" + plan.anointRecommendation
+              ])
+            );
+          }
+          if (Array.isArray(plan.notes) && plan.notes.length > 0) {
+            notesCard.push(
+              el("ul", { className: "note-list" }, plan.notes.map(function (n) {
+                return el("li", { text: n });
+              }))
+            );
+          }
+          body.appendChild(el("div", { className: "item-panel" }, notesCard));
+        }
+
+        const baseHashes = (build.tree && Array.isArray(build.tree.hashes)) ? build.tree.hashes : [];
+        const overrideHashes = (plan && Array.isArray(plan.treeNodesOverride)) ? plan.treeNodesOverride : null;
+        const baseSet = {};
+        baseHashes.forEach(function (h) { baseSet[h] = true; });
+        const added = [];
+        const removed = [];
+        if (overrideHashes) {
+          const overSet = {};
+          overrideHashes.forEach(function (h) {
+            overSet[h] = true;
+            if (!baseSet[h]) added.push(h);
+          });
+          baseHashes.forEach(function (h) {
+            if (!overSet[h]) removed.push(h);
+          });
+        }
+
+        const treeChildren = [
+          el("div", { className: "section-title", style: "margin-bottom:6px;", text: "天赋节点概览" }),
+          el("div", { className: "meta-sub tabular" }, [
+            "原天赋点数：" + (baseHashes.length || (build.tree && build.tree.allocatedNodeCount) || 0) +
+            (overrideHashes ? " ｜ 方案目标点数：" + overrideHashes.length + "（新增 " + added.length + " / 撤回 " + removed.length + "）" : "")
+          ])
+        ];
+        if (added.length > 0 || removed.length > 0) {
+          const chips = added.map(function (id) {
+            return el("span", { className: "node-chip is-added tabular", text: "+ 节点 #" + id });
+          }).concat(removed.map(function (id) {
+            return el("span", { className: "node-chip is-removed tabular", text: "- 节点 #" + id });
+          }));
+          treeChildren.push(el("div", { className: "chip-row" }, chips));
+        }
+        body.appendChild(el("div", { className: "item-panel" }, treeChildren));
+
+        const skills = Array.isArray(build.skills) ? build.skills.filter(function (sg) { return sg && sg.gems && sg.gems.length > 0; }) : [];
+        if (skills.length > 0) {
+          body.appendChild(
+            el("div", { className: "item-panel" }, [
+              el("div", { className: "section-title", style: "margin-bottom:10px;", text: "技能与辅助宝石连线" }),
+              el("div", { className: "skill-grid" }, skills.map(function (sg) {
+                return el("div", { className: "bp-card", style: "cursor:default;" }, [
+                  el("div", { className: "item-name rarity-rare", text: sg.mainSkill || sg.label || "技能组" }),
+                  el("ul", { className: "mod-list tabular" }, sg.gems.map(function (gem) {
+                    const lv = gem.level ? " Lv." + gem.level : "";
+                    const q = gem.quality ? " (" + gem.quality + "%)" : "";
+                    return el("li", {
+                      className: gem.support ? "meta-sub" : "mod-rune",
+                      text: (gem.support ? "  └ [辅] " : "★ ") + gem.name + lv + q
+                    });
+                  }))
+                ]);
+              }))
+            ])
+          );
+        }
+      }
+
+      // Wire top tabs
+      document.querySelectorAll(".tab-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          activeTab = btn.getAttribute("data-tab") || "overview";
+          document.querySelectorAll(".tab-btn").forEach(function (b) {
+            b.setAttribute("aria-selected", b === btn ? "true" : "false");
+          });
+          document.getElementById("tab-overview").classList.toggle("hidden", activeTab !== "overview");
+          document.getElementById("tab-shopping").classList.toggle("hidden", activeTab !== "shopping");
+          document.getElementById("tab-tree").classList.toggle("hidden", activeTab !== "tree");
+        });
+      });
+
+      // Wire stats mode toggle
+      document.querySelectorAll(".mode-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          statsMode = btn.getAttribute("data-mode") || "after";
+          document.querySelectorAll(".mode-btn").forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          renderPaperdoll();
+          renderStats();
+        });
+      });
+
+      renderHeader();
+      renderPaperdoll();
+      renderInspector();
+      renderBackpack();
+      renderStats();
+      renderShopping();
+      renderTreeAndNotes();
+    })();
+  </script>
+</body>
+</html>

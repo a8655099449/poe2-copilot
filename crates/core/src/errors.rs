@@ -29,6 +29,10 @@ impl CoreError {
         Self::new(ErrorCode::BuildNotFound, message)
     }
 
+    pub fn plan_not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::PlanNotFound, message)
+    }
+
     pub fn clipboard_parse(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::ClipboardNotPoe2Item, message)
     }

@@ -3,10 +3,12 @@ import type {
   CombatDetails,
   DefensePanel,
   OfficialPanel,
+  SimCalcStatsOutput,
   SpiritSummary,
+  UpgradePlan,
   WeaponSet,
 } from "@poe2-copilot/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { BuildSimulation } from "../api/useBuildSimulation.js";
 import { AILMENT_ROWS, DAMAGE_TYPE_META, RATE_TYPE_LABELS } from "../lib/combat-display.js";
 import { useLanguage } from "../lib/i18n.js";
@@ -26,6 +28,8 @@ interface StatsPanelProps {
   onRefreshSimulation(): void;
   onOpenDamageAnalysis(): void;
   onOpenSurvivalAnalysis(): void;
+  activePlan?: UpgradePlan | null | undefined;
+  onOpenPlanPanel?: (() => void) | undefined;
 }
 
 const RESISTS = [
@@ -250,22 +254,99 @@ export function StatsPanel({
   onRefreshSimulation,
   onOpenDamageAnalysis,
   onOpenSurvivalAnalysis,
+  activePlan,
+  onOpenPlanPanel,
 }: StatsPanelProps) {
   const { t, game } = useLanguage();
-  const panel = characterStats ?? (usingDraft ? null : official);
-  const snapshot = usingDraft ? null : official;
+  const [planSide, setPlanSide] = useState<"after" | "before">("after");
+  const activePlanId = activePlan?.planId ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 切换方案时重置到换装后视图
+  useEffect(() => {
+    setPlanSide("after");
+  }, [activePlanId]);
+
+  const planStatsOverride: SimCalcStatsOutput | null = activePlan
+    ? planSide === "after"
+      ? (activePlan.afterStats ?? null)
+      : (activePlan.beforeStats ?? null)
+    : null;
+
+  const effectiveSimulation: BuildSimulation =
+    planStatsOverride !== null
+      ? {
+          pending: false,
+          stats: planStatsOverride,
+          error: "",
+          warnings: planStatsOverride.engineWarnings ?? [],
+        }
+      : simulation;
+
+  const effectiveUsingDraft =
+    activePlan !== null ? planSide === "after" && planStatsOverride !== null : usingDraft;
+  const effectiveDefense =
+    planStatsOverride ?? effectiveSimulation.stats ?? (effectiveUsingDraft ? null : defense);
+  const effectiveCharStats = planStatsOverride?.characterStats ?? characterStats;
+
+  const panel = effectiveCharStats ?? (effectiveUsingDraft ? null : official);
+  const snapshot = effectiveUsingDraft ? null : official;
   const resistance = (key: (typeof RESISTS)[number][0]): number | null =>
-    defense?.resists[key] ?? snapshot?.[`${key}Resist`] ?? null;
+    effectiveDefense?.resists[key] ?? snapshot?.[`${key}Resist`] ?? null;
   const importSource = t(sourceType.startsWith("wegame_") ? "角色快照" : "导入面板");
 
   return (
     <section className="poe-card-frame flex min-h-0 flex-col" aria-labelledby="stats-heading">
+      {activePlan && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/35 bg-emerald-950/25 px-2.5 py-1.5 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-semibold text-emerald-200">{activePlan.title}</span>
+            {onOpenPlanPanel && (
+              <button
+                type="button"
+                className="poe-btn px-1.5! py-0.5! whitespace-nowrap shrink-0"
+                onClick={onOpenPlanPanel}
+              >
+                {t("购物清单")}
+              </button>
+            )}
+          </div>
+          <div
+            role="group"
+            aria-label={t("换装前后面板切换")}
+            className="inline-flex items-center rounded border border-gold-dim/45 bg-black/55 p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={planSide === "after"}
+              onClick={() => setPlanSide("after")}
+              className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                planSide === "after"
+                  ? "bg-emerald-500/25 text-emerald-200"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {t("换装后")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={planSide === "before"}
+              onClick={() => setPlanSide("before")}
+              className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                planSide === "before"
+                  ? "bg-gold/20 text-gold"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {t("换装前")}
+            </button>
+          </div>
+        </div>
+      )}
       <CombatStats
         weaponSet={weaponSet}
         official={official}
-        pobEngineReady={pobEngineReady}
-        usingDraft={usingDraft}
-        simulation={simulation}
+        pobEngineReady={pobEngineReady || planStatsOverride !== null}
+        usingDraft={effectiveUsingDraft}
+        simulation={effectiveSimulation}
         onRefresh={onRefreshSimulation}
         onOpenDamageAnalysis={onOpenDamageAnalysis}
         onOpenSurvivalAnalysis={onOpenSurvivalAnalysis}
@@ -289,7 +370,7 @@ export function StatsPanel({
                   <span className="inline-flex flex-wrap justify-end gap-x-2 gap-y-0.5">
                     {RESISTS.map(([key, maxKey, label, color]) => {
                       const value = resistance(key);
-                      const cap = defense?.resists[maxKey];
+                      const cap = effectiveDefense?.resists[maxKey];
                       const gap = value === null || cap == null ? 0 : cap - value;
                       return (
                         <span
@@ -324,7 +405,7 @@ export function StatsPanel({
               <Row label={t("能量护盾")} value={panel?.energyShield} />
               <Row
                 label={t("精魂")}
-                value={defense?.spirit.max ?? snapshot?.spirit ?? spirit?.max}
+                value={effectiveDefense?.spirit.max ?? snapshot?.spirit ?? spirit?.max}
               />
               <Row label={t("魔力")} value={panel?.mana} />
             </Group>
@@ -335,22 +416,22 @@ export function StatsPanel({
             </Group>
           </div>
         </div>
-        {defense && (
+        {effectiveDefense && (
           <Group label={t("PoB2 一击线")}>
-            <Row label={t("物理")} value={defense.maxHit.phys} />
-            <Row label={t("火焰")} value={defense.maxHit.fire} />
-            <Row label={t("冰霜")} value={defense.maxHit.cold} />
-            <Row label={t("闪电")} value={defense.maxHit.lightning} />
-            <Row label={t("混沌")} value={defense.maxHit.chaos} />
+            <Row label={t("物理")} value={effectiveDefense.maxHit.phys} />
+            <Row label={t("火焰")} value={effectiveDefense.maxHit.fire} />
+            <Row label={t("冰霜")} value={effectiveDefense.maxHit.cold} />
+            <Row label={t("闪电")} value={effectiveDefense.maxHit.lightning} />
+            <Row label={t("混沌")} value={effectiveDefense.maxHit.chaos} />
           </Group>
         )}
 
-        {defense && (
+        {effectiveDefense && (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-5 gap-y-2.5">
             <Group label={t("抗性（当前 / 上限 / 超上限余量）")}>
               {RESISTS.map(([key, maxKey, label]) => {
-                const overcap = defense.resists.overcap?.[key];
-                const values = [resistance(key), defense.resists[maxKey], overcap];
+                const overcap = effectiveDefense.resists.overcap?.[key];
+                const values = [resistance(key), effectiveDefense.resists[maxKey], overcap];
                 return (
                   <Row
                     key={key}
@@ -369,55 +450,55 @@ export function StatsPanel({
             <Group label={t("生存续航")}>
               <Row
                 label={t("生命再生")}
-                value={defense.recovery.lifePerSecond}
+                value={effectiveDefense.recovery.lifePerSecond}
                 suffix={t(" / 秒")}
               />
               <Row
                 label={t("能量护盾再生")}
-                value={defense.recovery.esPerSecond}
+                value={effectiveDefense.recovery.esPerSecond}
                 suffix={t(" / 秒")}
               />
               <Row
                 label={t("生命偷取")}
-                value={defense.recovery.lifeLeechPerSecond}
+                value={effectiveDefense.recovery.lifeLeechPerSecond}
                 suffix={t(" / 秒")}
               />
               <Row
                 label={t("能量护盾偷取")}
-                value={defense.recovery.esLeechPerSecond}
+                value={effectiveDefense.recovery.esLeechPerSecond}
                 suffix={t(" / 秒")}
               />
               <Row
                 label={t("击中回复生命")}
-                value={defense.recovery.lifeOnHit}
+                value={effectiveDefense.recovery.lifeOnHit}
                 suffix={t(" / 次")}
               />
               <Row
                 label={t("击中回复能量护盾")}
-                value={defense.recovery.esOnHit}
+                value={effectiveDefense.recovery.esOnHit}
                 suffix={t(" / 次")}
               />
               <Row
                 label={t("能量护盾充能")}
-                value={defense.recovery.esRechargePerSecond}
+                value={effectiveDefense.recovery.esRechargePerSecond}
                 suffix={t(" / 秒")}
               />
               <Row
                 label={t("护盾充能延迟")}
-                value={defense.recovery.esRechargeDelay}
+                value={effectiveDefense.recovery.esRechargeDelay}
                 suffix={t(" 秒")}
               />
             </Group>
           </div>
         )}
-        {simulation.stats?.combatDetails && (
-          <DetailedCombatStats details={simulation.stats.combatDetails} />
+        {effectiveSimulation.stats?.combatDetails && (
+          <DetailedCombatStats details={effectiveSimulation.stats.combatDetails} />
         )}
 
-        {(hints.length > 0 || (official !== null && defense !== null)) && (
+        {(hints.length > 0 || (official !== null && effectiveDefense !== null)) && (
           <details className="border-t border-gold-dim/25 pt-1.5 text-[11px] text-[#b9aa8d]">
             <summary className="cursor-pointer text-gold">{t("数据来源与转换提示")}</summary>
-            {official && defense && (
+            {official && effectiveDefense && (
               <p className="mt-1">
                 {importSource}
                 {t("抗性（火 / 冰 / 雷 / 混沌）")}{" "}
@@ -435,7 +516,7 @@ export function StatsPanel({
             </ul>
           </details>
         )}
-        {official === null && defense === null && (
+        {official === null && effectiveDefense === null && (
           <p className="text-[11px] text-[#b9aa8d]">{t("暂无可用的属性数据。")}</p>
         )}
       </div>

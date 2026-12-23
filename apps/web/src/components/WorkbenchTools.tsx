@@ -2,6 +2,7 @@ import {
   type BackpackItem,
   DEFAULT_CN_TRADE_LEAGUE,
   POE2_GAME_VERSION,
+  type UpgradePlan,
 } from "@poe2-copilot/contracts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AssetPacksController } from "../api/useAssetPacks.js";
@@ -53,6 +54,7 @@ interface WorkbenchToolsProps {
   onChange(draft: BuildDraft): void;
   onPack(item: BackpackItem): void;
   onOpenCraft(slot: string): void;
+  activePlan?: UpgradePlan | null | undefined;
 }
 
 function Diagnosis({ defense, officialPanel, vulnerabilities }: BuildViewData) {
@@ -147,6 +149,7 @@ export function WorkbenchTools({
   onChange,
   onPack,
   onOpenCraft,
+  activePlan,
 }: WorkbenchToolsProps) {
   const { t, language, setLanguage } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -421,6 +424,7 @@ export function WorkbenchTools({
                 defaultCategory={backpackCategory}
                 onSelectTarget={onTargetSelected}
                 onOpenCraft={onOpenCraft}
+                activePlan={activePlan}
                 onOpenClipboard={() => {
                   setClipboardFromBackpack(true);
                   onPanelChange("clipboard");

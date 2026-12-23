@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-pub const TOOL_NAMES: [&str; 26] = [
+pub const TOOL_NAMES: [&str; 33] = [
     "system_status",
     "system_doctor",
     "ninja_import_har",
@@ -24,9 +24,16 @@ pub const TOOL_NAMES: [&str; 26] = [
     "trade_item_link",
     "trade_build_weighted_query",
     "trade_search_and_rank",
+    "trade_lookup_stats",
+    "trade_search_items",
+    "plan_create",
+    "plan_list",
+    "plan_get",
+    "plan_export_html",
     "ui_focus_view",
     "ui_preview_tree",
     "ui_preview_item",
+    "ui_preview_plan",
     "agent_activity_report",
 ];
 
@@ -406,6 +413,141 @@ pub fn build_mcp_tool_specs() -> Vec<McpToolSpec> {
             }),
         ),
         spec(
+            "trade_lookup_stats",
+            "查询国服市集词缀 ID",
+            "按中文关键词（如“冰抗”、“精魂”、“移动速度”、“武器元素伤”）毫秒级查询国服 PoE2 官方市集 statId，区分局部/全局词缀并推荐分组类型。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "minLength": 1, "maxLength": 120 },
+                    "group": { "type": "string", "enum": ["explicit", "implicit", "enchant", "rune", "fractured", "desecrated", "pseudo"] },
+                    "slot": { "type": "string", "minLength": 1 },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 15 }
+                },
+                "required": ["query"]
+            }),
+        ),
+        spec(
+            "trade_search_items",
+            "结构化国服市集低价淘漏与模拟",
+            "按槽位/基底/价格上限与多组词缀（支持 statId 或直接传中文 query 自动映射）检索国服市集一口价挂单，默认按价格升序（price_asc）淘漏；可指定 simulateWithBuildId 逐件过 Headless PoB2 试穿对比，并零额外请求生成 H4sI 单品唯一检索直达链接。只读检索，绝不自动交易。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "league": { "type": "string", "default": "瓦尔克拉斯征服者", "minLength": 1, "maxLength": 80 },
+                    "realm": { "type": "string", "enum": ["cn", "intl", "tw"], "default": "cn" },
+                    "slot": { "type": "string", "minLength": 1 },
+                    "category": { "type": "string", "minLength": 1 },
+                    "name": { "type": "string", "maxLength": 160 },
+                    "baseType": { "type": "string", "maxLength": 160 },
+                    "rarity": { "type": "string", "enum": ["normal", "magic", "rare", "unique", "nonunique"] },
+                    "minIlvl": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "maxLevel": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "corrupted": { "type": "boolean" },
+                    "minSockets": { "type": "integer", "minimum": 1, "maximum": 6 },
+                    "maxPrice": { "type": "number", "exclusiveMinimum": 0 },
+                    "priceCurrency": { "type": "string", "enum": ["exalted", "chaos", "divine", "exalted_equivalent"], "default": "exalted" },
+                    "statGroups": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": { "type": "string", "enum": ["and", "count", "weight", "not"], "default": "and" },
+                                "min": { "type": "integer", "minimum": 1 },
+                                "minWeight": { "type": "number" },
+                                "filters": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "statId": { "type": "string" },
+                                            "query": { "type": "string" },
+                                            "group": { "type": "string" },
+                                            "min": { "type": "number" },
+                                            "max": { "type": "number" },
+                                            "weight": { "type": "number" },
+                                            "disabled": { "type": "boolean" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "sort": { "type": "string", "enum": ["price_asc", "price_desc", "weight_desc"], "default": "price_asc" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 10 },
+                    "simulateWithBuildId": { "type": "string", "minLength": 1 },
+                    "simulateSlot": { "type": "string", "minLength": 1 },
+                    "preset": { "type": "string", "enum": ["mapping", "pinnacle_boss"], "default": "mapping" },
+                    "buildDirectLinks": { "type": "boolean", "default": true },
+                    "verifyDirectLinks": { "type": "boolean", "default": false }
+                }
+            }),
+        ),
+        spec(
+            "plan_create",
+            "创建或更新换装方案",
+            "将多槽位候选装备、市集直达链接、备选挂单、涂油与天赋调整保存为持久化换装方案（UpgradePlan），自动记录退换旧装并通过 Headless PoB2 实测换装前后整套面板（beforeStats / afterStats）。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "planId": { "type": "string", "pattern": "^plan_[a-zA-Z0-9_-]{1,64}$" },
+                    "buildId": { "type": "string", "minLength": 1 },
+                    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+                    "summary": { "type": "string", "maxLength": 1000 },
+                    "budgetLabel": { "type": "string", "maxLength": 120 },
+                    "slotChanges": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "items": { "type": "object" }
+                    },
+                    "treeNodesOverride": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+                    "anointRecommendation": { "type": "string", "maxLength": 240 },
+                    "notes": { "type": "array", "maxItems": 30, "items": { "type": "string" } },
+                    "preset": { "type": "string", "enum": ["mapping", "pinnacle_boss"], "default": "mapping" }
+                },
+                "required": ["buildId", "title", "slotChanges"]
+            }),
+        ),
+        spec(
+            "plan_list",
+            "列出换装方案",
+            "列出本地已保存的换装方案摘要（含槽位数、已购进度及换装前后 DPS/EHP），可按 buildId 过滤。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "buildId": { "type": "string", "minLength": 1 }
+                }
+            }),
+        ),
+        spec(
+            "plan_get",
+            "读取换装方案详情",
+            "按 planId 读取完整换装方案（含各槽位新旧装备词缀、市集直达链接、备选列表、购物状态与 PoB2 前后完整面板）。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "planId": { "type": "string", "pattern": "^plan_[a-zA-Z0-9_-]{1,64}$" }
+                },
+                "required": ["planId"]
+            }),
+        ),
+        spec(
+            "plan_export_html",
+            "导出 1:1 离线换装工作台 HTML",
+            "将指定换装方案（传 planId）或角色当前快照（仅传 buildId）渲染为完全独立、零外部依赖的暗金风单文件 .html 工作台（含绿光纸娃娃、新旧装备对照、背包退换旧装、换装后/换装前切换与市集购物清单）。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "planId": { "type": "string", "pattern": "^plan_[a-zA-Z0-9_-]{1,64}$" },
+                    "buildId": { "type": "string", "minLength": 1 },
+                    "outputPath": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "embedTree": { "type": "boolean", "default": true }
+                }
+            }),
+        ),
+        spec(
             "ui_focus_view",
             "切换客户端视图",
             "打开指定构筑的概览或天赋视图，可携带提示消息。",
@@ -449,6 +591,20 @@ pub fn build_mcp_tool_specs() -> Vec<McpToolSpec> {
                     "message": { "type": "string" }
                 },
                 "required": ["buildId", "slot"]
+            }),
+        ),
+        spec(
+            "ui_preview_plan",
+            "在客户端预览换装方案",
+            "通知打开的客户端直接切入指定换装方案的绿光预览工作台（纸娃娃高亮新装、旧装入背包、面板切换换装后/前对比与购物清单），不修改已保存角色存档。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "buildId": { "type": "string", "minLength": 1 },
+                    "planId": { "type": "string", "pattern": "^plan_[a-zA-Z0-9_-]{1,64}$" },
+                    "message": { "type": "string" }
+                },
+                "required": ["buildId", "planId"]
             }),
         ),
         spec(

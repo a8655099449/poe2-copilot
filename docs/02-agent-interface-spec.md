@@ -63,7 +63,9 @@
 | `clipboard_*` | 剪贴板装备/地图解析与历史 | `clipboard_parse_item` | `poe2 clipboard parse --json` | `POST /api/v1/clipboard/parse` |
 | `item_*` | 单件装备或珠宝分享 | `item_share` | `poe2 item share --json` | `POST /api/v1/items/share` |
 | `sim_*` | 精确伤害/防御模拟、权重、换装与点天赋对比 | `sim_diff_item` / `sim_diff_tree` | `poe2 sim diff-item --json` / `poe2 sim diff-tree --json` | `POST /api/v1/sim/diff-item` / `POST /api/v1/sim/diff-tree` |
-| `trade_*` | 权重检索构造、合规限流查询 | `trade_build_weighted_query` / `trade_search_and_rank` | `poe2 trade query --json` / `poe2 trade rank --json` | `POST /api/v1/trade/build-weighted-query` / `POST /api/v1/trade/search-and-rank` |
+| `trade_*` | 词缀查表、结构化低价淘漏、权重检索与合规限流查询 | `trade_lookup_stats` / `trade_search_items` / `trade_build_weighted_query` / `trade_search_and_rank` | `poe2 trade lookup-stats --json` / `poe2 trade search --json` / `poe2 trade query --json` / `poe2 trade rank --json` | `POST /api/v1/trade/lookup-stats` / `POST /api/v1/trade/search` / `POST /api/v1/trade/build-weighted-query` / `POST /api/v1/trade/search-and-rank` |
+| `plan_*` | 多部位换装方案持久化、勾选进度、应用到角色与 1:1 离线单文件 HTML 导出 | `plan_create` / `plan_list` / `plan_get` / `plan_export_html` | `poe2 plan create\|list\|get\|export-html --json` | `GET/POST /api/v1/plans*` / `POST /api/v1/plans/export-html` |
+| `ui_*` | 驱动桌面端工作台切换视图与绿光预览 | `ui_focus_view` / `ui_preview_tree` / `ui_preview_item` / `ui_preview_plan` | — | `POST /api/v1/ui/action`（WS `ui_action`） |
 | `watcher_*` | 后台实时捡漏雷达管理与告警 | `watcher_create` | `poe2 watcher create --json` | `POST /api/v1/watchers` |
 
 ---
@@ -157,9 +159,20 @@
 | :--- | :--- | :--- | :--- |
 | `item_share` | `{ item: { kind, gear: GearSlot } }` 或 `{ code, league?, affixMinPercent? }` | `{ action: "encoded", code }` 或 `{ action: "decoded", item, market? }` | 生成或读取单件装备、珠宝的分享码 |
 | `trade_item_link` | `{ kind?: "equipment" \| "jewel", name?, baseType?, rarity?, league?, affixes?, affixMinPercent? }`，联赛默认「瓦尔克拉斯征服者」 | `realm="cn"`、`league`、`query`、`webUrl`、可选 `listingWebUrl`、`similarWebUrl` 和 `baseWebUrl` | 生成国服装备或珠宝的一口价搜索链接 |
+| `trade_lookup_stats` | `{ query: string, group?: string, slot?: string, limit?: number（默认 15） }` | `entries[]`（`statId`、`group`、`text`、`isLocal`、`recommendedGroupType`）、`totalMatched`、`source` | 毫秒级查询国服市集官方词缀 ID，自动识别武器/防具/盾牌 `(区域)` 与全局词缀 |
+| `trade_search_items` | `{ league?, realm?="cn", slot?, category?, name?, baseType?, rarity?, minIlvl?, maxLevel?, corrupted?, minSockets?, maxPrice?, priceCurrency?="exalted"\|"divine"\|"chaos"\|"exalted_equivalent", statGroups?: Array<{ type: "and"\|"count"\|"weight"\|"not", min?, minWeight?, filters: Array<{ statId?, query?, group?, min?, max?, weight? }> }>, sort?="price_asc"\|"price_desc"\|"weight_desc", limit?=10, simulateWithBuildId?, simulateSlot?, preset?="mapping"\|"pinnacle_boss", buildDirectLinks?=true, verifyDirectLinks?=false }` | `candidates[]`（价格、卖家、完整词缀、零额外请求生成的 `H4sI...` 单品直达链接 `directUrl`、可直接穿戴的 `gearItem`、可选 PoB2 对比 `simDiff`）、`resolvedStats[]`、`webUrl`、`degraded`、`rateLimit` | 结构化低价升序淘漏（一口价 `status.option="securable"`）+ Headless PoB2 批量试穿 + 单品直达码 |
 | `trade_build_weighted_query` | `{ buildId, slot: string, league?: string（默认「瓦尔克拉斯征服者」）, realm?: "cn" \| "intl"（默认 cn）, maxPriceDiv?: number, topN?: number（1~12，默认 6）, statIdOverrides?: Record<string, string> }` | `query`（官方 Weighted Sum Query，强制 `status.option="securable"`）、`weights[]`（已核实的 `statId` 与每单位权重）、`searchId`、`complexity`、`total`、`webUrl`、`degraded` | 把 `sim_stat_weights` 一键换算成官方市集加权检索条件与直达链接 |
 | `trade_search_and_rank` | 同上，另加 `limit?: number`（1~30，默认 10）、`preset?: "mapping" \| "pinnacle_boss"` | `ranked[]`（`id`/`name`/`baseType`/`price`/`sellerOnline`/`dpsDeltaPct`/`ehpDeltaPct`/`spiritDelta`/`resistDeltaFire`/`resistDeltaChaos`/`requirementBroken`/`score`/`engineWarnings`/`webUrl`）、`fetchedCount`、`total`、`rateLimit`、`degraded` | 合规拉取 10~30 件挂单，逐件送入内置 PoB2 做真实换装模拟，输出捡漏排名卡片 |
 | `watcher_*` | — | — | 后台实时雷达属后续里程碑，当前未开放（`UNSUPPORTED_OPERATION`） |
+
+### E. 换装方案工作台与 1:1 离线 HTML 导出（UpgradePlan & HTML Exporter）
+| MCP Tool | 核心入参 | 返回核心字段 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| `plan_create` | `{ planId?, buildId, title, summary?, budgetLabel?, slotChanges: Array<{ slot, newItem, replacedItem?, priceLabel?, seller?, tradeUrl?, tierNote?, status?, backups? }>, treeNodesOverride?, anointRecommendation?, notes?, preset? }` | `{ plan: UpgradePlan }`（含 PoB2 自动计算的 `beforeStats` 与 `afterStats`） | 创建或更新多部位换装方案（落盘 `<dataDir>/plans/<planId>.json`） |
+| `plan_list` | `{ buildId? }` | `{ plans: PlanSummary[] }`（含 `slotCount`、`boughtCount`、`dpsBefore/After`、`ehpBefore/After`） | 列出指定角色或全部角色的换装方案摘要 |
+| `plan_get` | `{ planId }` | `{ plan: UpgradePlan }` | 读取单份换装方案完整内容与购物清单状态 |
+| `plan_export_html` | `{ planId?, buildId?, outputPath?, embedTree?=true }`（`planId` 与 `buildId` 至少传一；仅传 `buildId` 时导出当前角色裸快照工作台） | `{ planId, buildId, title, filePath, fileName, bytes, previewUrl }` | 1 秒导出零外部脚本依赖的 1:1 暗金风单文件 `.html`（严格转义 `</script>` 并校验绝不泄露 `POESESSID`/`POETOKEN`） |
+| `ui_preview_plan` | `{ buildId, planId, message? }` | `{ delivered: true, action }` | 通过 WebSocket `ui_action` 驱动桌面端切换到目标角色并开启绿光换装预览 |
 
 > **M2 实现备注**
 > - `trade_item_link` 优先按暗金名称搜索，其余物品按基底和已知稀有度过滤。珠宝缺少可识别名称和基底时返回珠宝分类筛选，并在 `hints` 提示。查询条件在本机编码到网页链接，浏览器打开后使用用户当前的官方市集会话。CLI 使用 `poe2 trade item-link --base 裂隙戒指 --rarity rare --league 瓦尔克拉斯征服者 --json`。旧配置中的「标准」按「永久」处理。
@@ -179,6 +192,7 @@
 | 错误码 | 含义 | `retryable` | `suggestedNextAction` 示例 |
 | :--- | :--- | :---: | :--- |
 | `BUILD_NOT_FOUND` | 指定的 `buildId` 不存在 | `false` | 调用 `build_list` 查看可用 ID，或调用 `build_import` 重新导入 |
+| `PLAN_NOT_FOUND` | 指定的 `planId` 换装方案不存在 | `false` | 调用 `plan_list` 查看可用方案 ID，或调用 `plan_create` 创建新方案 |
 | `POB_PARSE_FAILED` | PoB2 分享码或 XML 格式异常 | `false` | 请确认是否为 PoE 2 版本 PoB 分享码，而非 PoE 1 |
 | `CLIPBOARD_NOT_POE2_ITEM` | 剪贴板内容不是 PoE 2 物品/地图文本 | `false` | 提示用户在游戏内鼠标悬停装备后按 `Ctrl+C` |
 | `ENGINE_UNAVAILABLE` | Headless PoB2 (LuaJIT) 进程未就绪或引擎输出异常 | `true` | 运行 `poe2 system doctor` 检查 LuaJIT 与 PoB2 数据目录 |
@@ -250,6 +264,17 @@
 | POST | `/api/v1/sim/diff-item` | `SimDiffItemInput` |
 | POST | `/api/v1/agent/activity` | `AgentActivityHttpInputSchema`（见第 8 节） |
 | POST | `/api/v1/trade/item-link` | `TradeItemLinkInput` |
+| GET / POST / DELETE | `/api/v1/trade/auth` | `TradeAuthUpdateInput`（支持 `cookieInput` 粘贴 Chrome `Copy as cURL`、完整 `Cookie` 或 `poeSessionId`；本地白名单仅保存 `POESESSID` + `POETOKEN`，返回 `hasToken` 与脱敏 `maskedHint`） |
+| POST | `/api/v1/trade/lookup-stats` | `TradeLookupStatsInput` |
+| POST | `/api/v1/trade/search` | `TradeSearchItemsInput` |
+| GET | `/api/v1/plans` | query 可选 `buildId` |
+| POST | `/api/v1/plans` | `PlanCreateInput` |
+| GET / DELETE | `/api/v1/plans/:planId` | 路径 `planId` |
+| PATCH | `/api/v1/plans/:planId/items/:slot` | `{ status: "pending" \| "pre_bought" \| "bought" }` |
+| POST | `/api/v1/plans/:planId/apply` | `{ onlyBought?: boolean }`（将方案新装写入角色存档并把退换旧装移入背包） |
+| POST | `/api/v1/plans/export-html` | `PlanExportHtmlInput` |
+| GET | `/api/v1/plans/exports/:fileName` | 仅限默认导出目录内的 `.html` 文件（带严格沙盒 CSP，支持 `?download=1` 附件下载） |
+| POST | `/api/v1/ui/action` | `UiAction`（支持 `focus_view` / `preview_tree` / `preview_item` / `preview_plan` / `notify`） |
 | POST | `/api/v1/items/share` | `ItemShareInput` |
 
 未知 `/api/*` 路由返回 HTTP 404 + `INVALID_INPUT` 信封；请求体非法 JSON 返回 HTTP 400 + `INVALID_INPUT`。

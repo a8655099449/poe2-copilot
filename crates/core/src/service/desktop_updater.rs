@@ -1259,7 +1259,7 @@ impl DesktopUpdateManager {
             .execute_download_and_prepare(task_seq, &cancelled, &available)
             .await;
 
-        let mut emit_next: Option<DesktopInstallerState> = None;
+        let emit_next: DesktopInstallerState;
         {
             let mut inner = self.inner.lock().expect("desktop updater mutex");
             if inner.task_seq != task_seq {
@@ -1274,12 +1274,12 @@ impl DesktopUpdateManager {
                     };
                     inner.prepared_plan = Some(plan);
                     inner.installer = ready.clone();
-                    emit_next = Some(ready);
+                    emit_next = ready;
                 }
                 Err(_) if cancelled.load(Ordering::SeqCst) => {
                     inner.prepared_plan = None;
                     inner.installer = DesktopInstallerState::Idle;
-                    emit_next = Some(DesktopInstallerState::Idle);
+                    emit_next = DesktopInstallerState::Idle;
                 }
                 Err(err) => {
                     let err_state = DesktopInstallerState::Error {
@@ -1287,13 +1287,11 @@ impl DesktopUpdateManager {
                     };
                     inner.prepared_plan = None;
                     inner.installer = err_state.clone();
-                    emit_next = Some(err_state);
+                    emit_next = err_state;
                 }
             }
         }
-        if let Some(next_state) = emit_next {
-            self.emit_state(next_state);
-        }
+        self.emit_state(emit_next);
     }
 
     async fn execute_download_and_prepare(

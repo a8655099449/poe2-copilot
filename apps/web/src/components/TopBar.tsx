@@ -34,6 +34,11 @@ interface TopBarProps {
   simulation: BuildSimulation;
   onOpenDamage(): void;
   onOpenSurvival(): void;
+  planCount?: number | undefined;
+  activePlanProgress?: { bought: number; total: number } | null | undefined;
+  exportingHtml?: boolean | undefined;
+  onOpenPlanPanel?: (() => void) | undefined;
+  onExportHtml?: (() => void) | undefined;
 }
 
 const overlay = (
@@ -104,6 +109,11 @@ export function TopBar({
   simulation,
   onOpenDamage,
   onOpenSurvival,
+  planCount = 0,
+  activePlanProgress = null,
+  exportingHtml = false,
+  onOpenPlanPanel,
+  onExportHtml,
 }: TopBarProps) {
   const { t, game, language } = useLanguage();
   const [treeAssets, setTreeAssets] = useState<TreeAssets | null>(null);
@@ -325,12 +335,43 @@ export function TopBar({
                 type="button"
                 disabled={saving}
                 onClick={onSaveAs}
-                className="inline-flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/5 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors hover:bg-white/5 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <SaveAsIcon className="size-3.5" />
                 <span>{t("另存为新方案")}</span>
               </button>
             </div>
+
+            {onOpenPlanPanel && (
+              <button
+                type="button"
+                onClick={onOpenPlanPanel}
+                className={`inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  activePlanProgress !== null
+                    ? "border-emerald-400/70 bg-emerald-950/60 text-emerald-200 hover:border-emerald-300"
+                    : "border-gold-dim/45 bg-black/55 text-gold hover:border-gold hover:bg-gold/10"
+                }`}
+              >
+                <span>
+                  {activePlanProgress !== null
+                    ? `${t("换装方案")} · ${activePlanProgress.bought}/${activePlanProgress.total}`
+                    : planCount > 0
+                      ? `${t("换装方案")} (${planCount})`
+                      : t("换装方案")}
+                </span>
+              </button>
+            )}
+
+            {onExportHtml && (
+              <button
+                type="button"
+                disabled={exportingHtml}
+                onClick={onExportHtml}
+                className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-md border border-gold-dim/45 bg-black/55 px-2.5 text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors hover:border-gold hover:text-gold disabled:cursor-wait disabled:opacity-50"
+              >
+                <span>{exportingHtml ? t("正在导出…") : t("导出网页")}</span>
+              </button>
+            )}
           </div>
         )}
       </div>

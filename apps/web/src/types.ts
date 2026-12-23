@@ -42,11 +42,13 @@ export type UiAction =
       mods?: string[];
       message?: string;
     }
+  | { type: "preview_plan"; buildId: string; planId: string; message?: string }
   | { type: "notify"; message: string; level?: "info" | "warn" | "success" };
 
 export type SequencedUiAction = UiAction & { seq: number };
 export type TreePreview = Extract<SequencedUiAction, { type: "preview_tree" }>;
 export type ItemPreview = Extract<SequencedUiAction, { type: "preview_item" }>;
+export type PlanPreviewAction = Extract<SequencedUiAction, { type: "preview_plan" }>;
 
 export type OfficialPanel = NonNullable<BuildInspectOutput["officialPanel"]>;
 

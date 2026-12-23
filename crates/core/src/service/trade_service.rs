@@ -6,9 +6,10 @@ use std::sync::{Arc, RwLock};
 
 use poe2_contracts::{
     ok_result, SimMetric, SimPreset, ToolMetaInput, ToolMetaSource, ToolResult,
-    TradeBuildWeightedQueryInput, TradeBuildWeightedQueryOutput, TradeQuery, TradeRankedCandidate,
-    TradeRateLimitState, TradeRealm, TradeSearchAndRankInput, TradeSearchAndRankOutput,
-    TradeWeightFilter, TradeWeightUsed,
+    TradeBuildWeightedQueryInput, TradeBuildWeightedQueryOutput, TradeLookupStatsInput,
+    TradeLookupStatsOutput, TradeQuery, TradeRankedCandidate, TradeRateLimitState, TradeRealm,
+    TradeSearchAndRankInput, TradeSearchAndRankOutput, TradeSearchItemsInput,
+    TradeSearchItemsOutput, TradeWeightFilter, TradeWeightUsed,
 };
 use poe2_pob_bridge::{CalcStatsRequest, DiffItemRequest, StatWeightsRequest};
 use poe2_trade::{
@@ -25,6 +26,7 @@ use super::sim_shared::{
 };
 use super::trade_currency::{currency_rates_from_env, merge_currency_rates, price_in_divines};
 use super::trade_item::trade_listing_to_pob_text_with;
+use super::trade_search::{lookup_trade_stats, search_trade_items, TradeSearchContext};
 
 pub type ResolveTradeClientFuture<'a> =
     Pin<Box<dyn Future<Output = Option<Arc<TradeClient>>> + Send + 'a>>;
@@ -597,6 +599,59 @@ impl TradeService {
             ToolMetaInput::new(ToolMetaSource::TradeApi, self.elapsed(started_at)),
             Some(hints),
         )
+    }
+
+    pub async fn trade_lookup_stats(
+        &self,
+        input: &TradeLookupStatsInput,
+    ) -> ToolResult<TradeLookupStatsOutput> {
+        let started_at = (self.now)();
+        let client = self.resolve_active_client(TradeRealm::Cn).await;
+        match lookup_trade_stats(
+            input,
+            self.assets_dir.as_deref(),
+            Some(self.store.data_dir()),
+            client.as_deref(),
+        )
+        .await
+        {
+            Ok(out) => {
+                let meta_source = if out.source == "remote_api" {
+                    ToolMetaSource::TradeApi
+                } else {
+                    ToolMetaSource::LocalStore
+                };
+                ok_result(
+                    out,
+                    ToolMetaInput::new(meta_source, self.elapsed(started_at)),
+                    None,
+                )
+            }
+            Err(err) => failure_result(err, ToolMetaSource::LocalStore, self.elapsed(started_at)),
+        }
+    }
+
+    pub async fn trade_search_items(
+        &self,
+        input: &TradeSearchItemsInput,
+    ) -> ToolResult<TradeSearchItemsOutput> {
+        let started_at = (self.now)();
+        let client = self.resolve_active_client(input.realm).await;
+        let ctx = TradeSearchContext {
+            store: &self.store,
+            engine: &self.engine,
+            assets_dir: self.assets_dir.as_deref(),
+            data_dir: Some(self.store.data_dir()),
+            client: client.as_deref(),
+        };
+        match search_trade_items(ctx, input).await {
+            Ok((out, hints)) => ok_result(
+                out,
+                ToolMetaInput::new(ToolMetaSource::TradeApi, self.elapsed(started_at)),
+                Some(hints),
+            ),
+            Err(err) => failure_result(err, ToolMetaSource::TradeApi, self.elapsed(started_at)),
+        }
     }
 
     pub fn rate_limit_state(&self) -> Option<TradeRateLimitState> {

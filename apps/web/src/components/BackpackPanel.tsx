@@ -3,6 +3,7 @@ import {
   ITEM_SHARE_MAX_CODE_LENGTH,
   type ItemShareOutput,
   type SimDiffItemOutput,
+  type UpgradePlan,
 } from "@poe2-copilot/contracts";
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api/client.js";
@@ -29,6 +30,7 @@ import { GameIcon } from "./GameIcon.js";
 import { ItemPopover, useItemPreview } from "./ItemPopover.js";
 import { ItemTooltip } from "./ItemTooltip.js";
 import { useTradeItemMenu } from "./TradeItemMenu.js";
+import { equipmentSlotLabel, overlayPlanOnGear } from "../lib/upgrade-plan.js";
 
 const CATEGORIES = [
   ["gear", "装备"],
@@ -50,6 +52,7 @@ interface Props {
   defaultCategory: BackpackItem["kind"];
   onSelectTarget(): void;
   onOpenCraft(slot: string): void;
+  activePlan?: UpgradePlan | null | undefined;
 }
 
 function describeItem(packed: BackpackItem, game: ReturnType<typeof gameText>) {
@@ -77,6 +80,7 @@ export function BackpackPanel({
   defaultCategory,
   onSelectTarget,
   onOpenCraft,
+  activePlan,
 }: Props) {
   const { t, game } = useLanguage();
   const [category, setCategory] = useState<BackpackItem["kind"]>(target?.kind ?? defaultCategory);
@@ -194,6 +198,42 @@ export function BackpackPanel({
           {t("选择物品装入 {0}，不适用的物品已禁用。", targetLabel)}
         </p>
       )}
+      {category === "gear" &&
+        activePlan &&
+        overlayPlanOnGear(draft.gear, activePlan).pinnedOldChanges.length > 0 && (
+          <div className="space-y-1.5 rounded border border-gold-dim/40 bg-black/45 p-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-gold">{t("方案退换旧装（方案预览中）")}</span>
+              <span className="text-[11px] text-slate-400">
+                {t("应用方案后将自动移入下方背包格子")}
+              </span>
+            </div>
+            <ul className="grid gap-1.5 sm:grid-cols-2">
+              {overlayPlanOnGear(draft.gear, activePlan).pinnedOldChanges.map((change) => {
+                const oldItem = change.replacedItem;
+                if (!oldItem) return null;
+                return (
+                  <li
+                    key={change.slot}
+                    className="flex items-center justify-between gap-2 rounded border border-white/10 bg-black/50 px-2 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <span className="mr-1.5 text-[11px] text-slate-400">
+                        [{t(equipmentSlotLabel(change.slot))}]
+                      </span>
+                      <span className="font-medium text-slate-200">
+                        {game.item(oldItem.name, oldItem.rarity)}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-emerald-300 shrink-0">
+                      → {game.item(change.newItem.name, change.newItem.rarity)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       <ul aria-label={t("背包格子")} className="backpack-grid">
         {CELLS.map((index) => {
           const packed = visible[index];

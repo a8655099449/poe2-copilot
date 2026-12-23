@@ -96,6 +96,15 @@ pub struct UiPreviewItemInput {
     pub message: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiPreviewPlanInput {
+    pub build_id: String,
+    pub plan_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UiNotifyLevel {
@@ -137,6 +146,13 @@ pub enum UiAction {
         rarity: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mods: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PreviewPlan {
+        build_id: String,
+        plan_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
     },

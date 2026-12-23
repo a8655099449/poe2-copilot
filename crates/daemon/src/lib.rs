@@ -535,6 +535,130 @@ mod tests {
         assert!(skip_ok.ok);
         assert_eq!(skip_ok.data.unwrap().skipped_versions, vec!["0.1.21"]);
 
+        // 9. cURL trade auth + trade_lookup_stats + UpgradePlan CRUD & confined HTML export serving
+        let curl_auth: ToolResult<TradeAuthStatusOutput> = client
+            .post(format!("{base}/api/v1/trade/auth"))
+            .header("origin", &base)
+            .json(&json!({
+                "cookieInput": "curl 'https://poe.game.qq.com/api/trade2/search/poe2/%E7%93%A6' -H 'Cookie: _ga=1; POESESSID=a1b2c3d4e5f60718293a4b5c6d7e8f90; POETOKEN=tok9876543210abcdef123456'"
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(curl_auth.ok);
+        let curl_auth_data = curl_auth.data.unwrap();
+        assert_eq!(curl_auth_data.has_token, Some(true));
+        let curl_hint = curl_auth_data.masked_hint.unwrap();
+        assert!(!curl_hint.contains("a1b2c3d4e5f60718293a4b5c6d7e8f90"));
+        assert!(!curl_hint.contains("tok9876543210abcdef123456"));
+
+        let lookup_res: ToolResult<Value> = client
+            .post(format!("{base}/api/v1/trade/lookup-stats"))
+            .json(&json!({ "query": "移动速度", "limit": 5 }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(lookup_res.ok);
+        assert!(
+            !lookup_res.data.unwrap()["entries"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+
+        let plan_created: ToolResult<Value> = client
+            .post(format!("{base}/api/v1/plans"))
+            .header("origin", &base)
+            .json(&json!({
+                "buildId": "build_001",
+                "title": "三抗补齐淘漏方案",
+                "budgetLabel": "300 崇高石",
+                "slotChanges": [
+                    {
+                        "slot": "Helmet",
+                        "priceLabel": "80 崇高石",
+                        "tradeUrl": "https://poe.game.qq.com/trade2/search/poe2/%E7%93%A6%E5%B0%94%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85?q=H4sI",
+                        "newItem": {
+                            "slot": "Helmet",
+                            "name": "寒霜冠冕",
+                            "base": "专家级 羽冠",
+                            "rarity": "rare",
+                            "mods": ["+95 最大生命", "+38% 冰霜抗性", "+32% 闪电抗性"]
+                        }
+                    }
+                ]
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(plan_created.ok);
+        let plan_id = plan_created.data.as_ref().unwrap()["plan"]["planId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let patched_plan: ToolResult<Value> = client
+            .patch(format!("{base}/api/v1/plans/{plan_id}/items/Helmet"))
+            .header("origin", &base)
+            .json(&json!({ "status": "bought" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(patched_plan.ok);
+        assert_eq!(
+            patched_plan.data.unwrap()["plan"]["slotChanges"][0]["status"],
+            "bought"
+        );
+
+        let exported_html: ToolResult<Value> = client
+            .post(format!("{base}/api/v1/plans/{plan_id}/export-html"))
+            .header("origin", &base)
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(exported_html.ok);
+        let preview_url = exported_html.data.as_ref().unwrap()["previewUrl"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let served_html = client
+            .get(format!("{base}{preview_url}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(served_html.status(), 200);
+        assert!(served_html
+            .headers()
+            .get("content-security-policy")
+            .is_some());
+        let html_text = served_html.text().await.unwrap();
+        assert!(html_text.contains("三抗补齐淘漏方案"));
+        assert!(!html_text.contains("a1b2c3d4e5f60718293a4b5c6d7e8f90"));
+        assert!(!html_text.contains("tok9876543210abcdef123456"));
+
+        let bad_traversal = client
+            .get(format!("{base}/api/v1/plans/exports/..%2Fsecret.html"))
+            .send()
+            .await
+            .unwrap();
+        assert!(matches!(bad_traversal.status().as_u16(), 400 | 404));
+
         daemon.close().await;
     }
 

@@ -10,18 +10,22 @@ use poe2_contracts::{
     ClipboardParseTextInput, ClipboardParseTextOutput, ClipboardPlatformStatus,
     ClipboardReadLatestInput, ClipboardReadLatestOutput, ErrorCode, ItemShareInput,
     ItemShareOutput, NinjaAnalyzeMetaInput, NinjaAnalyzeMetaOutput, NinjaImportHarInput,
-    NinjaImportHarOutput, Realm, SimCalcStatsInput, SimCalcStatsOutput, SimDiagnoseDefenseInput,
-    SimDiagnoseDefenseOutput, SimDiffItemInput, SimDiffItemOutput, SimDiffTreeInput,
-    SimDiffTreeOutput, SimStatWeightsInput, SimStatWeightsOutput, SystemDoctorOutput,
-    SystemStatusOutput, ToolMetaInput, ToolMetaSource, ToolResult, TradeAuthSource,
-    TradeAuthStatusOutput, TradeAuthUpdateInput, TradeBuildWeightedQueryInput,
-    TradeBuildWeightedQueryOutput, TradeItemLinkInput, TradeItemLinkOutput, TradeRealm,
-    TradeSearchAndRankInput, TradeSearchAndRankOutput, CN_TRADE_LOGIN_URL,
+    NinjaImportHarOutput, PlanApplyToBuildInput, PlanApplyToBuildOutput, PlanCreateInput,
+    PlanCreateOutput, PlanDeleteInput, PlanDeleteOutput, PlanExportHtmlInput, PlanExportHtmlOutput,
+    PlanGetInput, PlanGetOutput, PlanListInput, PlanListOutput, PlanUpdateItemStateInput,
+    PlanUpdateItemStateOutput, Realm, SimCalcStatsInput, SimCalcStatsOutput,
+    SimDiagnoseDefenseInput, SimDiagnoseDefenseOutput, SimDiffItemInput, SimDiffItemOutput,
+    SimDiffTreeInput, SimDiffTreeOutput, SimStatWeightsInput, SimStatWeightsOutput,
+    SystemDoctorOutput, SystemStatusOutput, ToolMetaInput, ToolMetaSource, ToolResult,
+    TradeAuthSource, TradeAuthStatusOutput, TradeAuthUpdateInput, TradeBuildWeightedQueryInput,
+    TradeBuildWeightedQueryOutput, TradeItemLinkInput, TradeItemLinkOutput, TradeLookupStatsInput,
+    TradeLookupStatsOutput, TradeRealm, TradeSearchAndRankInput, TradeSearchAndRankOutput,
+    TradeSearchItemsInput, TradeSearchItemsOutput, CN_TRADE_LOGIN_URL,
 };
 use poe2_pob_bridge::{create_pob_engine_from_runtime, DetectOptions};
 use poe2_trade::{
-    mask_poe_session_id, normalize_poe_session_id, read_trade_session, TradeClient,
-    TradeClientOptions,
+    mask_poe_session_id, parse_cn_trade_cookie, read_trade_cookies, read_trade_session,
+    CnTradeCookies, TradeClient, TradeClientOptions,
 };
 
 use crate::clipboard::{ClipboardProvider, WindowsClipboardProvider};
@@ -32,7 +36,7 @@ use crate::parsers::wegame::{
 };
 use crate::store::{
     default_data_dir, AssetFetcher, AssetManager, AssetManagerOptions, BuildStore,
-    BundledPacksProbe, ImportArchiveOptions, ProgressCallback, TradeAuthStore,
+    BundledPacksProbe, ImportArchiveOptions, PlanStore, ProgressCallback, TradeAuthStore,
 };
 use crate::util::epoch_millis_now;
 
@@ -41,6 +45,7 @@ use super::build_service::{
 };
 use super::clipboard_service::ClipboardService;
 use super::item_share::share_item_with;
+use super::plan_service::PlanService;
 use super::sim_doctor::DetectRuntimeFn;
 use super::sim_service::SimService;
 use super::sim_shared::{PobEngine, SharedPobEngineSlot};
@@ -93,13 +98,14 @@ pub struct Poe2CoreService {
     asset_manager: Arc<AssetManager>,
     ninja_service: NinjaService,
     sim_service: Arc<SimService>,
-    build_service: BuildService,
+    build_service: Arc<BuildService>,
     clipboard_service: ClipboardService,
     trade_auth_store: Arc<TradeAuthStore>,
-    env_cn_session: Option<String>,
+    env_cn_cookies: Option<CnTradeCookies>,
     explicit_trade_client: bool,
     trade_clients: Arc<RwLock<HashMap<TradeRealm, Arc<TradeClient>>>>,
     trade_service: TradeService,
+    plan_service: PlanService,
 }
 
 impl Poe2CoreService {
@@ -202,7 +208,7 @@ impl Poe2CoreService {
             })
         });
 
-        let build_service = BuildService::new(BuildServiceDeps {
+        let build_service = Arc::new(BuildService::new(BuildServiceDeps {
             store: Arc::clone(&store),
             now: Arc::clone(&now),
             has_engine,
@@ -210,16 +216,17 @@ impl Poe2CoreService {
             fetch_share: Some(fetch_share),
             fetch_ninja: Some(fetch_ninja),
             assets_dir: Some(assets_dir.clone()),
-        });
+        }));
 
         let clipboard_service = ClipboardService::new(Arc::clone(&clipboard), Arc::clone(&now));
         let trade_auth_store = Arc::new(TradeAuthStore::new(store.data_dir()));
+        let plan_store = Arc::new(PlanStore::new(store.data_dir()));
 
-        let explicit_session = options
+        let explicit_cookies = options
             .trade_poe_session_id
             .as_deref()
-            .and_then(normalize_poe_session_id);
-        let env_cn_session = explicit_session.or_else(|| read_trade_session(TradeRealm::Cn));
+            .and_then(parse_cn_trade_cookie);
+        let env_cn_cookies = explicit_cookies.or_else(|| read_trade_cookies(TradeRealm::Cn));
         let explicit_trade_client = options.trade_client.is_some();
 
         let mut initial_clients: HashMap<TradeRealm, Arc<TradeClient>> = HashMap::new();
@@ -231,16 +238,14 @@ impl Poe2CoreService {
             }
             Some(None) => {}
             None => {
-                if let Some(ref cn_sid) = env_cn_session {
-                    initial_clients.insert(
-                        TradeRealm::Cn,
-                        Arc::new(TradeClient::new(TradeClientOptions {
-                            realm: TradeRealm::Cn,
-                            poe_session_id: Some(cn_sid.clone()),
-                            base_url: None,
-                            limiter: None,
-                        })),
-                    );
+                if let Some(ref cn_cookies) = env_cn_cookies {
+                    let cn_client = TradeClient::new(TradeClientOptions {
+                        realm: TradeRealm::Cn,
+                        poe_session_id: Some(cn_cookies.cookie_header_value()),
+                        base_url: None,
+                        limiter: None,
+                    });
+                    initial_clients.insert(TradeRealm::Cn, Arc::new(cn_client));
                 }
                 initial_clients.insert(
                     TradeRealm::Intl,
@@ -268,7 +273,7 @@ impl Poe2CoreService {
 
         let clients_for_resolve = Arc::clone(&trade_clients);
         let auth_for_resolve = Arc::clone(&trade_auth_store);
-        let env_cn_for_resolve = env_cn_session.clone();
+        let env_cn_for_resolve = env_cn_cookies.clone();
         let resolve_client: ResolveTradeClientFn = Arc::new(move |realm: TradeRealm| {
             let clients = Arc::clone(&clients_for_resolve);
             let auth = Arc::clone(&auth_for_resolve);
@@ -281,9 +286,9 @@ impl Poe2CoreService {
                         .get(&realm)
                         .cloned();
                 }
-                let saved = auth.read_cn_session().await;
+                let saved = auth.read_cn_cookies().await;
                 let effective = saved.or(env_cn);
-                apply_cn_session_map(&clients, explicit_trade_client, effective.as_deref());
+                apply_cn_cookies_map(&clients, explicit_trade_client, effective.as_ref());
                 clients
                     .read()
                     .expect("trade clients lock poisoned")
@@ -297,6 +302,17 @@ impl Poe2CoreService {
             Arc::clone(&engine),
             Arc::clone(&trade_clients),
             Some(resolve_client),
+            Arc::clone(&now),
+            Some(assets_dir.clone()),
+        );
+
+        let plan_service = PlanService::new(
+            Arc::clone(&store),
+            plan_store,
+            Arc::clone(&sim_service),
+            Arc::clone(&build_service),
+            Arc::clone(&trade_auth_store),
+            env_cn_cookies.clone(),
             Arc::clone(&now),
             Some(assets_dir.clone()),
         );
@@ -317,10 +333,11 @@ impl Poe2CoreService {
             build_service,
             clipboard_service,
             trade_auth_store,
-            env_cn_session,
+            env_cn_cookies,
             explicit_trade_client,
             trade_clients,
             trade_service,
+            plan_service,
         })
     }
 
@@ -360,23 +377,27 @@ impl Poe2CoreService {
 
     fn auth_snapshot(
         &self,
-        saved: Option<String>,
+        saved: Option<CnTradeCookies>,
         started_at: u64,
     ) -> ToolResult<TradeAuthStatusOutput> {
         let (effective, source) = match saved {
             Some(s) => (Some(s), TradeAuthSource::Saved),
-            None => match &self.env_cn_session {
+            None => match &self.env_cn_cookies {
                 Some(e) => (Some(e.clone()), TradeAuthSource::Env),
                 None => (None, TradeAuthSource::None),
             },
         };
-        let masked_hint = effective.as_deref().map(mask_poe_session_id);
+        let masked_hint = effective
+            .as_ref()
+            .map(|c| mask_poe_session_id(&c.poe_session_id));
+        let has_token = effective.as_ref().map(CnTradeCookies::has_token);
         ok_result(
             TradeAuthStatusOutput {
                 realm: TradeRealm::Cn,
                 configured: effective.is_some(),
                 source,
                 masked_hint,
+                has_token,
                 login_url: CN_TRADE_LOGIN_URL.to_owned(),
             },
             ToolMetaInput::new(ToolMetaSource::LocalStore, self.elapsed(started_at)),
@@ -571,9 +592,64 @@ impl Poe2CoreService {
         self.trade_service.trade_search_and_rank(input).await
     }
 
+    pub async fn trade_lookup_stats(
+        &self,
+        input: &TradeLookupStatsInput,
+    ) -> ToolResult<TradeLookupStatsOutput> {
+        self.trade_service.trade_lookup_stats(input).await
+    }
+
+    pub async fn trade_search_items(
+        &self,
+        input: &TradeSearchItemsInput,
+    ) -> ToolResult<TradeSearchItemsOutput> {
+        self.trade_service.trade_search_items(input).await
+    }
+
+    pub async fn plan_create(&self, input: &PlanCreateInput) -> ToolResult<PlanCreateOutput> {
+        self.plan_service.plan_create(input).await
+    }
+
+    pub async fn plan_list(&self, input: &PlanListInput) -> ToolResult<PlanListOutput> {
+        self.plan_service.plan_list(input).await
+    }
+
+    pub async fn plan_get(&self, input: &PlanGetInput) -> ToolResult<PlanGetOutput> {
+        self.plan_service.plan_get(input).await
+    }
+
+    pub async fn plan_update_item_state(
+        &self,
+        input: &PlanUpdateItemStateInput,
+    ) -> ToolResult<PlanUpdateItemStateOutput> {
+        self.plan_service.plan_update_item_state(input).await
+    }
+
+    pub async fn plan_apply_to_build(
+        &self,
+        input: &PlanApplyToBuildInput,
+    ) -> ToolResult<PlanApplyToBuildOutput> {
+        self.plan_service.plan_apply_to_build(input).await
+    }
+
+    pub async fn plan_delete(&self, input: &PlanDeleteInput) -> ToolResult<PlanDeleteOutput> {
+        self.plan_service.plan_delete(input).await
+    }
+
+    pub async fn plan_export_html(
+        &self,
+        input: &PlanExportHtmlInput,
+    ) -> ToolResult<PlanExportHtmlOutput> {
+        self.plan_service.plan_export_html(input).await
+    }
+
+    pub fn allowed_export_dirs(&self) -> Vec<PathBuf> {
+        self.plan_service.allowed_export_dirs()
+    }
+
     pub async fn trade_auth_status(&self) -> ToolResult<TradeAuthStatusOutput> {
         let started_at = (self.now)();
-        let saved = self.trade_auth_store.read_cn_session().await;
+        let saved = self.trade_auth_store.read_cn_cookies().await;
         self.auth_snapshot(saved, started_at)
     }
 
@@ -582,24 +658,33 @@ impl Poe2CoreService {
         input: &TradeAuthUpdateInput,
     ) -> ToolResult<TradeAuthStatusOutput> {
         let started_at = (self.now)();
-        let Some(normalized) = normalize_poe_session_id(&input.poe_session_id) else {
+        let Some(raw) = input.raw_credential() else {
             return err_result(
                 build_tool_error(
                     ErrorCode::InvalidInput,
-                    "Cookie 格式无效，请粘贴有效的 POESESSID 或包含 POESESSID= 的请求 Cookie。",
+                    "Cookie 格式无效，请粘贴有效的 POESESSID、完整请求 Cookie 或 Chrome Copy as cURL。",
                 ),
                 ToolMetaInput::new(ToolMetaSource::LocalStore, self.elapsed(started_at)),
             );
         };
-        if let Err(err) = self.trade_auth_store.write_cn_session(&normalized).await {
-            return failure_result(err, ToolMetaSource::LocalStore, self.elapsed(started_at));
-        }
-        apply_cn_session_map(
+        let saved_cookies = match self.trade_auth_store.write_cn_cookies(raw).await {
+            Ok(c) => c,
+            Err(_) => {
+                return err_result(
+                    build_tool_error(
+                        ErrorCode::InvalidInput,
+                        "Cookie 格式无效，请粘贴有效的 POESESSID、完整请求 Cookie 或 Chrome Copy as cURL。",
+                    ),
+                    ToolMetaInput::new(ToolMetaSource::LocalStore, self.elapsed(started_at)),
+                );
+            }
+        };
+        apply_cn_cookies_map(
             &self.trade_clients,
             self.explicit_trade_client,
-            Some(&normalized),
+            Some(&saved_cookies),
         );
-        self.auth_snapshot(Some(normalized), started_at)
+        self.auth_snapshot(Some(saved_cookies), started_at)
     }
 
     pub async fn trade_auth_clear(&self) -> ToolResult<TradeAuthStatusOutput> {
@@ -607,10 +692,10 @@ impl Poe2CoreService {
         if let Err(err) = self.trade_auth_store.clear_cn_session().await {
             return failure_result(err, ToolMetaSource::LocalStore, self.elapsed(started_at));
         }
-        apply_cn_session_map(
+        apply_cn_cookies_map(
             &self.trade_clients,
             self.explicit_trade_client,
-            self.env_cn_session.as_deref(),
+            self.env_cn_cookies.as_ref(),
         );
         self.auth_snapshot(None, started_at)
     }
@@ -699,28 +784,28 @@ pub fn create_poe2_core_service(options: CoreServiceOptions) -> CoreResult<Poe2C
     Poe2CoreService::new(options)
 }
 
-fn apply_cn_session_map(
+fn apply_cn_cookies_map(
     clients: &RwLock<HashMap<TradeRealm, Arc<TradeClient>>>,
     explicit_trade_client: bool,
-    session_id: Option<&str>,
+    cookies: Option<&CnTradeCookies>,
 ) {
     if explicit_trade_client {
         return;
     }
     let mut guard = clients.write().expect("trade clients lock poisoned");
-    match session_id {
+    match cookies {
         None => {
             guard.remove(&TradeRealm::Cn);
         }
-        Some(sid) => {
+        Some(ck) => {
             if let Some(existing) = guard.get(&TradeRealm::Cn) {
-                existing.set_session_id(Some(sid));
+                existing.set_cookies(Some(ck.clone()));
             } else {
                 guard.insert(
                     TradeRealm::Cn,
                     Arc::new(TradeClient::new(TradeClientOptions {
                         realm: TradeRealm::Cn,
-                        poe_session_id: Some(sid.to_owned()),
+                        poe_session_id: Some(ck.cookie_header_value()),
                         base_url: None,
                         limiter: None,
                     })),

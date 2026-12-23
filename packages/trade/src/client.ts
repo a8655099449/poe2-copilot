@@ -149,7 +149,7 @@ export class TradeClient {
         400,
         `预估查询复杂度 ${cost} 超出 ${budget}，请在官网手动执行加权查询`,
       );
-    const body = await this.request("POST", `/search/${encodeURIComponent(league)}`, {
+    const body = await this.request("POST", `/search/poe2/${encodeURIComponent(league)}`, {
       query: { ...query, status: { option: "securable" } },
       sort: { price: "asc" },
     });
@@ -174,7 +174,7 @@ export class TradeClient {
       if (chunk.length === 0) continue;
       const body = await this.request(
         "GET",
-        `/fetch/${chunk.map((id) => encodeURIComponent(id)).join(",")}?query=${encodeURIComponent(searchId)}`,
+        `/fetch/${chunk.map((id) => encodeURIComponent(id)).join(",")}?query=${encodeURIComponent(searchId)}&realm=poe2`,
       );
       const record = asRecord(body);
       const entries = Array.isArray(record.result) ? record.result : [];

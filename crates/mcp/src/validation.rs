@@ -5,12 +5,14 @@ use poe2_contracts::{
     AssetPackId, BuildDeleteInput, BuildExportInput, BuildImportInput, BuildInspectInput,
     BuildListInput, BuildSaveInput, BuildSelectInput, ClipboardParseTextInput,
     ClipboardReadLatestInput, ClipboardWatchInput, ErrorCode, ItemShareInput, McpSessionInput,
-    NinjaAnalyzeMetaInput, NinjaImportHarInput, SimCalcStatsInput, SimDiagnoseDefenseInput,
-    SimDiffItemInput, SimDiffTreeInput, SimStatWeightsInput, SystemDoctorInput, SystemStatusInput,
-    ToolError, ToolMetaInput, ToolMetaSource, ToolResult, TradeAuthUpdateInput,
-    TradeBuildWeightedQueryInput, TradeItemLinkInput, TradeSearchAndRankInput, UiAction,
-    UiFocusViewInput, UiPreviewItemInput, UiPreviewTreeInput, CLIPBOARD_WATCH_MIN_INTERVAL_MS,
-    ITEM_SHARE_MAX_CODE_LENGTH,
+    NinjaAnalyzeMetaInput, NinjaImportHarInput, PlanApplyToBuildInput, PlanCreateInput,
+    PlanDeleteInput, PlanExportHtmlInput, PlanGetInput, PlanListInput, PlanUpdateItemStateInput,
+    SimCalcStatsInput, SimDiagnoseDefenseInput, SimDiffItemInput, SimDiffTreeInput,
+    SimStatWeightsInput, SystemDoctorInput, SystemStatusInput, ToolError, ToolMetaInput,
+    ToolMetaSource, ToolResult, TradeAuthUpdateInput, TradeBuildWeightedQueryInput,
+    TradeItemLinkInput, TradeLookupStatsInput, TradeSearchAndRankInput, TradeSearchItemsInput,
+    UiAction, UiFocusViewInput, UiPreviewItemInput, UiPreviewPlanInput, UiPreviewTreeInput,
+    CLIPBOARD_WATCH_MIN_INTERVAL_MS, ITEM_SHARE_MAX_CODE_LENGTH,
 };
 use regex::Regex;
 use serde::de::DeserializeOwned;
@@ -69,6 +71,11 @@ fn ninja_search_id_re() -> &'static Regex {
 fn task_id_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{1,64}$").expect("task id regex"))
+}
+
+fn plan_id_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^plan_[a-zA-Z0-9_-]{1,64}$").expect("plan id regex"))
 }
 
 pub fn parse_system_status_input(raw: Option<Value>) -> Result<SystemStatusInput, String> {
@@ -515,11 +522,193 @@ pub fn parse_trade_search_and_rank_input(
 
 pub fn parse_trade_auth_update_input(raw: Option<Value>) -> Result<TradeAuthUpdateInput, String> {
     let mut input: TradeAuthUpdateInput = parse_struct(raw)?;
-    let trimmed = input.poe_session_id.trim().to_owned();
-    if trimmed.is_empty() || trimmed.len() > 4096 {
-        return Err("入参校验失败：poeSessionId: 长度须在 1~4096 之间".to_owned());
+    if let Some(ref sess) = input.poe_session_id {
+        let trimmed = sess.trim().to_owned();
+        input.poe_session_id = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
     }
-    input.poe_session_id = trimmed;
+    if let Some(ref cookie) = input.cookie_input {
+        let trimmed = cookie.trim().to_owned();
+        input.cookie_input = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
+    }
+    let Some(cred) = input.raw_credential() else {
+        return Err(
+            "入参校验失败：请提供非空的 poeSessionId 或 cookieInput（完整 Cookie / Copy as cURL）"
+                .to_owned(),
+        );
+    };
+    if cred.len() > 16_384 {
+        return Err("入参校验失败：市集凭证长度不能超过 16384 字符".to_owned());
+    }
+    Ok(input)
+}
+
+pub fn parse_trade_lookup_stats_input(
+    raw: Option<Value>,
+) -> Result<TradeLookupStatsInput, String> {
+    let mut input: TradeLookupStatsInput = parse_struct(raw)?;
+    let trimmed = input.query.trim().to_owned();
+    if trimmed.is_empty() || trimmed.chars().count() > 120 {
+        return Err("入参校验失败：query: 长度须在 1~120 之间".to_owned());
+    }
+    input.query = trimmed;
+    if !(1..=50).contains(&input.limit) {
+        return Err("入参校验失败：limit: 取值范围须为 1~50".to_owned());
+    }
+    if let Some(ref slot) = input.slot {
+        if slot.trim().is_empty() {
+            return Err("入参校验失败：slot: 不能为空字符串".to_owned());
+        }
+    }
+    Ok(input)
+}
+
+pub fn parse_trade_search_items_input(
+    raw: Option<Value>,
+) -> Result<TradeSearchItemsInput, String> {
+    let mut input: TradeSearchItemsInput = parse_struct(raw)?;
+    input.league = normalize_cn_trade_league(&input.league)
+        .map_err(|e| format!("入参校验失败：league: {e}"))?;
+    if !(1..=20).contains(&input.limit) {
+        return Err("入参校验失败：limit: 取值范围须为 1~20".to_owned());
+    }
+    if input.stat_groups.len() > 8 {
+        return Err("入参校验失败：statGroups: 最多支持 8 组词缀条件".to_owned());
+    }
+    if let Some(price) = input.max_price {
+        if !price.is_finite() || price <= 0.0 {
+            return Err("入参校验失败：maxPrice: 须为正数".to_owned());
+        }
+    }
+    if let Some(ref bid) = input.simulate_with_build_id {
+        if bid.trim().is_empty() {
+            return Err("入参校验失败：simulateWithBuildId: 不能为空字符串".to_owned());
+        }
+    }
+    Ok(input)
+}
+
+pub fn parse_plan_create_input(raw: Option<Value>) -> Result<PlanCreateInput, String> {
+    let mut input: PlanCreateInput = parse_struct(raw)?;
+    if let Some(ref pid) = input.plan_id {
+        if !plan_id_re().is_match(pid.trim()) {
+            return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+        }
+        input.plan_id = Some(pid.trim().to_owned());
+    }
+    if input.build_id.trim().is_empty() {
+        return Err("入参校验失败：buildId: 不能为空".to_owned());
+    }
+    let title = input.title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > 120 {
+        return Err("入参校验失败：title: 标题长度须在 1~120 之间".to_owned());
+    }
+    input.title = title;
+    if input.slot_changes.is_empty() || input.slot_changes.len() > 20 {
+        return Err("入参校验失败：slotChanges: 槽位变更数量须在 1~20 之间".to_owned());
+    }
+    for change in &input.slot_changes {
+        if change.slot.trim().is_empty() {
+            return Err("入参校验失败：slotChanges[].slot: 槽位名不能为空".to_owned());
+        }
+    }
+    Ok(input)
+}
+
+pub fn parse_plan_list_input(raw: Option<Value>) -> Result<PlanListInput, String> {
+    let mut input: PlanListInput = parse_struct(raw)?;
+    if let Some(ref bid) = input.build_id {
+        let trimmed = bid.trim().to_owned();
+        if trimmed.is_empty() {
+            return Err("入参校验失败：buildId: 不能为空字符串".to_owned());
+        }
+        input.build_id = Some(trimmed);
+    }
+    Ok(input)
+}
+
+pub fn parse_plan_get_input(raw: Option<Value>) -> Result<PlanGetInput, String> {
+    let mut input: PlanGetInput = parse_struct(raw)?;
+    let trimmed = input.plan_id.trim().to_owned();
+    if !plan_id_re().is_match(&trimmed) {
+        return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+    }
+    input.plan_id = trimmed;
+    Ok(input)
+}
+
+pub fn parse_plan_update_item_state_input(
+    raw: Option<Value>,
+) -> Result<PlanUpdateItemStateInput, String> {
+    let mut input: PlanUpdateItemStateInput = parse_struct(raw)?;
+    let pid = input.plan_id.trim().to_owned();
+    if !plan_id_re().is_match(&pid) {
+        return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+    }
+    let slot = input.slot.trim().to_owned();
+    if slot.is_empty() {
+        return Err("入参校验失败：slot: 不能为空".to_owned());
+    }
+    input.plan_id = pid;
+    input.slot = slot;
+    Ok(input)
+}
+
+pub fn parse_plan_apply_to_build_input(
+    raw: Option<Value>,
+) -> Result<PlanApplyToBuildInput, String> {
+    let mut input: PlanApplyToBuildInput = parse_struct(raw)?;
+    let pid = input.plan_id.trim().to_owned();
+    if !plan_id_re().is_match(&pid) {
+        return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+    }
+    input.plan_id = pid;
+    Ok(input)
+}
+
+pub fn parse_plan_delete_input(raw: Option<Value>) -> Result<PlanDeleteInput, String> {
+    let mut input: PlanDeleteInput = parse_struct(raw)?;
+    let pid = input.plan_id.trim().to_owned();
+    if !plan_id_re().is_match(&pid) {
+        return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+    }
+    input.plan_id = pid;
+    Ok(input)
+}
+
+pub fn parse_plan_export_html_input(raw: Option<Value>) -> Result<PlanExportHtmlInput, String> {
+    let mut input: PlanExportHtmlInput = parse_struct(raw)?;
+    if let Some(ref pid) = input.plan_id {
+        let trimmed = pid.trim().to_owned();
+        if !plan_id_re().is_match(&trimmed) {
+            return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+        }
+        input.plan_id = Some(trimmed);
+    }
+    if let Some(ref bid) = input.build_id {
+        let trimmed = bid.trim().to_owned();
+        if trimmed.is_empty() {
+            return Err("入参校验失败：buildId: 不能为空字符串".to_owned());
+        }
+        input.build_id = Some(trimmed);
+    }
+    if input.plan_id.is_none() && input.build_id.is_none() {
+        return Err("入参校验失败：请提供 planId 或 buildId 之一".to_owned());
+    }
+    if let Some(ref out) = input.output_path {
+        let trimmed = out.trim().to_owned();
+        if trimmed.is_empty() || trimmed.chars().count() > 4096 {
+            return Err("入参校验失败：outputPath: 路径长度须在 1~4096 之间".to_owned());
+        }
+        input.output_path = Some(trimmed);
+    }
     Ok(input)
 }
 
@@ -554,6 +743,19 @@ pub fn parse_ui_preview_item_input(raw: Option<Value>) -> Result<UiPreviewItemIn
     Ok(input)
 }
 
+pub fn parse_ui_preview_plan_input(raw: Option<Value>) -> Result<UiPreviewPlanInput, String> {
+    let mut input: UiPreviewPlanInput = parse_struct(raw)?;
+    if input.build_id.trim().is_empty() {
+        return Err("入参校验失败：buildId: String must contain at least 1 character(s)".to_owned());
+    }
+    let pid = input.plan_id.trim().to_owned();
+    if !plan_id_re().is_match(&pid) {
+        return Err("入参校验失败：planId: 格式须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$".to_owned());
+    }
+    input.plan_id = pid;
+    Ok(input)
+}
+
 pub fn parse_ui_action(raw: Option<Value>) -> Result<UiAction, String> {
     let action: UiAction = parse_struct(raw)?;
     match &action {
@@ -572,6 +774,16 @@ pub fn parse_ui_action(raw: Option<Value>) -> Result<UiAction, String> {
         UiAction::PreviewItem { build_id, slot, .. } => {
             if build_id.is_empty() || slot.is_empty() {
                 return Err("入参校验失败：buildId 与 slot 不能为空".to_owned());
+            }
+        }
+        UiAction::PreviewPlan {
+            build_id, plan_id, ..
+        } => {
+            if build_id.trim().is_empty() || !plan_id_re().is_match(plan_id.trim()) {
+                return Err(
+                    "入参校验失败：buildId 不能为空且 planId 须匹配 ^plan_[a-zA-Z0-9_-]{1,64}$"
+                        .to_owned(),
+                );
             }
         }
         UiAction::Notify { message, .. } => {

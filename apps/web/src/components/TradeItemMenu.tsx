@@ -24,6 +24,7 @@ type TradeItem = GearSlot & { kind?: ItemShareSnapshot["kind"] };
 
 interface MenuLocation {
   item: ItemShareSnapshot | null;
+  slotHint?: string | undefined;
   onUnequip?: (() => void) | undefined;
   anchor: HTMLElement;
   restoreFocus: HTMLElement | null;
@@ -32,7 +33,12 @@ interface MenuLocation {
 }
 
 const TradeMenuContext = createContext<
-  (event: MouseEvent<HTMLElement>, item: TradeItem | null, onUnequip?: () => void) => void
+  (
+    event: MouseEvent<HTMLElement>,
+    item: TradeItem | null,
+    onUnequip?: () => void,
+    slotHint?: string,
+  ) => void
 >(() => {});
 
 export function useTradeItemMenu() {
@@ -156,16 +162,21 @@ function TradeContextMenu({
   location,
   league,
   affixMinPercent,
+  onOpenBargainSearch,
   onClose,
 }: {
   location: MenuLocation;
   league: string;
   affixMinPercent: number;
+  onOpenBargainSearch?: ((slot: string) => void) | undefined;
   onClose(): void;
 }) {
   const { t } = useLanguage();
   const menu = useRef<HTMLDivElement>(null);
   const dialog = location.anchor.closest("dialog[open]");
+  const bargainSlot =
+    location.slotHint ??
+    (location.item && location.item.kind === "equipment" ? location.item.gear.slot : undefined);
 
   useLayoutEffect(() => {
     const element = menu.current;
@@ -229,8 +240,21 @@ function TradeContextMenu({
       aria-label={t("物品操作")}
       data-item-menu
       tabIndex={-1}
-      className="poe-card-frame poe-card-frame-compact fixed z-[180] w-52 max-w-[calc(100vw-2rem)] p-0.5 shadow-xl outline-none"
+      className="poe-card-frame poe-card-frame-compact fixed z-[180] w-56 max-w-[calc(100vw-2rem)] p-0.5 shadow-xl outline-none"
     >
+      {onOpenBargainSearch && bargainSlot && !bargainSlot.startsWith("插槽") && (
+        <button
+          type="button"
+          role="menuitem"
+          className="block w-full rounded px-2.5 py-1.5 text-left text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 focus-visible:bg-emerald-500/15"
+          onClick={() => {
+            onClose();
+            onOpenBargainSearch(bargainSlot);
+          }}
+        >
+          {t("按当前缺口淘漏（低价升序）")}
+        </button>
+      )}
       {location.item && (
         <TradeMenuActions
           item={location.item}
@@ -260,22 +284,25 @@ function TradeContextMenu({
 export function TradeItemMenuProvider({
   league,
   affixMinPercent,
+  onOpenBargainSearch,
   children,
 }: {
   league: string;
   affixMinPercent: number;
+  onOpenBargainSearch?: (slot: string) => void;
   children: ReactNode;
 }) {
   const [location, setLocation] = useState<MenuLocation | null>(null);
   return (
     <TradeMenuContext.Provider
-      value={(event, item, onUnequip) => {
+      value={(event, item, onUnequip, slotHint) => {
         event.preventDefault();
         event.stopPropagation();
         const anchor = event.currentTarget;
         const bounds = anchor.getBoundingClientRect();
         setLocation({
           item: item ? { kind: item.kind ?? "equipment", gear: item } : null,
+          slotHint,
           onUnequip,
           anchor,
           restoreFocus:
@@ -288,10 +315,18 @@ export function TradeItemMenuProvider({
       {children}
       {location !== null && (
         <TradeContextMenu
-          key={JSON.stringify([location.item, league, affixMinPercent, location.x, location.y])}
+          key={JSON.stringify([
+            location.item,
+            location.slotHint,
+            league,
+            affixMinPercent,
+            location.x,
+            location.y,
+          ])}
           location={location}
           league={league}
           affixMinPercent={affixMinPercent}
+          onOpenBargainSearch={onOpenBargainSearch}
           onClose={() => setLocation((current) => (current === location ? null : current))}
         />
       )}

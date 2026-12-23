@@ -79,7 +79,7 @@ describe("TradeClient（本地 Mock HTTP Server，离线）", () => {
     expect(result.ids).toEqual(["i1", "i2"]);
     expect(result.complexity).toBe(7);
     expect(requests[0]?.method).toBe("POST");
-    expect(requests[0]?.url).toBe("/search/Standard");
+    expect(requests[0]?.url).toBe("/search/poe2/Standard");
     const body = JSON.parse(requests[0]?.body ?? "{}") as {
       query: TradeQuery;
       sort: { price: string };
@@ -165,7 +165,7 @@ describe("TradeClient（本地 Mock HTTP Server，离线）", () => {
     expect(listings[0]?.sellerOnline).toBe(true);
     const fetchRequests = requests.filter((entry) => entry.url.startsWith("/fetch/"));
     expect(fetchRequests).toHaveLength(2);
-    expect(fetchRequests[0]?.url.split("?")[1]).toBe("query=q1");
+    expect(fetchRequests[0]?.url.split("?")[1]).toBe("query=q1&realm=poe2");
   });
 
   it("normalizePoeSessionId 与 maskPoeSessionId 兼容裸值与整段 Cookie，绝不回显全文", () => {

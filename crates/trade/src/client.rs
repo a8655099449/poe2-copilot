@@ -11,8 +11,12 @@ use poe2_contracts::{
     TradeItemLinkQuery, TradeOptionValue, TradePrice, TradeQuery, TradeRateLimitState, TradeRealm,
     CN_TRADE_WEB_ROOT,
 };
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, COOKIE, USER_AGENT};
-use reqwest::{Method, redirect};
+use reqwest::header::{
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, COOKIE, REFERER,
+    USER_AGENT,
+};
+use reqwest::{redirect, Method};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use thiserror::Error;
 
@@ -36,14 +40,9 @@ pub const fn trade_web_url(realm: TradeRealm) -> &'static str {
     }
 }
 
-pub fn cn_item_search_url(league: &str, query: &TradeItemLinkQuery) -> Result<String, TradeError> {
-    let json_bytes = serde_json::to_vec(query)
-        .map_err(|err| TradeError::Http {
-            status: 400,
-            message: format!("序列化市集查询失败：{err}"),
-        })?;
+fn encode_gzip_base64url(bytes: &[u8]) -> Result<String, TradeError> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(&json_bytes).map_err(|err| TradeError::Http {
+    encoder.write_all(bytes).map_err(|err| TradeError::Http {
         status: 500,
         message: format!("压缩市集查询失败：{err}"),
     })?;
@@ -51,13 +50,75 @@ pub fn cn_item_search_url(league: &str, query: &TradeItemLinkQuery) -> Result<St
         status: 500,
         message: format!("完成压缩市集查询失败：{err}"),
     })?;
-    let search_code = URL_SAFE_NO_PAD.encode(compressed);
+    Ok(URL_SAFE_NO_PAD.encode(compressed))
+}
+
+pub fn cn_item_search_url(league: &str, query: &TradeItemLinkQuery) -> Result<String, TradeError> {
+    let json_bytes = serde_json::to_vec(query).map_err(|err| TradeError::Http {
+        status: 400,
+        message: format!("序列化市集查询失败：{err}"),
+    })?;
+    let search_code = encode_gzip_base64url(&json_bytes)?;
     Ok(format!(
         "{}/search/poe2/{}/{}",
         trade_web_url(TradeRealm::Cn),
         urlencoding::encode(league),
         search_code
     ))
+}
+
+/// 将任意合法官方 `query` 对象（自动强制 `status=securable`）本地 gzip+base64url 压缩为国服直达检索链接（零网络请求）。
+pub fn cn_raw_search_url(league: &str, query: &Value) -> Result<String, TradeError> {
+    let mut sanitized = match query.as_object() {
+        Some(obj) => obj.clone(),
+        None => Map::new(),
+    };
+    sanitized.insert("status".to_owned(), json!({ "option": "securable" }));
+    let json_bytes =
+        serde_json::to_vec(&Value::Object(sanitized)).map_err(|err| TradeError::Http {
+            status: 400,
+            message: format!("序列化市集查询失败：{err}"),
+        })?;
+    let search_code = encode_gzip_base64url(&json_bytes)?;
+    Ok(format!(
+        "{}/search/poe2/{}/{}",
+        trade_web_url(TradeRealm::Cn),
+        urlencoding::encode(league),
+        search_code
+    ))
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CnTradeCookies {
+    pub poe_session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poe_token: Option<String>,
+}
+
+impl CnTradeCookies {
+    pub fn cookie_header_value(&self) -> String {
+        match self.poe_token.as_deref() {
+            Some(tok) if !tok.is_empty() => {
+                format!("POESESSID={}; POETOKEN={tok}", self.poe_session_id)
+            }
+            _ => format!("POESESSID={}", self.poe_session_id),
+        }
+    }
+
+    pub fn has_token(&self) -> bool {
+        self.poe_token.as_ref().is_some_and(|t| !t.is_empty())
+    }
+}
+
+impl std::fmt::Debug for CnTradeCookies {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let masked_sid = mask_poe_session_id(&self.poe_session_id);
+        let masked_tok = self.poe_token.as_deref().map(mask_poe_session_id);
+        f.debug_struct("CnTradeCookies")
+            .field("poe_session_id", &masked_sid)
+            .field("poe_token", &masked_tok)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -83,13 +144,15 @@ pub struct TradeListing {
     pub id: String,
     pub price: Option<TradePrice>,
     pub seller_online: bool,
+    pub seller_account: Option<String>,
+    pub seller_character: Option<String>,
     pub item: Map<String, Value>,
 }
 
 #[derive(Clone, Default)]
 pub struct TradeClientOptions {
     pub realm: TradeRealm,
-    /// 国服可选 `POESESSID`；绝不写入日志、Debug 输出、错误消息或 `ToolResult`。
+    /// 国服可选 `POESESSID`（或含 `POESESSID=...; POETOKEN=...` 的完整 Cookie / cURL 文本）；绝不写入日志、Debug 输出、错误消息或 `ToolResult`。
     pub poe_session_id: Option<String>,
     pub base_url: Option<String>,
     pub limiter: Option<TradeRateLimiter>,
@@ -97,13 +160,13 @@ pub struct TradeClientOptions {
 
 impl std::fmt::Debug for TradeClientOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let masked = self
+        let parsed = self
             .poe_session_id
             .as_deref()
-            .map(mask_poe_session_id);
+            .and_then(parse_cn_trade_cookie);
         f.debug_struct("TradeClientOptions")
             .field("realm", &self.realm)
-            .field("poe_session_id", &masked)
+            .field("cookies", &parsed)
             .field("base_url", &self.base_url)
             .finish()
     }
@@ -125,20 +188,16 @@ pub struct TradeClient {
     pub limiter: TradeRateLimiter,
     base_url: String,
     http: reqwest::Client,
-    poe_session_id: Mutex<Option<String>>,
+    cookies: Mutex<Option<CnTradeCookies>>,
 }
 
 impl std::fmt::Debug for TradeClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let masked = self
-            .poe_session_id
-            .lock()
-            .ok()
-            .and_then(|g| g.as_deref().map(mask_poe_session_id));
+        let masked = self.cookies.lock().ok().and_then(|g| g.clone());
         f.debug_struct("TradeClient")
             .field("realm", &self.realm)
             .field("base_url", &self.base_url)
-            .field("poe_session_id", &masked)
+            .field("cookies", &masked)
             .finish()
     }
 }
@@ -157,10 +216,10 @@ impl TradeClient {
                 TradeRateLimiter::new()
             }
         });
-        let normalized_session = options
+        let parsed_cookies = options
             .poe_session_id
             .as_deref()
-            .and_then(normalize_poe_session_id);
+            .and_then(parse_cn_trade_cookie);
 
         let http = reqwest::Client::builder()
             .redirect(redirect::Policy::none())
@@ -173,21 +232,38 @@ impl TradeClient {
             limiter,
             base_url,
             http,
-            poe_session_id: Mutex::new(normalized_session),
+            cookies: Mutex::new(parsed_cookies),
         }
     }
 
     pub fn has_session_id(&self) -> bool {
-        self.poe_session_id
+        self.cookies
             .lock()
-            .map(|guard| guard.as_ref().is_some_and(|s| !s.is_empty()))
+            .map(|guard| {
+                guard
+                    .as_ref()
+                    .is_some_and(|c| !c.poe_session_id.is_empty())
+            })
+            .unwrap_or(false)
+    }
+
+    pub fn has_token(&self) -> bool {
+        self.cookies
+            .lock()
+            .map(|guard| guard.as_ref().is_some_and(CnTradeCookies::has_token))
             .unwrap_or(false)
     }
 
     pub fn set_session_id(&self, poe_session_id: Option<&str>) {
-        let normalized = poe_session_id.and_then(normalize_poe_session_id);
-        if let Ok(mut guard) = self.poe_session_id.lock() {
-            *guard = normalized;
+        let parsed = poe_session_id.and_then(parse_cn_trade_cookie);
+        if let Ok(mut guard) = self.cookies.lock() {
+            *guard = parsed;
+        }
+    }
+
+    pub fn set_cookies(&self, cookies: Option<CnTradeCookies>) {
+        if let Ok(mut guard) = self.cookies.lock() {
+            *guard = cookies;
         }
     }
 
@@ -252,11 +328,28 @@ impl TradeClient {
 
         let mut sanitized_query = query.clone();
         sanitized_query.status = TradeOptionValue::securable();
+        let query_val = serde_json::to_value(&sanitized_query).map_err(|err| TradeError::Http {
+            status: 400,
+            message: format!("序列化查询失败：{err}"),
+        })?;
+        self.search_raw(league, &query_val, &json!({ "price": "asc" }))
+            .await
+    }
+
+    /// 执行结构化只读市集检索（强制覆盖 `status = securable`，100% 经过 `TradeRateLimiter`）。
+    pub async fn search_raw(
+        &self,
+        league: &str,
+        query: &Value,
+        sort: &Value,
+    ) -> Result<TradeSearchResult, TradeError> {
+        let mut sanitized_obj = query.as_object().cloned().unwrap_or_default();
+        sanitized_obj.insert("status".to_owned(), json!({ "option": "securable" }));
         let payload = json!({
-            "query": sanitized_query,
-            "sort": { "price": "asc" },
+            "query": Value::Object(sanitized_obj),
+            "sort": sort,
         });
-        let path = format!("/search/{}", urlencoding::encode(league));
+        let path = format!("/search/poe2/{}", urlencoding::encode(league));
         let body = self.request(Method::POST, &path, Some(&payload)).await?;
 
         let record = body.as_object();
@@ -291,6 +384,16 @@ impl TradeClient {
         })
     }
 
+    /// 只读拉取官方静态元数据（如 `/data/stats`），同样受 `TradeRateLimiter` 保护。
+    pub async fn fetch_data(&self, path: &str) -> Result<Value, TradeError> {
+        let normalized_path = if path.starts_with('/') {
+            path.to_owned()
+        } else {
+            format!("/{path}")
+        };
+        self.request(Method::GET, &normalized_path, None).await
+    }
+
     pub async fn fetch_listings(
         &self,
         ids: &[String],
@@ -306,7 +409,7 @@ impl TradeClient {
                 .map(|id| urlencoding::encode(id).into_owned())
                 .collect();
             let path = format!(
-                "/fetch/{}?query={}",
+                "/fetch/{}?query={}&realm=poe2",
                 encoded_ids.join(","),
                 urlencoding::encode(search_id)
             );
@@ -353,17 +456,21 @@ impl TradeClient {
                 "en-US,en;q=0.9"
             }),
         );
+        let referer_url = format!("{}/search/poe2", trade_web_url(self.realm));
+        if let Ok(referer_val) = HeaderValue::from_str(&referer_url) {
+            headers.insert(REFERER, referer_val);
+        }
+        headers.insert(
+            HeaderName::from_static("x-requested-with"),
+            HeaderValue::from_static("XMLHttpRequest"),
+        );
         if payload.is_some() {
             headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         }
-        let session_cookie = self
-            .poe_session_id
-            .lock()
-            .ok()
-            .and_then(|g| g.clone());
-        if let Some(session_id) = session_cookie {
-            if !session_id.is_empty() {
-                if let Ok(cookie_val) = HeaderValue::from_str(&format!("POESESSID={session_id}")) {
+        let active_cookies = self.cookies.lock().ok().and_then(|g| g.clone());
+        if let Some(cookies) = active_cookies {
+            if !cookies.poe_session_id.is_empty() {
+                if let Ok(cookie_val) = HeaderValue::from_str(&cookies.cookie_header_value()) {
                     headers.insert(COOKIE, cookie_val);
                 }
             }
@@ -406,7 +513,7 @@ impl TradeClient {
 
         if status == 401 || status == 403 {
             let msg = if self.realm == TradeRealm::Cn {
-                "国服市集 Cookie 未配置或已过期，请在「设置」中配置 POESESSID 或在本机设置 POE2_CN_POESESSID（仅本地使用，绝不外传）"
+                "国服市集 Cookie 未配置或已过期，请在「设置」中粘贴 POESESSID / 完整 Cookie / Chrome Copy as cURL（仅本地提取保存 POESESSID 与 POETOKEN，绝不外传）"
             } else {
                 "国际服市集拒绝请求（Cookie 可能已过期或触发校验），请检查 POB2_POESESSID"
             };
@@ -439,11 +546,24 @@ fn parse_listing(value: &Value) -> Option<TradeListing> {
             let currency = p.get("currency")?.as_str()?.to_owned();
             Some(TradePrice { amount, currency })
         });
-    let seller_online = listing
+    let account = listing
         .and_then(|l| l.get("account"))
-        .and_then(Value::as_object)
+        .and_then(Value::as_object);
+    let seller_online = account
         .and_then(|acc| acc.get("online"))
         .is_some_and(|online| !online.is_null());
+    let seller_account = account
+        .and_then(|acc| acc.get("name"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let seller_character = account
+        .and_then(|acc| acc.get("lastCharacterName"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
     let item = entry
         .get("item")
         .and_then(Value::as_object)
@@ -454,49 +574,115 @@ fn parse_listing(value: &Value) -> Option<TradeListing> {
         id,
         price,
         seller_online,
+        seller_account,
+        seller_character,
         item,
     })
 }
 
-pub fn normalize_poe_session_id(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
+fn is_valid_cookie_token(candidate: &str) -> bool {
+    if candidate.is_empty() || candidate.len() > 4096 {
+        return false;
     }
-
-    let extracted = extract_poesessid_cookie(trimmed).unwrap_or(trimmed).trim();
-    let unquoted = extracted
-        .strip_prefix(['\'', '"'])
-        .unwrap_or(extracted);
-    let candidate = unquoted
-        .strip_suffix(['\'', '"'])
-        .unwrap_or(unquoted);
-
-    if candidate.is_empty() {
-        return None;
-    }
-
-    let invalid = candidate.chars().any(|ch| {
+    !candidate.chars().any(|ch| {
         let code = ch as u32;
         code < 0x20
             || code == 0x7f
             || ch.is_whitespace()
             || matches!(ch, ';' | '\'' | '"' | '\\' | '<' | '>')
-    });
-    if invalid {
-        return None;
-    }
-    Some(candidate.to_owned())
+    })
 }
 
-fn extract_poesessid_cookie(input: &str) -> Option<&str> {
-    for part in input.split(|c: char| c == ';' || c.is_whitespace()) {
+fn unescape_curl_cmd(raw: &str) -> String {
+    // 兼容 Windows Chrome `Copy as cURL (cmd)` 的 `^"`、`^;`、`^=`、`^^` 与多行续行 `^\r\n` / `\\\n`
+    let step1 = raw
+        .replace("^\r\n", " ")
+        .replace("^\n", " ")
+        .replace("\\\r\n", " ")
+        .replace("\\\n", " ")
+        .replace("^\"", "\"")
+        .replace("^'", "'")
+        .replace("^;", ";")
+        .replace("^=", "=")
+        .replace("^%", "%")
+        .replace("^^", "^");
+    step1.replace(['\r', '\n'], " ")
+}
+
+fn extract_named_cookie(normalized: &str, name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
+    for part in normalized.split(|c: char| {
+        c == ';' || c.is_whitespace() || c == '\'' || c == '"' || c == ','
+    }) {
         let token = part.trim();
-        if token.len() > 10 && token[..10].eq_ignore_ascii_case("POESESSID=") {
-            return Some(&token[10..]);
+        if token.len() > prefix.len() && token[..prefix.len()].eq_ignore_ascii_case(&prefix) {
+            let value = token[prefix.len()..]
+                .trim_matches(|c: char| c == '\'' || c == '"');
+            if is_valid_cookie_token(value) {
+                return Some(value.to_owned());
+            }
         }
     }
     None
+}
+
+/// 从裸 `POESESSID`、完整 `Cookie:` 请求头或 Chrome `Copy as cURL`（bash / cmd）中白名单提取 `POESESSID` 与 `POETOKEN`，自动剔除无关追踪 Cookie。
+pub fn parse_cn_trade_cookie(raw: &str) -> Option<CnTradeCookies> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let unescaped = unescape_curl_cmd(trimmed);
+    if let Some(poe_session_id) = extract_named_cookie(&unescaped, "POESESSID") {
+        let poe_token = extract_named_cookie(&unescaped, "POETOKEN");
+        return Some(CnTradeCookies {
+            poe_session_id,
+            poe_token,
+        });
+    }
+
+    // 未包含 `POESESSID=` 前缀时，尝试按纯 POESESSID 字符串解析（必须不含等号与空格）
+    let unquoted = trimmed
+        .strip_prefix(['\'', '"'])
+        .unwrap_or(trimmed);
+    let candidate = unquoted
+        .strip_suffix(['\'', '"'])
+        .unwrap_or(unquoted)
+        .trim();
+    if candidate.contains('=') || !is_valid_cookie_token(candidate) {
+        return None;
+    }
+    Some(CnTradeCookies {
+        poe_session_id: candidate.to_owned(),
+        poe_token: None,
+    })
+}
+
+pub fn normalize_poe_session_id(raw: &str) -> Option<String> {
+    parse_cn_trade_cookie(raw).map(|c| c.poe_session_id)
+}
+
+pub fn normalize_poe_token(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let unescaped = unescape_curl_cmd(trimmed);
+    if let Some(tok) = extract_named_cookie(&unescaped, "POETOKEN") {
+        return Some(tok);
+    }
+    let unquoted = trimmed
+        .strip_prefix(['\'', '"'])
+        .unwrap_or(trimmed);
+    let candidate = unquoted
+        .strip_suffix(['\'', '"'])
+        .unwrap_or(unquoted)
+        .trim();
+    if is_valid_cookie_token(candidate) {
+        Some(candidate.to_owned())
+    } else {
+        None
+    }
 }
 
 pub fn mask_poe_session_id(session_id: &str) -> String {
@@ -509,13 +695,23 @@ pub fn mask_poe_session_id(session_id: &str) -> String {
     format!("{prefix}****{suffix}")
 }
 
-pub fn read_trade_session(realm: TradeRealm) -> Option<String> {
+pub fn read_trade_cookies(realm: TradeRealm) -> Option<CnTradeCookies> {
     let env_key = match realm {
         TradeRealm::Cn => "POE2_CN_POESESSID",
         TradeRealm::Tw => "POE2_TW_POESESSID",
         TradeRealm::Intl => "POB2_POESESSID",
     };
-    std::env::var(env_key)
+    let mut cookies = std::env::var(env_key)
         .ok()
-        .and_then(|raw| normalize_poe_session_id(&raw))
+        .and_then(|raw| parse_cn_trade_cookie(&raw))?;
+    if realm == TradeRealm::Cn && cookies.poe_token.is_none() {
+        if let Ok(raw_tok) = std::env::var("POE2_CN_POETOKEN") {
+            cookies.poe_token = normalize_poe_token(&raw_tok);
+        }
+    }
+    Some(cookies)
+}
+
+pub fn read_trade_session(realm: TradeRealm) -> Option<String> {
+    read_trade_cookies(realm).map(|c| c.poe_session_id)
 }

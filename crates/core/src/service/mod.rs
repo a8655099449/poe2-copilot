@@ -6,6 +6,8 @@ pub mod desktop_updater;
 pub mod item_share;
 pub mod item_text;
 pub mod official_panel_check;
+pub mod plan_html_export;
+pub mod plan_service;
 pub mod sim_defense;
 pub mod sim_doctor;
 pub mod sim_service;
@@ -15,6 +17,7 @@ pub mod trade_item;
 pub mod trade_item_affixes;
 pub mod trade_item_catalog;
 pub mod trade_item_link;
+pub mod trade_search;
 pub mod trade_service;
 pub mod update_service;
 pub mod wegame_dict;
@@ -24,22 +27,28 @@ pub mod wegame_pob_xml;
 pub use agent_activity_service::{
     ActivityClockFn, ActivityIdFn, ActivityReportCallback, AgentActivityService,
 };
+pub use build_service::{
+    BoxCoreFuture, BuildService, BuildServiceDeps, FetchNinjaFn, FetchShareFn, LoadDefensePanelFn,
+};
+pub use clipboard_service::{ClipboardService, ClockFn};
+pub use core_service::{create_poe2_core_service, CoreServiceOptions, Poe2CoreService};
 pub use desktop_updater::{
     is_allowed_update_download_url, is_allowed_update_host, DefaultWindowsUpdateRelauncher,
     DesktopInstallerStateCallback, DesktopQuitCallback, DesktopUpdateManager,
     DesktopUpdaterOptions, DownloadedBinaryStats, PreparedUpdatePlan, ReqwestBinaryDownloader,
     UpdateBinaryDownloader, UpdateDownloadFuture, UpdateDownloadProgressCallback, UpdateRelauncher,
 };
-pub use build_service::{
-    BoxCoreFuture, BuildService, BuildServiceDeps, FetchNinjaFn, FetchShareFn, LoadDefensePanelFn,
-};
-pub use clipboard_service::{ClipboardService, ClockFn};
-pub use core_service::{create_poe2_core_service, CoreServiceOptions, Poe2CoreService};
 pub use item_share::{share_item, share_item_with};
 pub use item_text::{
     expand_range, parsed_item_to_pob_text, parsed_item_to_pob_text_with, CandidateItemText,
 };
 pub use official_panel_check::{assess_official_panel, OfficialPanelAssessment};
+pub use plan_html_export::{
+    build_default_export_filename, candidate_export_dirs, default_export_dir,
+    escape_json_for_inline_script, render_plan_workbench_html, sanitize_export_filename_segment,
+    sanitize_https_url,
+};
+pub use plan_service::PlanService;
 pub use sim_defense::{
     analyze_defense, parse_map_mod_input, phys_max_hit_danger_line, AnalyzeDefenseParams,
     DefenseAnalysis, MapModInfo,
@@ -54,7 +63,8 @@ pub use sim_shared::{
 };
 pub use trade_currency::{currency_rates_from_env, merge_currency_rates, price_in_divines};
 pub use trade_item::{
-    sanitize_trade_mod_text, trade_listing_to_pob_text, trade_listing_to_pob_text_with,
+    extract_trade_listing_item, mod_descriptions, sanitize_trade_mod_text,
+    trade_listing_to_pob_text, trade_listing_to_pob_text_with, ExtractedTradeItem,
 };
 pub use trade_item_affixes::{
     match_trade_item_affixes, match_trade_item_affixes_with, match_trade_item_affixes_with_scope,
@@ -65,6 +75,10 @@ pub use trade_item_catalog::{
     resolve_cn_trade_item_with, ResolvedCnTradeItem, TradeItemScope,
 };
 pub use trade_item_link::{build_trade_item_link, build_trade_item_link_with};
+pub use trade_search::{
+    build_single_listing_direct_query, build_single_listing_direct_url, lookup_trade_stats,
+    search_trade_items, TradeSearchContext,
+};
 pub use trade_service::{ResolveTradeClientFn, ResolveTradeClientFuture, TradeService};
 pub use update_service::{
     validate_release_repository, validate_release_version, ReqwestUpdateFetcher, UpdateFetchFuture,

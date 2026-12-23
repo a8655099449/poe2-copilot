@@ -63,10 +63,16 @@ export const UiPreviewItemInputSchema = z.object({
   mods: z.array(z.string()).optional(),
   message: z.string().optional(),
 });
+export const UiPreviewPlanInputSchema = z.object({
+  buildId: z.string().min(1),
+  planId: z.string().min(1),
+  message: z.string().optional(),
+});
 export const UiActionSchema = z.discriminatedUnion("type", [
   UiFocusViewInputSchema.extend({ type: z.literal("focus_view") }),
   UiPreviewTreeInputSchema.extend({ type: z.literal("preview_tree") }),
   UiPreviewItemInputSchema.extend({ type: z.literal("preview_item") }),
+  UiPreviewPlanInputSchema.extend({ type: z.literal("preview_plan") }),
   z.object({
     type: z.literal("notify"),
     message: z.string().min(1),

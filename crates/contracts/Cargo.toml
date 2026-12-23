@@ -8,6 +8,4 @@ description = "PoE2 Copilot 1:1 Rust serde contracts compatible with @poe2-copil
 
 [dependencies]
 serde = { workspace = true }
-
-[dev-dependencies]
 serde_json = { workspace = true }
