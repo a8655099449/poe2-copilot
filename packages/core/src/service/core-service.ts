@@ -351,7 +351,8 @@ export function createPoe2CoreService(options: CoreServiceOptions = {}): Poe2Cor
     async tradeAuthSet(input) {
       const startedAt = now();
       try {
-        const normalized = normalizePoeSessionId(input.poeSessionId);
+        const rawCookie = input.cookieInput ?? input.poeSessionId ?? "";
+        const normalized = normalizePoeSessionId(rawCookie);
         if (normalized === null) {
           return errResult(
             buildToolError(

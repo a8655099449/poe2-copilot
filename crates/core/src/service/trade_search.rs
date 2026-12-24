@@ -1323,16 +1323,17 @@ mod tests {
             .read_to_string(&mut decoded_json)
             .expect("gunzip");
         let parsed: Value = serde_json::from_str(&decoded_json).expect("json");
-        assert_eq!(parsed["query"]["type"], "金光戒指");
+        assert_eq!(parsed["status"]["option"], "securable");
+        assert_eq!(parsed["type"], "金光戒指");
         assert_eq!(
-            parsed["query"]["filters"]["trade_filters"]["filters"]["account"]["input"],
+            parsed["filters"]["trade_filters"]["filters"]["account"]["input"],
             "BargainHunter#8888"
         );
         assert_eq!(
-            parsed["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"],
+            parsed["filters"]["misc_filters"]["filters"]["ilvl"]["min"],
             79
         );
-        let filters = parsed["query"]["stats"][0]["filters"]
+        let filters = parsed["stats"][0]["filters"]
             .as_array()
             .expect("stat filters");
         assert!(filters.len() >= 2);

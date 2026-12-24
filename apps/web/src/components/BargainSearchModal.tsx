@@ -9,8 +9,8 @@ import type {
 import { useEffect, useRef, useState } from "react";
 import { errorText, lookupTradeStats, searchTradeItems } from "../api/client.js";
 import { openExternalUrl } from "../api/openExternal.js";
-import { EQUIPMENT_SLOTS } from "../lib/item-builder.js";
 import { useLanguage } from "../lib/i18n.js";
+import { EQUIPMENT_SLOTS } from "../lib/item-builder.js";
 import {
   type BargainFilterDraft,
   canonicalEquipmentSlot,
@@ -276,9 +276,7 @@ export function BargainSearchModal({
                   aria-label={t("价格通货单位")}
                   className="poe-input w-28"
                   value={currency}
-                  onChange={(event) =>
-                    setCurrency(event.currentTarget.value as TradePriceCurrency)
-                  }
+                  onChange={(event) => setCurrency(event.currentTarget.value as TradePriceCurrency)}
                 >
                   <option value="exalted">{t("崇高石")}</option>
                   <option value="divine">{t("神圣石")}</option>
@@ -304,7 +302,9 @@ export function BargainSearchModal({
             </div>
 
             {rows.length === 0 && (
-              <p className="text-slate-400">{t("未设词缀筛选，将直接按槽位类别与最低价格搜索。")}</p>
+              <p className="text-slate-400">
+                {t("未设词缀筛选，将直接按槽位类别与最低价格搜索。")}
+              </p>
             )}
 
             <div className="space-y-1.5">
@@ -575,9 +575,7 @@ export function BargainSearchModal({
                         <span>
                           DPS{" "}
                           <strong
-                            className={
-                              (sim.dpsDeltaPct ?? 0) >= 0 ? "text-good" : "text-ember"
-                            }
+                            className={(sim.dpsDeltaPct ?? 0) >= 0 ? "text-good" : "text-ember"}
                           >
                             {formatSignedPct(sim.dpsDeltaPct)}
                           </strong>
@@ -585,9 +583,7 @@ export function BargainSearchModal({
                         <span>
                           EHP{" "}
                           <strong
-                            className={
-                              (sim.ehpDeltaPct ?? 0) >= 0 ? "text-good" : "text-ember"
-                            }
+                            className={(sim.ehpDeltaPct ?? 0) >= 0 ? "text-good" : "text-ember"}
                           >
                             {formatSignedPct(sim.ehpDeltaPct)}
                           </strong>
@@ -601,18 +597,19 @@ export function BargainSearchModal({
                             </strong>
                           </span>
                         )}
-                        {(sim.resistDelta.fire !== 0 ||
-                          sim.resistDelta.cold !== 0 ||
-                          sim.resistDelta.lightning !== 0 ||
-                          sim.resistDelta.chaos !== 0) && (
+                        {((sim.resistDelta.fire ?? 0) !== 0 ||
+                          (sim.resistDelta.cold ?? 0) !== 0 ||
+                          (sim.resistDelta.lightning ?? 0) !== 0 ||
+                          (sim.resistDelta.chaos ?? 0) !== 0) && (
                           <span className="text-slate-300">
-                            {t("抗性")} 火{sim.resistDelta.fire >= 0 ? "+" : ""}
-                            {sim.resistDelta.fire}% / 冰{sim.resistDelta.cold >= 0 ? "+" : ""}
-                            {sim.resistDelta.cold}% / 雷
-                            {sim.resistDelta.lightning >= 0 ? "+" : ""}
-                            {sim.resistDelta.lightning}% / 混
-                            {sim.resistDelta.chaos >= 0 ? "+" : ""}
-                            {sim.resistDelta.chaos}%
+                            {t("抗性")} 火{(sim.resistDelta.fire ?? 0) >= 0 ? "+" : ""}
+                            {sim.resistDelta.fire ?? 0}% / 冰
+                            {(sim.resistDelta.cold ?? 0) >= 0 ? "+" : ""}
+                            {sim.resistDelta.cold ?? 0}% / 雷
+                            {(sim.resistDelta.lightning ?? 0) >= 0 ? "+" : ""}
+                            {sim.resistDelta.lightning ?? 0}% / 混
+                            {(sim.resistDelta.chaos ?? 0) >= 0 ? "+" : ""}
+                            {sim.resistDelta.chaos ?? 0}%
                           </span>
                         )}
                         {sim.requirementBroken && (

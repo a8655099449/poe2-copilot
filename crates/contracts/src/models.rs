@@ -250,9 +250,13 @@ pub struct GearSlot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_text: Option<String>,
     pub name: String,
+    #[serde(default, alias = "base")]
     pub base_type: Option<String>,
+    #[serde(default)]
     pub rarity: ItemRarity,
+    #[serde(default)]
     pub item_level: Option<i32>,
+    #[serde(default)]
     pub corrupted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot_index: Option<i32>,

@@ -132,11 +132,7 @@ export function UpgradePlanPanel({
               </button>
             </>
           )}
-          <button
-            type="button"
-            className="poe-btn whitespace-nowrap shrink-0"
-            onClick={onClose}
-          >
+          <button type="button" className="poe-btn whitespace-nowrap shrink-0" onClick={onClose}>
             {t("关闭")}
           </button>
         </div>
@@ -188,7 +184,9 @@ export function UpgradePlanPanel({
             <p className="text-sm text-slate-200">{t("当前未激活换装方案预览")}</p>
             <p>
               {plans.length > 0
-                ? t("可从上方下拉框选择已有方案在纸娃娃上开启绿光预览，或右键任意装备槽位发起低价淘漏。")
+                ? t(
+                    "可从上方下拉框选择已有方案在纸娃娃上开启绿光预览，或右键任意装备槽位发起低价淘漏。",
+                  )
                 : t(
                     "右键角色纸娃娃上的任意装备槽位选择「按当前缺口淘漏」，或让 AI 通过 MCP 生成方案后，即可在此勾选购物清单与一键导出离线 HTML。",
                   )}

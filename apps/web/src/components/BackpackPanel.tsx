@@ -25,12 +25,12 @@ import { buildItemText, draftFromGear, EQUIPMENT_SLOTS } from "../lib/item-build
 import type { gameText } from "../lib/localized-game.js";
 import { lookupGemIcon, lookupItemIcon } from "../lib/poe2-cn-dict.js";
 import { allocatedJewelSockets, jewelSocketId, NO_ALLOCATED_SOCKET } from "../lib/tree-graph.js";
+import { equipmentSlotLabel, overlayPlanOnGear } from "../lib/upgrade-plan.js";
 import { loadTreeAssets, type TreeAssets } from "../lib/use-tree-data.js";
 import { GameIcon } from "./GameIcon.js";
 import { ItemPopover, useItemPreview } from "./ItemPopover.js";
 import { ItemTooltip } from "./ItemTooltip.js";
 import { useTradeItemMenu } from "./TradeItemMenu.js";
-import { equipmentSlotLabel, overlayPlanOnGear } from "../lib/upgrade-plan.js";
 
 const CATEGORIES = [
   ["gear", "装备"],

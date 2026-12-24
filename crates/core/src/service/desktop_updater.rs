@@ -1329,8 +1329,12 @@ impl DesktopUpdateManager {
                     Ok(plan) => return Ok(plan),
                     Err(err) if cancelled.load(Ordering::SeqCst) => return Err(err),
                     Err(bundle_err) => {
-                        // 若仅因安装目录受权限保护且发行版同时提供了 Setup.exe，则无缝回退至暂存静默安装器
-                        if available.installer.is_none() {
+                        // 完整性校验失败（SHA-256 或大小不匹配）必须立即中止并告警，严禁静默吞错；
+                        // 仅当因安装目录受权限保护等原因解包失败且发行版同时提供了 Setup.exe 时，才无缝回退至暂存静默安装器。
+                        if available.installer.is_none()
+                            || bundle_err.message.contains("SHA-256")
+                            || bundle_err.message.contains("大小校验失败")
+                        {
                             return Err(bundle_err);
                         }
                     }

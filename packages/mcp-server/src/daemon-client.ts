@@ -54,6 +54,12 @@ const ROUTES: Record<BusinessTool, string> = {
   item_share: "/api/v1/items/share",
   trade_build_weighted_query: "/api/v1/trade/build-weighted-query",
   trade_search_and_rank: "/api/v1/trade/search-and-rank",
+  trade_lookup_stats: "/api/v1/trade/lookup-stats",
+  trade_search_items: "/api/v1/trade/search",
+  plan_create: "/api/v1/plans",
+  plan_list: "/api/v1/plans",
+  plan_get: "/api/v1/plans",
+  plan_export_html: "/api/v1/plans/export-html",
 };
 
 export class DaemonClient {
@@ -118,6 +124,17 @@ export class DaemonClient {
       if (typeof args.section === "string") query.set("section", args.section);
       if (typeof args.slot === "string") query.set("slot", args.slot);
       return this.request(`${route}/${encodeURIComponent(String(args.buildId))}/inspect?${query}`);
+    }
+    if (name === "plan_list") {
+      const query = new URLSearchParams();
+      if (typeof args.buildId === "string" && args.buildId.length > 0) {
+        query.set("buildId", args.buildId);
+      }
+      const suffix = query.size > 0 ? `?${query}` : "";
+      return this.request(`${route}${suffix}`);
+    }
+    if (name === "plan_get") {
+      return this.request(`${route}/${encodeURIComponent(String(args.planId))}`);
     }
     if (name === "system_status" || name === "system_doctor" || name === "build_list") {
       return this.request(route);

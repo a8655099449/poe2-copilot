@@ -650,9 +650,7 @@ export function App() {
   };
 
   const currentBuildPlan =
-    activePlan && selectedBuild && activePlan.buildId === selectedBuild.buildId
-      ? activePlan
-      : null;
+    activePlan && selectedBuild && activePlan.buildId === selectedBuild.buildId ? activePlan : null;
 
   const handleSelectPlan = async (planId: string): Promise<void> => {
     setPlanBusy(true);

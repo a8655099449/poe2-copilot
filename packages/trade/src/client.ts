@@ -267,7 +267,7 @@ function parseListing(value: unknown): TradeListing | null {
 export function normalizePoeSessionId(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return null;
-  const cookieMatch = /(?:^|[;\s])POESESSID=([^;\s\r\n]+)/i.exec(trimmed);
+  const cookieMatch = /(?:^|[;\s'"\\^:])POESESSID=([^;\s'"\\^\r\n]+)/i.exec(trimmed);
   const candidate = (cookieMatch?.[1] ?? trimmed).trim().replace(/^['"]|['"]$/g, "");
   const hasControl = [...candidate].some((ch) => {
     const code = ch.codePointAt(0) ?? 0;

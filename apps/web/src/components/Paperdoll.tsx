@@ -121,11 +121,7 @@ function SlotButton({
   const beadSize = entry.cell.startsWith("charm") ? 12 : 14;
   const indexedIcon = lookupItemIcon(item.name, item.baseType, item.rarity, item.slot);
   const displayTitle = game.item(item.name, item.rarity);
-  const statusTag = planChange
-    ? planChange.status === "bought"
-      ? t("已购")
-      : "NEW"
-    : null;
+  const statusTag = planChange ? (planChange.status === "bought" ? t("已购") : "NEW") : null;
   return (
     <button
       type="button"

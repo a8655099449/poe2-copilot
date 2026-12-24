@@ -64,8 +64,7 @@ export const ERROR_CATALOG: Readonly<Record<ErrorCode, ErrorCodeDefault>> = {
   PLAN_NOT_FOUND: {
     retryable: false,
     description: "指定的 planId 换装方案不存在",
-    suggestedNextAction:
-      "调用 plan_list 查看可用换装方案，或调用 plan_create 创建新换装方案。",
+    suggestedNextAction: "调用 plan_list 查看可用换装方案，或调用 plan_create 创建新换装方案。",
   },
   POB_PARSE_FAILED: {
     retryable: false,

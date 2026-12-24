@@ -15,6 +15,10 @@ import {
   ItemShareInputSchema,
   NinjaAnalyzeMetaInputSchema,
   NinjaImportHarInputSchema,
+  PlanCreateInputSchema,
+  PlanExportHtmlInputSchema,
+  PlanGetInputSchema,
+  PlanListInputSchema,
   SimCalcStatsInputSchema,
   SimDiagnoseDefenseInputSchema,
   SimDiffItemInputSchema,
@@ -24,9 +28,12 @@ import {
   SystemStatusInputSchema,
   TradeBuildWeightedQueryInputSchema,
   TradeItemLinkInputSchema,
+  TradeLookupStatsInputSchema,
   TradeSearchAndRankInputSchema,
+  TradeSearchItemsInputSchema,
   UiFocusViewInputSchema,
   UiPreviewItemInputSchema,
+  UiPreviewPlanInputSchema,
   UiPreviewTreeInputSchema,
 } from "@poe2-copilot/contracts";
 import type { Poe2CoreService } from "@poe2-copilot/core";
@@ -56,9 +63,16 @@ export type ToolName =
   | "trade_item_link"
   | "trade_build_weighted_query"
   | "trade_search_and_rank"
+  | "trade_lookup_stats"
+  | "trade_search_items"
+  | "plan_create"
+  | "plan_list"
+  | "plan_get"
+  | "plan_export_html"
   | "ui_focus_view"
   | "ui_preview_tree"
   | "ui_preview_item"
+  | "ui_preview_plan"
   | "agent_activity_report";
 
 export const TOOL_NAMES: readonly ToolName[] = [
@@ -84,9 +98,16 @@ export const TOOL_NAMES: readonly ToolName[] = [
   "trade_item_link",
   "trade_build_weighted_query",
   "trade_search_and_rank",
+  "trade_lookup_stats",
+  "trade_search_items",
+  "plan_create",
+  "plan_list",
+  "plan_get",
+  "plan_export_html",
   "ui_focus_view",
   "ui_preview_tree",
   "ui_preview_item",
+  "ui_preview_plan",
   "agent_activity_report",
 ];
 
@@ -95,6 +116,7 @@ export interface ToolDefinition {
   readonly title: string;
   readonly description: string;
   readonly inputSchema: z.AnyZodObject;
+  readonly validateSchema?: z.ZodTypeAny;
   readonly handler: (args: unknown) => Promise<ToolResult<unknown>>;
 }
 
@@ -373,23 +395,102 @@ export function createToolDefinitions(
         return parsed.ok ? local().tradeSearchAndRank(parsed.data) : parsed.result;
       },
     },
+    {
+      name: "trade_lookup_stats",
+      title: "国服官方词缀 ID 查表",
+      description:
+        "按中文关键词快速检索国服 PoE2 官方市集词缀 ID（支持同义词扩展与 explicit/implicit/fractured/rune/enchant 分组过滤），供 trade_search_items 精确组装 statGroups。",
+      inputSchema: TradeLookupStatsInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(TradeLookupStatsInputSchema, args);
+        return parsed.ok
+          ? daemonUnavailable("请连接运行中的 PoE2 Copilot 守护服务执行词缀查询。")
+          : parsed.result;
+      },
+    },
+    {
+      name: "trade_search_items",
+      title: "结构化低价升序淘漏与 PoB2 试穿",
+      description:
+        "按槽位、一口价预算与多组词缀条件执行国服市集低价升序检索（强制 status=securable 与官方限流），可选送入 Headless PoB2 批量计算换装 DPS/EHP 差值并在本地零额外请求生成 H4sI... 单品直达链接。",
+      inputSchema: TradeSearchItemsInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(TradeSearchItemsInputSchema, args);
+        return parsed.ok
+          ? daemonUnavailable("请连接运行中的 PoE2 Copilot 守护服务执行结构化淘漏检索。")
+          : parsed.result;
+      },
+    },
+    {
+      name: "plan_create",
+      title: "创建或更新换装方案",
+      description:
+        "保存多部位换装方案（包含新装备、被替换旧装、价格、直达链接、购物状态与可选天赋调整），并在引擎就绪时自动通过 Headless PoB2 联算换装前后完整面板对比。",
+      inputSchema: PlanCreateInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(PlanCreateInputSchema, args);
+        return parsed.ok
+          ? daemonUnavailable("请连接运行中的 PoE2 Copilot 守护服务管理换装方案。")
+          : parsed.result;
+      },
+    },
+    {
+      name: "plan_list",
+      title: "列出换装方案",
+      description: "列出本地保存的换装方案摘要与购物完成进度，可按 buildId 过滤特定角色。",
+      inputSchema: PlanListInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(PlanListInputSchema, args);
+        return parsed.ok
+          ? daemonUnavailable("请连接运行中的 PoE2 Copilot 守护服务管理换装方案。")
+          : parsed.result;
+      },
+    },
+    {
+      name: "plan_get",
+      title: "读取换装方案详情",
+      description:
+        "按 planId 读取完整换装方案（含各部位新旧装备词缀、备选链接及换装前后 PoB2 面板）。",
+      inputSchema: PlanGetInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(PlanGetInputSchema, args);
+        return parsed.ok
+          ? daemonUnavailable("请连接运行中的 PoE2 Copilot 守护服务管理换装方案。")
+          : parsed.result;
+      },
+    },
+    {
+      name: "plan_export_html",
+      title: "导出 1:1 独立离线换装网页",
+      description:
+        "将指定换装方案（planId）或当前角色快照（buildId）导出为零外部依赖的独立单文件 .html 工作台，含纸娃娃绿光新装、词缀对比、退换旧装背包、换装前后属性切换与本地记忆购物清单。",
+      inputSchema: PlanExportHtmlInputSchema.innerType(),
+      validateSchema: PlanExportHtmlInputSchema,
+      handler: async (args) => {
+        const parsed = parseArgs(PlanExportHtmlInputSchema, args);
+        return parsed.ok
+          ? daemonUnavailable("请连接运行中的 PoE2 Copilot 守护服务导出离线 HTML。")
+          : parsed.result;
+      },
+    },
   ];
   const proxied = daemon
     ? business.map(
         (tool): ToolDefinition => ({
           ...tool,
           handler: async (args) => {
-            const parsed = parseArgs(tool.inputSchema, args);
+            const parsed = parseArgs(tool.validateSchema ?? tool.inputSchema, args);
             if (!parsed.ok) return parsed.result;
             const name = tool.name;
             if (
               name === "ui_focus_view" ||
               name === "ui_preview_tree" ||
               name === "ui_preview_item" ||
+              name === "ui_preview_plan" ||
               name === "agent_activity_report"
             )
               return invalidInput("Invalid business tool");
-            return daemon.invoke(name, parsed.data);
+            return daemon.invoke(name, parsed.data as Record<string, unknown>);
           },
         }),
       )
@@ -416,6 +517,13 @@ export function createToolDefinitions(
       title: "预览候选装备",
       description: "在桌面客户端预览候选装备及模拟收益，不修改已保存构筑。",
       inputSchema: UiPreviewItemInputSchema,
+    },
+    {
+      name: "ui_preview_plan",
+      type: "preview_plan",
+      title: "预览多部位绿光换装方案",
+      description: "在桌面客户端唤起指定换装方案的纸娃娃绿光新装预览与购物清单抽屉。",
+      inputSchema: UiPreviewPlanInputSchema,
     },
   ] as const;
   return [

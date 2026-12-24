@@ -309,10 +309,9 @@ export function StatsPanel({
               </button>
             )}
           </div>
-          <div
-            role="group"
+          <fieldset
             aria-label={t("换装前后面板切换")}
-            className="inline-flex items-center rounded border border-gold-dim/45 bg-black/55 p-0.5"
+            className="m-0 inline-flex items-center rounded border border-gold-dim/45 bg-black/55 p-0.5"
           >
             <button
               type="button"
@@ -338,7 +337,7 @@ export function StatsPanel({
             >
               {t("换装前")}
             </button>
-          </div>
+          </fieldset>
         </div>
       )}
       <CombatStats
